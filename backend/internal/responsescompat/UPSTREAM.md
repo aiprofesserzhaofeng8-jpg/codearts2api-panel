@@ -87,3 +87,43 @@ to this project's providerhttp SSE parser, error types, prompt-policy hooks and
 usage ledger instead of importing Sub2API's Gin handlers. See
 ../provider/protocol-UPSTREAM.md for selection/rule extraction and the protocol
 alignment plan for the preserved stateful API restrictions.
+
+## Claude Code hosted search response emulation (2026-11-28)
+
+`websearch_emulation.go` adapts `backend/internal/service/gateway_websearch_emulation.go`
+from the base revision `ba81c7fd758e425d67f856d601147ef0c5263d3f`:
+`buildSearchResultBlocks`, `buildTextSummary`, the envelope from
+`writeWebSearchNonStreamResponse`, and the event order/blocks from
+`writeWebSearchStreamResponse` and its `writeSSE*` helpers.
+
+The local library only formats results and emits transport-free events. HTTP,
+service selection, authorization, reservations and the search ledger remain in
+the existing server/storage components. No Gin handlers, upstream account
+manager or provider SDKs are imported. Local token fields are zero compatibility
+values (not estimated billed usage); the existing search ledger keeps token
+usage unknown. The final usage reports one actual search request. Stream writes
+stop at the first error. LGPL-3.0 terms and the package license files apply.
+
+## Codex standalone search (2026-11-28)
+
+`alpha_search.go` adapts the `output` / `results` envelope and `text_result`
+projection from `openAIAlphaSearchResponseFromResponsesSSE` and
+`collectOpenAIAlphaSearchURLCitations` in Sub2API's
+`backend/internal/service/openai_alpha_search.go`, base revision
+`ba81c7fd758e425d67f856d601147ef0c5263d3f`. Results come directly from the existing
+search service, carry per-request references and keep an explicit empty array.
+No encrypted output, estimated tokens, or citation contents are fabricated.
+
+`../chatgpt/alpha_search.go` separately adapts that source's API/Codex endpoint
+selection, minimal search headers and removal of Responses-only request fields.
+It uses the existing provider HTTP transport and immutable credentials. Native
+responses remain opaque, including large integers and encrypted output. Tool
+endpoint 401/403/404/405 are request-terminal errors with no model-account health
+side effects. The Sub2API scheduler, PAT credential discovery and hosted-search
+fallback are not imported. Existing native Responses forwarding is unchanged.
+Both adapted files are LGPL-3.0-only, using this directory's LICENSE and COPYING.
+
+The external-query parser is a local implementation of Codex 0.172.0's captured
+`SearchRequest` subset. Protocol reference:
+https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/codex-api/src/search.rs
+No Rust implementation or tool descriptions are copied into production files.

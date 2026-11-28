@@ -1,4 +1,5 @@
 import { t as tr } from '../../i18n';
+import { chatControl } from './reasoning';
 import { btn, cell, emptyRow, mk, on, row } from '../../components/controls';
 import { serverState } from '../../shared/read-model';
 import { isAbortError } from '../../api/client';
@@ -9,6 +10,7 @@ import { listen } from '../../shared/lifecycle';
 const policiesState = {};
 policiesState.modelPolicies = {};
 policiesState.clientCompatibility = {};
+policiesState.reasoning = {};
 
 policiesState.editingPolicy = null;
 
@@ -21,7 +23,7 @@ policiesState.policyFields = { context_window: "#policyContext", max_output_toke
 export function loadModelPolicies() {
     if (!serverState.data)
         return Promise.resolve();
-    return api("/admin/api/model-policies").then(function (d) { policiesState.modelPolicies = d.policies || {}; policiesState.clientCompatibility=d.client_compatibility||{}; policiesState.routingRevision=d.routing_revision; renderModelPolicies(); }).catch(function (e) { if (isAbortError(e)) return; toast(tr("策略加载失败：") + e.message, "err"); });
+    return api("/admin/api/model-policies").then(function (d) { policiesState.modelPolicies = d.policies || {}; policiesState.clientCompatibility=d.client_compatibility||{}; policiesState.reasoning=d.reasoning_capabilities||{}; policiesState.routingRevision=d.routing_revision; renderModelPolicies(); }).catch(function (e) { if (isAbortError(e)) return; toast(tr("策略加载失败：") + e.message, "err"); });
 }
 
 export function renderModelPolicies() {
@@ -67,6 +69,17 @@ export function openModelPolicy(id) {
     domState.$("#policySummary").checked = !!p.summary_enabled;
     domState.$("#policyRetry").checked = !!p.summary_retry;
     domState.$("#policyThinking").checked = !!p.disable_summary_thinking;
+    const control = chatControl(policiesState.reasoning[id]);
+    const mode = domState.$('#policyReasoningMode');
+    mode.value = p.reasoning_policy?.mode || 'legacy';
+    mode.querySelector('[value="validated"]').disabled = !control;
+    domState.$('#policyReasoningEvidence').textContent = control ? control.effort_levels.join(' / ') + ' · ' + tr(control.disable_effort === 'none' ? '支持关闭' : control.disable === 'supported' ? '仅原生字段支持关闭，Pi 不提供 off' : '不支持关闭') + ' · ' + tr(control.evidence.kind === 'live_request_compatibility' ? '档位请求实测' : '参数校验实测') + ' ' + control.evidence.checked_at : tr('待验证：暂不开放等级控制');
+    const defaults = domState.$('#policyReasoningDefault');
+    defaults.replaceChildren();
+    const inherit = mk('option', '', tr('跟随上游')); inherit.value = ''; defaults.append(inherit);
+    for (const level of control?.effort_levels || []) { const option = mk('option','',level);option.value=level;defaults.append(option); }
+    defaults.value = p.reasoning_policy?.default_effort || '';
+    defaults.disabled = mode.value !== 'validated';
     domState.$("#policyDialog").showModal();
 }
 
@@ -88,15 +101,17 @@ export function saveModelPolicy() {
         }
         policy[k] = Number(input.value);
     }
+    policy.reasoning_policy = {mode: domState.$('#policyReasoningMode').value, default_effort: domState.$('#policyReasoningMode').value === 'validated' ? domState.$('#policyReasoningDefault').value : ''};
     policy.summary_fallback_model = domState.$("#policyFallback").value;
     policiesState.savingPolicy = true;
     domState.$("#policyError").textContent = "";
     domState.$('#policyDialog').querySelectorAll('input,select,button').forEach(el=>el.disabled=true);
-    return api("/admin/api/model-policies", { method: "POST", body: { model: policiesState.editingPolicy, policy: policy, expected_routing_revision:policiesState.editingRevision } }).then(function (d) { policiesState.modelPolicies = d.policies; policiesState.routingRevision=d.routing_revision; renderModelPolicies(); domState.$("#policyDialog").close(); policiesState.editingPolicy = null; toast(tr("策略已保存；重新运行客户端启动器获取更新"), "ok"); }).catch(function (e) { if (isAbortError(e)) return; domState.$("#policyError").textContent = e.message + (e.status===409||e.status===428 ? ' · '+tr('草稿已保留，请关闭后重新读取策略再编辑。') : ''); }).finally(function () { policiesState.savingPolicy = false; domState.$('#policyDialog').querySelectorAll('input,select,button').forEach(el=>el.disabled=false); });
+    return api("/admin/api/model-policies", { method: "POST", body: { model: policiesState.editingPolicy, policy: policy, expected_routing_revision:policiesState.editingRevision } }).then(function (d) { policiesState.modelPolicies = d.policies; policiesState.routingRevision=d.routing_revision; renderModelPolicies(); domState.$("#policyDialog").close(); policiesState.editingPolicy = null; toast(tr("策略已保存；重新运行客户端启动器获取更新"), "ok"); }).catch(function (e) { if (isAbortError(e)) return; domState.$("#policyError").textContent = e.message + (e.status===409||e.status===428 ? ' · '+tr('草稿已保留，请关闭后重新读取策略再编辑。') : ''); }).finally(function () { policiesState.savingPolicy = false; domState.$('#policyDialog').querySelectorAll('input,select,button').forEach(el=>el.disabled=false); domState.$('#policyReasoningDefault').disabled=domState.$('#policyReasoningMode').value!=='validated'; });
 }
 
 export function mountPolicies() {
 on("#reloadModelPolicies", loadModelPolicies);
+listen(domState.$('#policyReasoningMode'), 'change', () => { const enabled=domState.$('#policyReasoningMode').value==='validated';domState.$('#policyReasoningDefault').disabled=!enabled;if(!enabled)domState.$('#policyReasoningDefault').value=''; });
 on("#policySave", saveModelPolicy);
 on("#policyCancel", closeModelPolicy);
 on("#policyClose", closeModelPolicy);

@@ -423,6 +423,19 @@
                       "additionalProperties": {
                         "$ref": "#/components/schemas/ClientCompatibility"
                       }
+                    },
+                    "reasoning_capabilities": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "oneOf": [
+                          {
+                            "$ref": "#/components/schemas/ReasoningCapability"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
                     }
                   },
                   "required": [
@@ -5866,6 +5879,9 @@
               "unsupported"
             ],
             "description": "Omitted means unknown; never inferred from model name."
+          },
+          "reasoning_control": {
+            "$ref": "#/components/schemas/ReasoningCapability"
           }
         },
         "required": [
@@ -7115,6 +7131,9 @@
           },
           "summary_fallback_model": {
             "type": "string"
+          },
+          "reasoning_policy": {
+            "$ref": "#/components/schemas/ReasoningPolicy"
           }
         },
         "required": [
@@ -8378,6 +8397,99 @@
         "required": [
           "title",
           "url"
+        ]
+      },
+      "ReasoningPolicy": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "legacy",
+              "validated"
+            ]
+          },
+          "default_effort": {
+            "type": "string"
+          }
+        }
+      },
+      "ReasoningEvidence": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "checked_at": {
+            "type": "string"
+          },
+          "adapter_revision": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "reference",
+          "checked_at",
+          "adapter_revision"
+        ]
+      },
+      "ReasoningControl": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "effort_levels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "disable": {
+            "type": "string"
+          },
+          "adaptive": {
+            "type": "string"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/ReasoningEvidence"
+          },
+          "disable_effort": {
+            "type": "string",
+            "enum": [
+              "none"
+            ],
+            "description": "Verified effort encoding for disabling; absent when only native thinking.type is supported."
+          }
+        },
+        "required": [
+          "status",
+          "effort_levels",
+          "disable",
+          "adaptive",
+          "evidence"
+        ]
+      },
+      "ReasoningCapability": {
+        "type": "object",
+        "properties": {
+          "output": {
+            "type": "string"
+          },
+          "controls": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ReasoningControl"
+            }
+          }
+        },
+        "required": [
+          "output",
+          "controls"
         ]
       }
     },

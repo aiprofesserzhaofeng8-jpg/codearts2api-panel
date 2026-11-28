@@ -77,6 +77,17 @@ func (s *Store) AcquireUnifiedAccount(session, public string, models []string, e
 }
 
 func (s *Store) acquireAccountForModels(session string, models []string, exclude map[string]bool, key, public string, selections ...access.UnifiedSelection) (*accounts.Account, string, func(), error) {
+	return s.acquireReasoningAccount(session, models, exclude, key, public, nil, selections...)
+}
+
+// AcquireReasoningAccount shares the original atomic admission transaction.
+func (s *Store) AcquireReasoningAccount(session, public string, models []string, exclude map[string]bool, key string, selection access.UnifiedSelection, control config.ReasoningAdmission) (*accounts.Account, string, func(), error) {
+	if selection.ID != "" {
+		return s.acquireReasoningAccount(session, models, exclude, key, public, &control, selection)
+	}
+	return s.acquireReasoningAccount(session, models, exclude, key, public, &control)
+}
+func (s *Store) acquireReasoningAccount(session string, models []string, exclude map[string]bool, key, public string, control *config.ReasoningAdmission, selections ...access.UnifiedSelection) (*accounts.Account, string, func(), error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	access, err := s.accessScopeLocked(key)
@@ -93,6 +104,12 @@ func (s *Store) acquireAccountForModels(session string, models []string, exclude
 	}
 	if public != "" && (!mapped || !access.Callable(public)) {
 		return nil, "", func() {}, fmt.Errorf("分组统一模型已删除")
+	}
+	if control != nil {
+		current := s.st.ModelPolicies[control.PolicyKey].ReasoningPolicy
+		if current != control.Policy {
+			return nil, "", func() {}, config.ModelFailure(409, "reasoning_policy_changed", "思考策略已更新，请重新发起请求")
+		}
 	}
 	type target struct{ id, platform, scope string }
 	var smallTargets [4]target
@@ -121,6 +138,18 @@ func (s *Store) acquireAccountForModels(session string, models []string, exclude
 	}
 	if len(targets) == 0 {
 		return nil, "", func() {}, fmt.Errorf("分组不允许调用此模型")
+	}
+	if control != nil && control.Intent.Present {
+		compatible := targets[:0]
+		for _, t := range targets {
+			if provider.VerifiedReasoning(t.id).Supports(control.Intent) {
+				compatible = append(compatible, t)
+			}
+		}
+		targets = compatible
+		if len(targets) == 0 {
+			return nil, "", func() {}, config.ModelFailure(400, "unsupported_reasoning_control", "没有支持请求思考控制的授权来源")
+		}
 	}
 	targetFor := func(a *accounts.Account) string {
 		for _, t := range targets {

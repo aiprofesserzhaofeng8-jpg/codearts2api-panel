@@ -195,6 +195,28 @@ func ToolChoice(raw json.RawMessage) any {
 // tool_use 会变成 assistant.tool_calls，tool_result 会变成独立的 role=tool 消息。
 func MessageToOpenAI(m Message) ([]map[string]any, error) { return messageToOpenAI(m, false) }
 func messageToOpenAI(m Message, native bool) ([]map[string]any, error) {
+	// Claude Code appends agent and skill descriptions after the user turn.
+	if m.Role == "system" && !native {
+		var text *string
+		if json.Unmarshal(m.Content, &text) == nil && text != nil {
+			return []map[string]any{{"role": "system", "content": *text}}, nil
+		}
+		var blocks []struct {
+			Type string
+			Text *string
+		}
+		if json.Unmarshal(m.Content, &blocks) != nil || blocks == nil {
+			return nil, fmt.Errorf("system 消息须为字符串或文本块数组")
+		}
+		parts := make([]string, 0, len(blocks))
+		for _, block := range blocks {
+			if block.Type != "text" || block.Text == nil {
+				return nil, fmt.Errorf("system 消息仅支持文本块")
+			}
+			parts = append(parts, *block.Text)
+		}
+		return []map[string]any{{"role": "system", "content": strings.Join(parts, "\n")}}, nil
+	}
 	if m.Role != "user" && m.Role != "assistant" {
 		return nil, fmt.Errorf("Messages 消息角色须为 user 或 assistant")
 	}

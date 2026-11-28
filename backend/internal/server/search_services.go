@@ -121,20 +121,54 @@ func (s *Server) handleExternalSearch(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "请输入搜索词，结果数须为 1–10", "invalid_request_error")
 		return
 	}
+	s.serveExternalSearch(w, r, body.Query, count, body.ServiceID, errOpenAI, func(id string, v storage.SearchService, out *provider.SearchOutcome) {
+		writeJSON(w, 200, map[string]any{"request_id": id, "service_id": v.ID, "provider": v.Provider, "results": out.Results})
+	})
+}
+
+// Both public search protocols use the same atomic authorization, reservation and ledger.
+func (s *Server) serveExternalSearch(w http.ResponseWriter, r *http.Request, query string, count int, serviceID string, style errStyle, respond func(string, storage.SearchService, *provider.SearchOutcome)) {
+	s.serveExternalSearchQueries(w, r, []provider.SearchRequest{{Query: query, MaxResults: count}}, serviceID, style, func(id string, v storage.SearchService, out []*provider.SearchOutcome) { respond(id, v, out[0]) })
+}
+
+// A bounded query batch is one client request, with one reservation and ledger entry.
+func (s *Server) serveExternalSearchQueries(w http.ResponseWriter, r *http.Request, queries []provider.SearchRequest, serviceID string, style errStyle, respond func(string, storage.SearchService, []*provider.SearchOutcome)) {
+	fail := func(err error) {
+		if style == errOpenAI {
+			writeSearchError(w, err)
+		} else {
+			writeAPIErr(w, style, err)
+		}
+	}
 	key := groupKey(r.Context())
-	v, release, err := s.Store.BeginExternalSearch(key, body.ServiceID)
+	v, release, err := s.Store.BeginExternalSearch(key, serviceID)
 	if err != nil {
-		writeSearchError(w, err)
+		fail(err)
 		return
 	}
 	defer release()
-	if v.Provider == "deepseek" && utf8.RuneCountInString(body.Query) > 128 {
-		writeErr(w, 400, "DeepSeek 搜索词不能超过 128 个字符", "invalid_request_error")
-		return
+	for _, q := range queries {
+		if v.Provider == "deepseek" && utf8.RuneCountInString(q.Query) > 128 {
+			fail(&provider.Error{Status: 400, Message: "DeepSeek 搜索词不能超过 128 个字符"})
+			return
+		}
 	}
 	start := time.Now()
 	id := codearts.RandomHex(16)
-	out, err := s.runSearchService(r.Context(), v, provider.SearchRequest{Query: body.Query, MaxResults: count})
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	out := make([]*provider.SearchOutcome, 0, len(queries))
+	for _, q := range queries {
+		if err = ctx.Err(); err != nil {
+			break
+		}
+		var result *provider.SearchOutcome
+		result, err = s.runSearchService(ctx, v, q)
+		if err != nil {
+			break
+		}
+		out = append(out, result)
+	}
 	userID, _ := r.Context().Value(inferenceUserKey{}).(string)
 	entry := storage.LogEntry{RequestID: id, RequestKind: "search", Protocol: "web_search", SearchServiceID: v.ID, Provider: v.Provider, UserID: userID, Time: start.Unix(), LatencyMS: time.Since(start).Milliseconds(), Attempts: 1, Status: 200}
 	if err != nil {
@@ -142,12 +176,12 @@ func (s *Server) handleExternalSearch(w http.ResponseWriter, r *http.Request) {
 		entry.Err = err.Error()
 	}
 	if saveErr := s.Store.Record(entry, 0, key); saveErr != nil {
-		writeAPIErr(w, errOpenAI, storage.ErrUsagePersistence)
+		writeAPIErr(w, style, storage.ErrUsagePersistence)
 		return
 	}
 	if err != nil {
-		writeSearchError(w, err)
+		fail(err)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"request_id": id, "service_id": v.ID, "provider": v.Provider, "results": out.Results})
+	respond(id, v, out)
 }

@@ -16,17 +16,17 @@ class UnifiedSchemaUpgradeTest(unittest.TestCase):
 
     def fixture(self, target=11):
         root, args, service = self.upgrade_fixture(schema=target)
-        if target == 12:
+        if target in (12, 13):
             old_manifest = root / 'current/manifest.json'
-            old_manifest.write_text(json.dumps({'version': 'v1.0.0', 'schema': 11}))
-            (root / 'data/state.json').write_text(json.dumps({'version': 11, 'groups': []}))
+            old_manifest.write_text(json.dumps({'version': 'v1.0.0', 'schema': target - 1}))
+            (root / 'data/state.json').write_text(json.dumps({'version': target - 1, 'groups': []}))
         args.migrate_schema = True
         return root, args, service
 
     @staticmethod
     def metadata(path):
         meta = json.loads((path / 'manifest.json').read_text())
-        if meta['schema'] in (11, 12):
+        if meta['schema'] in (11, 12, 13):
             meta['state_migrations'] = [{'from': meta['schema'] - 1, 'to': meta['schema']}]
         return meta
 
@@ -67,6 +67,17 @@ class UnifiedSchemaUpgradeTest(unittest.TestCase):
         self.assertEqual((root / 'data/state.json').read_bytes(), original)
         self.assertEqual((root / 'current').resolve().name, 'v1.0.0')
         self.assertFalse((root / 'schema-migration.json').exists())
+
+    def test_reasoning_schema_upgrade_preserves_original(self):
+        root, args, service = self.fixture(target=13)
+        original = (root / 'data/state.json').read_bytes()
+        with patch.object(ops, 'Service', return_value=service), patch.object(ops, 'check_release', side_effect=self.metadata), patch.object(ops, 'model_migration_precheck', return_value={}) as precheck, patch.object(ops, 'model_migration_copy', side_effect=self.convert), patch.object(ops, 'wait_health'):
+            ops.upgrade(args)
+        self.assertEqual(precheck.call_args.args[-2:], (12, 13))
+        self.assertEqual(ops.state_schema(root / 'data/state.json'), 13)
+        saved = next(root.glob('data-before-schema13-*'))
+        self.assertEqual((saved / 'state.json').read_bytes(), original)
+        self.assertEqual(service.calls, ['stop', 'start'])
 
     def test_failed_post_start_never_restores_old_credentials(self):
         root, args, service = self.fixture()

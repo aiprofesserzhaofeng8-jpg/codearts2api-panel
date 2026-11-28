@@ -135,6 +135,8 @@ func (s *Store) migrate() error {
 	}
 	for s.st.Version < StateVersion {
 		switch s.st.Version {
+		case 12:
+			s.st.Version = 13 // Optional reasoning policies default to legacy; no inferred defaults.
 		case 11:
 			s.st.ExternalSearch = SearchCatalog{Revision: 1}
 			for i := range s.st.Groups {

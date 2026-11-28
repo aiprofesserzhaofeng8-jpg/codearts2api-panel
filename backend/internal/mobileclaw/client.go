@@ -213,6 +213,9 @@ func (c *Client) Models(ctx context.Context, raw json.RawMessage) ([]provider.Mo
 		}
 		out = append(out, provider.Model{ID: m.ID, Name: name, Desc: m.Description, Source: "upstream", StreamOnly: true})
 	}
+	for i := range out {
+		out[i].Reasoning = provider.VerifiedReasoning("mobileclaw/cn/" + out[i].ID)
+	}
 	return out, nil
 }
 func (c *Client) Credit(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {

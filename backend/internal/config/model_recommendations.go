@@ -81,6 +81,7 @@ func CommonModelPolicy(ids []string, lookup func(string) (ModelPolicy, bool)) (M
 			combined.ReserveTokens = max(combined.ReserveTokens, p.ReserveTokens)
 		}
 	}
+	combined.ReasoningPolicy = ReasoningPolicy{} // Never inherit a source default into a public name.
 	combined.ReserveTokens = min(combined.ReserveTokens, combined.ContextWindow-combined.TriggerTokens)
 	combined.SummaryEnabled, combined.SummaryRetry = false, false
 	combined.SummaryFallbackModel = ""

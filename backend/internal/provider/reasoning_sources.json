@@ -1,0 +1,356 @@
+{
+  "GLM-5.2": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "deepseek-v4.1-flash": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "deepseek-v4.1-flash-1017": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "glm-5.2-sft-harmony": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "glm-5.3": [
+    "low",
+    "high",
+    "max"
+  ],
+  "glm-5.3-flash": [
+    "low",
+    "high",
+    "max"
+  ],
+  "kimi-k3": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "kimi-k3.1-pro": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "openpangu-2.0-flash": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "openpangu-2.0-pro": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "openpangu-2.1-pro": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "speed": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "mobileclaw/cn/deepseek-v4.1-flash": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "mobileclaw/cn/glm-5.3": [
+    "low",
+    "high",
+    "max"
+  ],
+  "mobileclaw/cn/glm-5.3-flash": [
+    "low",
+    "high",
+    "max"
+  ],
+  "teleagent/cn/chat-flagship": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "teleagent/cn/chat-flash": [
+    "low",
+    "high",
+    "max"
+  ],
+  "teleagent/cn/chat-lite": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "teleagent/cn/chat-nano": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "teleagent/cn/chat-pro": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "trae/cn/DeepSeek-V4-Flash": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "trae/cn/DeepSeek-V4-Flash-Official": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "trae/cn/DeepSeek-V4-Pro": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "trae/cn/DeepSeek-V4-Pro-Official": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "trae/cn/Doubao-Seed-2.0-Code": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "trae/cn/Doubao-Seed-2.1-Pro": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "trae/cn/Doubao-Seed-2.1-Turbo": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "trae/cn/deepseek-v4.1-flash": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "trae/cn/glm-5": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "trae/cn/glm-5-turbo": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "trae/cn/glm-5.2": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "trae/cn/glm-5.3-flash": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "trae/cn/glm-5.3-flashx": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "trae/cn/kimi-k2.6": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "workbuddy/cn/auto": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "workbuddy/cn/deepseek-v4-flash": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "workbuddy/cn/deepseek-v4-pro": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "workbuddy/cn/deepseek-v4.1-flash": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "workbuddy/cn/glm-5.2": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "workbuddy/cn/glm-5.3": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "workbuddy/cn/glm-5.3-flash": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "workbuddy/cn/glm-5.4": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "workbuddy/cn/hy4flash": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "workbuddy/cn/hy4flash-free": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "workbuddy/cn/hy4std": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "workbuddy/cn/kimi-k2.8-preview": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "workbuddy/cn/kimi-k3-1": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "workbuddy/cn/kimi-k3.1-pro": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "workbuddy/cn/mimo-v2.6-pro": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "workbuddy/cn/minimax-m3.1-flash": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "workbuddy/cn/space-bunny": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "workbuddy/cn/step-5-preview": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ]
+}

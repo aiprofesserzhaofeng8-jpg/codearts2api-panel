@@ -246,5 +246,8 @@ func (c *Client) Models(ctx context.Context, raw json.RawMessage) ([]provider.Mo
 	for _, v := range [][2]string{{"chat-pro", "智能"}, {"chat-flagship", "旗舰"}, {"chat-flash", "极速"}, {"chat-lite", "轻量"}, {"chat-nano", "轻速"}} {
 		out = append(out, provider.Model{ID: v[0], Name: v[1], Provider: provider.TeleAgent, Scope: "cn", UpstreamID: v[0], Source: "TeleAgent 预置目录；逐模型权限以上游为准", StreamOnly: true})
 	}
+	for i := range out {
+		out[i].Reasoning = provider.VerifiedReasoning("teleagent/cn/" + out[i].ID)
+	}
 	return out, nil
 }

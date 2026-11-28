@@ -1813,5 +1813,22 @@
   "条结果": "results",
   "删除此搜索服务并解除分组授权？": "Delete this search service and remove its group grants?",
   "默认": "Default",
-  "测试": "Test"
+  "测试": "Test",
+  "思考控制": "Reasoning controls",
+  "兼容转发": "Legacy forwarding",
+  "已验证控制": "Validated controls",
+  "默认思考档位": "Default reasoning effort",
+  "只填充未指定思考控制的请求；客户端显式设置优先。": "Applies only when the request omits reasoning controls. Explicit client settings take priority.",
+  "不支持关闭": "Cannot disable thinking",
+  "参数校验实测": "Parameter validation tested",
+  "档位请求实测": "Effort requests tested",
+  "待验证：暂不开放等级控制": "Unverified: effort controls are unavailable",
+  "跟随上游": "Upstream default",
+  "携带思考控制时仅使用以下来源；未携带控制且未设默认档位时保持原路由。": "Requests with reasoning controls use only the sources below. Requests without controls or a configured default keep their existing routing.",
+  "思考控制请求将排除此来源": "Excluded from requests with reasoning controls",
+  "支持关闭": "Can disable thinking",
+  "仅原生字段支持关闭，Pi 不提供 off": "Native switch only; off is unavailable in Pi",
+  "个兼容来源": "compatible sources",
+  "未指定档位时使用以下兼容来源；客户端显式档位会重新筛选。": "Requests without an effort use these compatible sources. Explicit client efforts select their own compatible sources.",
+  "此默认档位将排除此来源": "Excluded for this default effort"
 }

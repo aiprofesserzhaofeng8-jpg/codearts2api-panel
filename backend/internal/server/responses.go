@@ -115,6 +115,18 @@ func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request) {
 		reject(400, err.Error(), "invalid_request_error")
 		return
 	}
+	r, upBody, err = s.prepareReasoning(r, model, upBody, provider.ResponsesProtocol)
+	if err != nil {
+		reject(apierr.From(err).Status, err.Error(), apierr.From(err).OpenAI, apierr.Reason(err))
+		return
+	}
+	// The bridge uses the decoded request; keep its default in sync with upBody.
+	if control := reasoningAdmission(r.Context()); control != nil && control.RequestedControl == "" && control.Intent.Effort != "" {
+		if req.Reasoning == nil {
+			req.Reasoning = &apicompat.ResponsesReasoning{}
+		}
+		req.Reasoning.Effort = control.Intent.Effort
+	}
 	r = r.WithContext(withRoutingModel(withRoutingSession(r, upBody), model.ID))
 	timeout := time.Duration(settings.RequestTimeout) * time.Second
 	if timeout <= 0 {

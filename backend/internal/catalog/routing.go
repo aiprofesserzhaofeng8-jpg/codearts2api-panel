@@ -83,6 +83,7 @@ func PublicMappingModel(name string) provider.Model {
 
 func (p *ModelPlan) PublicModel() (m provider.Model) {
 	m = PublicMappingModel(p.Public)
+	m.Reasoning = p.reasoningCapability()
 	defer func() {
 		m.NativeModel = p.nativeContract()
 		m = constrainNative(m, m.NativeModel)

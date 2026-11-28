@@ -156,12 +156,15 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/v1/systemone", s.withAuth(s.withRateLimit(errOpenAI, s.withKeyBudget(errOpenAI, s.handleSystemOne))))
 	mux.HandleFunc("/v1/responses", s.withAuth(s.withRateLimit(errOpenAI, s.withKeyBudget(errOpenAI, s.handleResponses))))
 	mux.HandleFunc("/responses", s.withAuth(s.withRateLimit(errOpenAI, s.withKeyBudget(errOpenAI, s.handleResponses))))
+	for _, path := range []string{"/v1/alpha/search", "/alpha/search", "/backend-api/codex/alpha/search"} {
+		mux.HandleFunc(path, s.withAuth(s.withRateLimit(errOpenAI, s.handleAlphaSearch)))
+	}
 	mux.HandleFunc("/v1/search", s.withAuth(s.withRateLimit(errOpenAI, s.handleExternalSearch)))
 	mux.HandleFunc("/v1/search/messages", s.withAuthStyle(errAnthropic, s.withRateLimit(errAnthropic, s.withKeyBudget(errAnthropic, s.handleSearchMessages))))
 	for _, name := range []string{provider.CodeArts, provider.WorkBuddy, provider.Trae, provider.TeleAgent, provider.MobileClaw} {
 		mux.HandleFunc("/v1/search/"+name+"/messages", s.withAuthStyle(errAnthropic, s.withRateLimit(errAnthropic, s.withKeyBudget(errAnthropic, s.searchForProvider(name)))))
 	}
-	mux.HandleFunc("/v1/messages", s.withAuthStyle(errAnthropic, s.withRateLimit(errAnthropic, s.withKeyBudget(errAnthropic, s.handleAnthropicMessages))))
+	mux.HandleFunc("/v1/messages", s.withAuthStyle(errAnthropic, s.withRateLimit(errAnthropic, s.handleMessagesEndpoint)))
 
 	// 控制台 API（统一走管理鉴权 + 同源校验）
 	mux.HandleFunc("/admin/api/model-policies", s.withAdminAuth(s.handleAdminModelPolicies))
