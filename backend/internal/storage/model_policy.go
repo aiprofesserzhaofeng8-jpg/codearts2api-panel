@@ -56,6 +56,9 @@ func (s *Store) setModelPolicy(model string, p ModelPolicy, expected uint64, str
 	if strings.HasPrefix(model, "unified/") {
 		return config.ModelFailure(400, "invalid_model_definition", "请通过统一模型事务保存公共策略")
 	}
+	if err := config.ValidateReasoningSources(p.ReasoningPolicy, []string{model}); err != nil {
+		return err
+	}
 	before := s.st.ModelPolicies
 	next := make(map[string]ModelPolicy, len(before)+1)
 	for k, v := range before {

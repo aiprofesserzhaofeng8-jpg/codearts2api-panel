@@ -8,6 +8,13 @@ import { refresh } from '../../shared/refresh';
 import { copyText } from '../../shared/dom';
 import { t as tr, dateLocale } from '../../i18n';
 import { canonicalSource, compatibilityAliases, editError, parseMigrationReport, reloadUnifiedModels, routingRevision, unifiedModels, type MigrationReport, type ModelPolicy, type UnifiedDetail, type UnifiedModel } from '../../shared/unified-models';
+import { chatControl, type ReasoningCapability } from './reasoning';
+const reasoningCaps = ref<Record<string, ReasoningCapability | null>>({});
+const reasoningMode = ref('legacy'), reasoningDefault = ref('');
+const reasoningSources = computed(() => sources.value.filter(s => s.enabled && chatControl(reasoningCaps.value[s.id])));
+const reasoningLevels = computed(() => [...new Set(reasoningSources.value.flatMap(s => chatControl(reasoningCaps.value[s.id])?.effort_levels ?? []))]);
+const effectiveReasoningSources = computed(() => reasoningSources.value.filter(s => !reasoningDefault.value || chatControl(reasoningCaps.value[s.id])?.effort_levels.includes(reasoningDefault.value)));
+const excludedReasoningSources = computed(() => sources.value.filter(s => s.enabled && !effectiveReasoningSources.value.some(r => r.id === s.id)));
 const dialog = ref<HTMLDialogElement>(), error = ref(''), listError = ref(''), busy = ref(false), loading = ref(false), draft = ref<UnifiedModel>(), detail = ref<UnifiedDetail>();
 const name = ref(''), enabled = ref(true), sources = ref<Array<{
     id: string;
@@ -50,6 +57,11 @@ async function open(model?: UnifiedModel) {
         const value = model ? await api<UnifiedDetail>('/admin/api/unified-models/' + model.id) : undefined;
         if (current !== epoch)
             return;
+        const metadata = await api<{ reasoning_capabilities?: Record<string, ReasoningCapability | null> }>('/admin/api/model-policies');
+        if (current !== epoch) return;
+        reasoningCaps.value = metadata.reasoning_capabilities ?? {};
+        reasoningMode.value = value?.client_policy?.reasoning_policy?.mode || 'legacy';
+        reasoningDefault.value = value?.client_policy?.reasoning_policy?.default_effort || '';
         detail.value = value;
         draft.value = value?.model;
         name.value = value?.model.name ?? '';
@@ -93,6 +105,7 @@ async function save() {
         }
         clientPolicy = { ...policy.value, ...Object.fromEntries(fields.map(([key]) => [key, Number(policy.value[key])])), summary_enabled: false, summary_retry: false, disable_summary_thinking: false, summary_fallback_model: '', source: policy.value.source || tr('管理员公共建议；以来源已验证边界为限') } as ModelPolicy;
     }
+    if (clientPolicy) clientPolicy.reasoning_policy = { mode: reasoningMode.value as 'legacy' | 'validated', default_effort: reasoningMode.value === 'validated' ? reasoningDefault.value : '' };
     busy.value = true;
     error.value = '';
     try {
@@ -292,6 +305,13 @@ const referenceLabels={group_grant:'分组授权',group_default:'分组默认',c
                     </div>
                   </div>
                   <p class="hint">{{tr('公共建议不能超过任何启用来源的已验证边界；来源缺少资料时请先编辑原始策略。')}}</p>
+                  <div v-if="policyEnabled" class="field"><label for="unifiedReasoningMode">{{tr('思考控制')}}</label><select id="unifiedReasoningMode" v-model="reasoningMode"><option value="legacy">{{tr('兼容转发')}}</option><option value="validated" :disabled="!reasoningSources.length">{{tr('已验证控制')}}</option></select></div>
+                  <template v-if="policyEnabled && reasoningMode==='validated'">
+                    <div class="field"><label for="unifiedReasoningDefault">{{tr('默认思考档位')}}</label><select id="unifiedReasoningDefault" v-model="reasoningDefault"><option value="">{{tr('跟随上游')}}</option><option v-for="level in reasoningLevels" :key="level" :value="level">{{level}} · {{reasoningSources.filter(s => chatControl(reasoningCaps[s.id])?.effort_levels.includes(level)).length}} {{tr('个兼容来源')}}</option></select></div>
+                    <p class="hint">{{tr(reasoningDefault ? '未指定档位时使用以下兼容来源；客户端显式档位会重新筛选。' : '携带思考控制时仅使用以下来源；未携带控制且未设默认档位时保持原路由。')}}</p>
+                    <p v-for="source in effectiveReasoningSources" :key="source.id" class="mono">{{source.id}} · {{chatControl(reasoningCaps[source.id])?.effort_levels.join(' / ')}} · {{chatControl(reasoningCaps[source.id])?.evidence?.checked_at}}</p>
+                    <p v-for="source in excludedReasoningSources" :key="source.id" class="muted">{{source.id}} · {{tr(reasoningDefault ? '此默认档位将排除此来源' : '思考控制请求将排除此来源')}}</p>
+                  </template>
                 </details>
                 <div v-if="detail?.references.length" class="unified-help">
                   <h3>{{tr('引用此模型的配置')}}</h3>

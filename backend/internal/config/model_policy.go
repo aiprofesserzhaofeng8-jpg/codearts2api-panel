@@ -5,17 +5,18 @@ import "fmt"
 // Client recommendations and gateway behavior; never infer native capabilities
 // from a model's marketing name or from a user's chosen context value.
 type ModelPolicy struct {
-	SummaryFallbackModel   string `json:"summary_fallback_model,omitempty"`
-	ContextWindow          int    `json:"context_window"`
-	MaxOutputTokens        int    `json:"max_output_tokens"`
-	ReserveTokens          int    `json:"reserve_tokens"`
-	KeepRecentTokens       int    `json:"keep_recent_tokens"`
-	TriggerTokens          int    `json:"trigger_tokens"`
-	SummaryEnabled         bool   `json:"summary_enabled"`
-	SummaryRetry           bool   `json:"summary_retry"`
-	SummaryMaxTokens       int    `json:"summary_max_tokens"`
-	DisableSummaryThinking bool   `json:"disable_summary_thinking"`
-	Source                 string `json:"source"`
+	ReasoningPolicy        ReasoningPolicy `json:"reasoning_policy,omitempty"`
+	SummaryFallbackModel   string          `json:"summary_fallback_model,omitempty"`
+	ContextWindow          int             `json:"context_window"`
+	MaxOutputTokens        int             `json:"max_output_tokens"`
+	ReserveTokens          int             `json:"reserve_tokens"`
+	KeepRecentTokens       int             `json:"keep_recent_tokens"`
+	TriggerTokens          int             `json:"trigger_tokens"`
+	SummaryEnabled         bool            `json:"summary_enabled"`
+	SummaryRetry           bool            `json:"summary_retry"`
+	SummaryMaxTokens       int             `json:"summary_max_tokens"`
+	DisableSummaryThinking bool            `json:"disable_summary_thinking"`
+	Source                 string          `json:"source"`
 }
 
 func DefaultModelPolicies() map[string]ModelPolicy {
@@ -29,6 +30,9 @@ func DefaultModelPolicies() map[string]ModelPolicy {
 	}}
 }
 func (p ModelPolicy) Validate() error {
+	if err := p.ReasoningPolicy.Validate(); err != nil {
+		return err
+	}
 	if p.ContextWindow < 8192 || p.ContextWindow > 2097152 {
 		return fmt.Errorf("上下文推荐值须在 8192–2097152 之间")
 	}

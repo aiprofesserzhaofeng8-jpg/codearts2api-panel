@@ -41,6 +41,7 @@ func profileFromPolicy(model string, p storage.ModelPolicy) map[string]any {
 	return map[string]any{"version": 1, "model": model, "context_window": p.ContextWindow, "max_output_tokens": p.MaxOutputTokens,
 		"context_basis": p.Source, "compaction": map[string]int{"reserve_tokens": p.ReserveTokens, "keep_recent_tokens": p.KeepRecentTokens, "trigger_tokens": p.TriggerTokens},
 		"protocols": []string{"chat_completions", "responses", "anthropic_messages"}, "pi_summary_adapter": p.SummaryEnabled,
+		"codex":             map[string]any{"standalone_web_search": true, "search_transport": "alpha_search"},
 		"claude_code":       map[string]bool{"thinking_control": false, "effort_control": false},
 		"summary":           map[string]any{"enabled": p.SummaryEnabled, "bounded_retry": p.SummaryRetry, "max_attempts": 1 + boolInt(p.SummaryRetry), "max_tokens": p.SummaryMaxTokens, "buffer_until_complete": true, "fallback_model": p.SummaryFallbackModel},
 		"upstream_protocol": "chat_completions", "responses_native": false, "responses_websocket": false, "responses_store": false, "responses_compact": false}
@@ -72,6 +73,12 @@ func (s *Server) handleClientProfile(w http.ResponseWriter, r *http.Request) {
 		if errors.As(err, &problem) && problem.Reason == "client_profile_missing" && model.ID != "" {
 			profile := map[string]any{"version": 1, "model": model.ID, "client_profile_status": "missing_limits", "client_profile_error": map[string]string{"code": problem.Reason, "message": problem.Message}, "protocols": []string{"chat_completions", "responses", "anthropic_messages"}}
 			addImageCapability(profile, model)
+			policyKey := model.ID
+			if plan != nil && plan.Selection.ID != "" {
+				policyKey = config.UnifiedPolicyKey(plan.Selection.ID)
+			}
+			stored, _ := s.Store.ModelPolicy(policyKey)
+			addReasoningProfile(profile, model, &stored)
 			addUnifiedProfile(profile, plan)
 			addClientCompatibility(profile, s.Routing.ClientCompatibility(model, plan, nil))
 			writeJSON(w, 200, profile)
@@ -86,6 +93,7 @@ func (s *Server) handleClientProfile(w http.ResponseWriter, r *http.Request) {
 		profile = map[string]any{"version": 1, "model": model.ID, "protocols": []string{"chat_completions", "responses", "anthropic_messages"}}
 	}
 	addImageCapability(profile, model)
+	addReasoningProfile(profile, model, &p)
 	addUnifiedProfile(profile, plan)
 	addClientCompatibility(profile, compatibility)
 	writeJSON(w, 200, profile)
@@ -118,8 +126,10 @@ func (s *Server) handleAdminModelPolicies(w http.ResponseWriter, r *http.Request
 	case http.MethodGet:
 		policies := s.ModelPolicies.All()
 		compatibility := map[string]catalog.ClientCompatibility{}
+		reasoning := map[string]*provider.ReasoningCapability{}
 		snapshot := s.Store.UnifiedSnapshot()
 		for _, model := range s.Reg.List(nil) {
+			reasoning[model.ID] = provider.VerifiedReasoning(model.ID)
 			p, ok := policies[model.ID]
 			var policy *config.ModelPolicy
 			if ok {
@@ -127,7 +137,7 @@ func (s *Server) handleAdminModelPolicies(w http.ResponseWriter, r *http.Request
 			}
 			compatibility[model.ID] = catalog.SourceClientCompatibility(model, policy, snapshot.Policies)
 		}
-		writeJSON(w, 200, map[string]any{"policies": policies, "client_compatibility": compatibility, "capabilities": gatewayCapabilities(), "routing_revision": snapshot.Revision})
+		writeJSON(w, 200, map[string]any{"policies": policies, "reasoning_capabilities": reasoning, "client_compatibility": compatibility, "capabilities": gatewayCapabilities(), "routing_revision": snapshot.Revision})
 	case http.MethodPost:
 		var body struct {
 			Model                   string             `json:"model"`

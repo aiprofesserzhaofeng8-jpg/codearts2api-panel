@@ -146,6 +146,15 @@ func (s *Store) saveUnifiedModelLocked(m config.UnifiedModel, p *config.ModelPol
 		}
 	}
 	if p != nil {
+		ids := []string{}
+		for _, src := range m.Sources {
+			if src.Enabled {
+				ids = append(ids, src.ID)
+			}
+		}
+		if err := config.ValidateReasoningSources(p.ReasoningPolicy, ids); err != nil {
+			return m, err
+		}
 		err := config.ValidateUnifiedPolicy(*p, m.Sources, func(id string) (config.ModelPolicy, bool) {
 			if q, ok := s.st.ModelPolicies[id]; ok {
 				return q, true

@@ -55,6 +55,29 @@ class ClientSetupTests(unittest.TestCase):
         self.assertIn('model_providers.codearts_gateway.wire_api="responses"',cmd)
         self.assertIn('model_providers.codearts_gateway.supports_websockets=false',cmd)
 
+    def test_codex_reasoning_default_uses_responses_capability(self):
+        for mode, default, levels, expected in [
+            ('validated', 'high', ['low', 'high', 'max'], True),
+            ('validated', 'medium', ['low', 'high', 'max'], False),
+            ('legacy', 'high', ['high'], False),
+        ]:
+            profile = {**self.profile, 'reasoning_control': {'mode': mode, 'default_effort': default,
+                'capability': {'controls': {'responses': {'status': 'supported', 'effort_levels': levels}}}}}
+            cmd = connect.build_launch('codex', 'https://gateway.example', profile, Path('/tmp'), {})
+            self.assertEqual(any(x.startswith('model_reasoning_effort=') for x in cmd), expected)
+            if expected:
+                self.assertIn('model_reasoning_effort="high"', cmd)
+
+    def test_codex_search_requires_new_gateway_profile(self):
+        for supported in (False, True):
+            profile = {**self.profile}
+            if supported:
+                profile['codex'] = {'standalone_web_search': True, 'search_transport': 'alpha_search'}
+            cmd = connect.build_launch('codex', 'https://gateway.example', profile, Path('/tmp'), {'CODEARTS_API_KEY': 'fixture'})
+            self.assertIn('web_search="live"' if supported else 'web_search="disabled"', cmd)
+            self.assertEqual('features.standalone_web_search=true' in cmd, supported)
+            self.assertEqual('model_providers.codearts_gateway.supports_standalone_web_search=true' in cmd, supported)
+
     def test_claude_isolates_existing_provider_config(self):
         env={'CODEARTS_API_KEY':'private-canary','ANTHROPIC_API_KEY':'old-key','CLAUDE_CODE_USE_OPENAI':'1','OPENAI_API_KEY':'other-key'}
         cmd=connect.build_launch('claude','http://127.0.0.1:10087',self.profile,Path('/tmp'),env)
@@ -84,6 +107,18 @@ class ClientSetupTests(unittest.TestCase):
         connect.build_launch('claude', 'http://127.0.0.1:10087', profile, Path('/tmp'), env)
         self.assertEqual(env['CLAUDE_CODE_EFFORT_LEVEL'], 'medium')
         self.assertEqual(env['MAX_THINKING_TOKENS'], '2048')
+
+    def test_claude_effort_and_search_use_profile_without_saving_key(self):
+        env = {'CODEARTS_API_KEY': 'private-canary', 'CLAUDE_CODE_EFFORT_LEVEL': 'xhigh'}
+        profile = {**self.profile, 'claude_code': {'effort_control': True, 'effort_levels': ['low', 'high', 'xhigh']}}
+        cmd = connect.build_launch('claude', 'https://gateway.example', profile, Path('/tmp'), env)
+        self.assertEqual(env['CLAUDE_CODE_EFFORT_LEVEL'], 'xhigh')
+        self.assertEqual(env['MAX_THINKING_TOKENS'], '0')
+        self.assertEqual(env['ANTHROPIC_CUSTOM_MODEL_OPTION_SUPPORTED_CAPABILITIES'], 'effort,xhigh_effort')
+        mcp = json.loads(cmd[cmd.index('--mcp-config') + 1])['mcpServers']['codearts-search']
+        self.assertEqual(mcp['args'], ['-c', connect.CLAUDE_SEARCH_ADAPTER])
+        self.assertNotIn('private-canary', ' '.join(cmd))
+        self.assertEqual(connect.CLAUDE_SEARCH_ADAPTER, (Path(__file__).parent/'claude-search-mcp.py').read_text())
 
     def test_codex_working_native_sandbox_is_accepted(self):
         with mock.patch.object(connect.sys,'platform','linux'), mock.patch.object(connect.subprocess,'run',return_value=SimpleNamespace(returncode=0)):
@@ -241,5 +276,75 @@ class PiProjectSettingsTests(unittest.TestCase):
                 connect.sync_pi_models('http://127.0.0.1:10087',path)
             self.assertEqual(json.loads(path.read_text())['providers']['codearts-local']['models'][0]['contextWindow'],1000000)
             self.assertEqual(json.loads(settings.read_text())['compaction']['modelOverrides']['codearts-local/shared-v1'],{'reserveTokens':16384,'keepRecentTokens':12000})
+
+class ReasoningConfigTests(unittest.TestCase):
+    metadata = {'version': 1, 'mode': 'validated', 'capability': {'controls': {'chat_completions': {'status': 'supported', 'effort_levels': ['low', 'high', 'max'], 'disable': 'unsupported'}}}}
+
+    def test_exact_levels_and_withdrawal(self):
+        model = {'id': 'fixture', 'compat': {'supportsStore': False}}
+        self.assertEqual(connect.apply_pi_reasoning(model, self.metadata), 'enabled')
+        self.assertEqual([k for k,v in model['thinkingLevelMap'].items() if v], ['low','high','max'])
+        self.assertIsNone(model['thinkingLevelMap']['off'])
+        self.assertEqual(connect.apply_pi_reasoning(model, None), 'legacy')
+        self.assertNotIn('reasoning', model)
+        self.assertEqual(model['compat'], {'supportsStore': False})
+
+    def test_manual_settings_survive(self):
+        model = {'reasoning': True, 'thinkingLevelMap': {'high': 'custom'}}
+        before = json.dumps(model)
+        self.assertEqual(connect.apply_pi_reasoning(model, self.metadata), 'manual_conflict')
+        self.assertEqual(json.dumps(model), before)
+
+    def test_native_switch_does_not_advertise_pi_off(self):
+        for effort, expected in [(None,None),('none','none')]:
+            meta=json.loads(json.dumps(self.metadata))
+            control=meta['capability']['controls']['chat_completions']
+            control.update(disable='supported',effort_levels=['low','medium','high','xhigh','max'])
+            if effort: control['disable_effort']=effort
+            model={}
+            connect.apply_pi_reasoning(model,meta)
+            self.assertEqual(model['thinkingLevelMap']['off'],expected)
+            self.assertEqual(model['thinkingLevelMap']['medium'],'medium')
+
+    def test_launcher_has_same_controls_and_old_pi_preserves_files(self):
+        profile = {'model':'fixture','context_window':32768,'max_output_tokens':4096,'compaction':{'reserve_tokens':8192,'keep_recent_tokens':4096}}
+        profile['reasoning_control'] = self.metadata
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(connect, 'require_pi_thinking_map', side_effect=ValueError('old Pi')):
+                with self.assertRaisesRegex(ValueError, 'old Pi'):
+                    connect.build_launch('pi','http://localhost',profile,Path(tmp),{})
+                self.assertFalse((Path(tmp)/'pi/models.json').exists())
+            with mock.patch.object(connect, 'require_pi_thinking_map'):
+                connect.build_launch('pi','http://localhost',profile,Path(tmp),{})
+            model=json.loads((Path(tmp)/'pi/models.json').read_text())['providers']['codearts']['models'][0]
+            self.assertEqual(model['thinkingLevelMap']['max'], 'max')
+            self.assertLessEqual(model['maxTokens'], profile['max_output_tokens'])
+
+    def test_sync_enables_then_withdraws_stale_controls(self):
+        for state in ('unknown', 'absent', 'incompatible'):
+            with self.subTest(state=state), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp)/'models.json'
+                path.write_text(json.dumps({'providers': {'other': {'models': []}, 'codearts-local': {'baseUrl': 'http://localhost/v1', 'apiKey': 'fixture', 'models': []}}}))
+                row = {'id': 'fixture', 'reasoning_control': self.metadata, 'client_profile': {'context_window': 32768, 'max_output_tokens': 4096}}
+                response = mock.MagicMock()
+                with mock.patch.object(connect.urllib.request, 'build_opener') as opener, mock.patch.object(connect, 'require_pi_thinking_map'):
+                    opener.return_value.open.return_value = response
+                    response.__enter__.return_value.read.return_value = json.dumps({'data': [row]}).encode()
+                    report = connect.sync_pi_models('http://localhost', path)
+                    self.assertEqual(report['reasoning_updated'], ['fixture'])
+                    model = json.loads(path.read_text())['providers']['codearts-local']['models'][0]
+                    self.assertEqual(model['thinkingLevelMap']['high'], 'high')
+                    self.assertLessEqual(model['maxTokens'], 4096)
+                    row.pop('reasoning_control')
+                    if state == 'absent': row = {'id': 'another', 'client_profile': None}
+                    if state == 'incompatible': row['client_compatibility'] = {'exportable': False, 'status': 'unsupported_purpose'}
+                    response.__enter__.return_value.read.return_value = json.dumps({'data': [row]}).encode()
+                    connect.sync_pi_models('http://localhost', path)
+                saved = json.loads(path.read_text())
+                self.assertEqual(saved['providers']['other'], {'models': []})
+                model = saved['providers']['codearts-local']['models'][0]
+                self.assertNotIn('reasoning', model)
+                self.assertNotIn('thinkingLevelMap', model)
+                self.assertNotIn('supportsReasoningEffort', model.get('compat', {}))
 
 if __name__=='__main__': unittest.main()

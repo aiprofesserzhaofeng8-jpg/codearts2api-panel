@@ -14,6 +14,8 @@
 
 模型能力后续修复：[六类问题实施计划](MODEL-CAPABILITY-REPAIR-PLAN.md)（R1–R6，基线 v0.4.5，待分批实施）。
 
+思考等级设置：[参考 Sub2API 的思考控制修改计划](REASONING-CONTROL-PLAN.md)（2026-11-27，七个精确来源已实现并完成隔离/中继真实验证，未部署；来源能力、原子路由与 Pi 档位）。
+
 日期：2026-11-02。状态：**M1–M7 已完成，M7 范围为单实例多用户**。
 
 后续功能计划：[全局统一模型实施计划](UNIFIED-MODELS-PLAN.md)（2026-11-05，U1–U6 已完成，WorkBuddy/Trae 已完成首批真实验证，未发布/部署；仅参考 LiteLLM 的公开模型名与多个部署设计）。
@@ -201,3 +203,5 @@ flowchart LR
 具体定义见 [请求与状态](RUNTIME.md)。所有重构阶段须验证这些行为，不能以“只是搬文件”为由跳过。
 
 账号探活和推荐参数生成见 [M3 第二十一批验收](../acceptance/STRUCTURE-M3-21-2026-11-01.md)。搜索执行、统一请求型号解析和全阶段收尾见 [M3 完成验收](../acceptance/STRUCTURE-M3-COMPLETE-2026-11-02.md)，具体归属见 [完成项](MIGRATION.md#m3-完成项)。
+
+R4 实施记录：[新增来源与全部 23 平台状态](../acceptance/REASONING-CONTROL-R4-2026-11-27.md)。

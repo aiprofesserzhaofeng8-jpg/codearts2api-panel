@@ -1428,6 +1428,7 @@ export interface components {
              * @enum {string}
              */
             tool_calling?: "supported" | "unsupported";
+            reasoning_control?: components["schemas"]["ReasoningCapability"];
         } & {
             [key: string]: unknown;
         };
@@ -1774,6 +1775,7 @@ export interface components {
             disable_summary_thinking: boolean;
             source: string;
             summary_fallback_model?: string;
+            reasoning_policy?: components["schemas"]["ReasoningPolicy"];
         };
         UnifiedReference: {
             group_id?: string;
@@ -2090,6 +2092,35 @@ export interface components {
             title: string;
             url: string;
             snippet?: string;
+        };
+        ReasoningPolicy: {
+            /** @enum {string} */
+            mode?: "legacy" | "validated";
+            default_effort?: string;
+        };
+        ReasoningEvidence: {
+            kind: string;
+            reference: string;
+            checked_at: string;
+            adapter_revision: string;
+        };
+        ReasoningControl: {
+            status: string;
+            effort_levels: string[];
+            disable: string;
+            adaptive: string;
+            evidence: components["schemas"]["ReasoningEvidence"];
+            /**
+             * @description Verified effort encoding for disabling; absent when only native thinking.type is supported.
+             * @enum {string}
+             */
+            disable_effort?: "none";
+        };
+        ReasoningCapability: {
+            output: string;
+            controls: {
+                [key: string]: components["schemas"]["ReasoningControl"];
+            };
         };
     };
     responses: never;
@@ -2421,6 +2452,9 @@ export interface operations {
                         routing_revision: number;
                         client_compatibility?: {
                             [key: string]: components["schemas"]["ClientCompatibility"];
+                        };
+                        reasoning_capabilities?: {
+                            [key: string]: components["schemas"]["ReasoningCapability"] | null;
                         };
                     };
                 };

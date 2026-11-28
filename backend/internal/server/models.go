@@ -9,6 +9,7 @@ import (
 
 	"codearts2api/internal/accounts"
 	"codearts2api/internal/catalog"
+	"codearts2api/internal/config"
 	"codearts2api/internal/provider"
 	"codearts2api/internal/registry"
 )
@@ -60,6 +61,7 @@ func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 		if entry.Policy != nil && entry.Compatibility.Exportable {
 			recommendation = profileFromPolicy(resolved.ID, *entry.Policy)
 			addImageCapability(recommendation, resolved)
+			addReasoningProfile(recommendation, resolved, entry.Policy)
 			addUnifiedProfile(recommendation, &groupModelPlan{Selection: entry.Selection})
 			addClientCompatibility(recommendation, entry.Compatibility)
 		}
@@ -87,6 +89,7 @@ func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 			row["client_profile_error"] = map[string]any{"code": "client_profile_missing", "message": "该模型缺少可验证的客户端推荐参数"}
 		}
 		addImageCapability(row, resolved)
+		addReasoningProfile(row, resolved, &config.ModelPolicy{ReasoningPolicy: entry.ReasoningPolicy})
 		addClientCompatibility(row, entry.Compatibility)
 		data = append(data, row)
 	}

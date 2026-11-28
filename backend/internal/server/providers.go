@@ -58,6 +58,7 @@ func (s *Server) chatProvider(ctx context.Context, acct *accounts.Account, model
 	var result []byte
 	err = s.runRequestPolicy(ctx, acct, model, body, func(prepared []byte, observe func()) error {
 		var callErr error
+		captureReasoningEncoding(ctx, model.ID)
 		result, callErr = s.Completions.CompleteStream(ctx, session, model.ID, prepared, gateway.Observer{Observe: observe, Usage: captureUsage})
 		return callErr
 	})
@@ -70,6 +71,7 @@ func (s *Server) streamProvider(ctx context.Context, acct *accounts.Account, mod
 		return err
 	}
 	return s.runRequestPolicy(ctx, acct, model, body, func(prepared []byte, observe func()) error {
+		captureReasoningEncoding(ctx, model.ID)
 		return s.Completions.Stream(ctx, session, model.ID, prepared, gateway.Observer{Observe: observe, Usage: captureUsage}, onChunk)
 	})
 }

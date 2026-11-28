@@ -60,6 +60,9 @@ architecture: frontend
 
 check: frontend-check vet vet-linux test console architecture
 	node --test scripts/teleagent-login.test.mjs scripts/mobileclaw-export.test.mjs
+	$(PYTHON) -m unittest discover -s scripts -p test_codex_lab.py
+	$(PYTHON) -m unittest discover -s scripts -p test_connect_client.py
+	$(PYTHON) -m unittest discover -s scripts -p test_claude_search.py
 	$(PYTHON) -m unittest discover -s scripts -p test_model_capability_audit.py
 	$(PYTHON) -m unittest discover -s scripts -p test_sub2api_compat.py
 	$(PYTHON) scripts/check-sub2api-compat.py --local-only

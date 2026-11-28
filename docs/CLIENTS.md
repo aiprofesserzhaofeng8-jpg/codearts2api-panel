@@ -59,13 +59,64 @@ python3 scripts/connect-client.py pi --url http://127.0.0.1:10087 --sync-models
 | 客户端 | 推理协议 | 自动配置 |
 | --- | --- | --- |
 | Pi | `/v1/chat/completions` | 专用 `codearts` provider、上下文/输出上限、每模型压缩 reserve=16384/keep=12000，自动安装受控分段摘要恢复适配 |
-| Codex | `/v1/responses` | 自定义 provider、API key 环境变量、关闭 WebSocket、上下文 65536、自动压缩阈值 45000、禁用托管网页搜索 |
-| Claude Code | `/v1/messages` | 基础地址、模型及子模型映射、上下文/输出限制、关闭 1M 假定、清除继承的其他供应商路由标志；自动省略当前不支持的 adaptive / effort 控制 |
+| Codex | `/v1/responses` | 自定义 provider、API key 环境变量、关闭 WebSocket、上下文 65536、自动压缩阈值 45000、按网关能力启用独立内置搜索 |
+| Claude Code | `/v1/messages` | 基础地址、模型及子模型映射、上下文/输出限制、关闭 1M 假定、清除继承的其他供应商路由标志；按授权模型声明 effort 档位，支持内置 WebSearch 并附带网关搜索 MCP；图片通过 Messages 输入 |
 
 Pi 配置和会话保存在 `~/.config/codearts2api/clients/<服务地址哈希>/pi/`，不会覆盖原来的 `~/.pi/agent/`。配置文件只引用环境变量，不含密钥。
 Codex 使用进程级 `-c` 参数，不改写原 config.toml 或认证文件。
 Claude Code 使用 `--setting-sources ''`，防止旧的用户/项目配置把请求转到其他服务；管理员策略仍由客户端处理。其原有项目 hooks、个人设置不会自动载入这一专用启动过程。未增加权限绕过参数。
-启动器根据 profile 的 `claude_code` 能力声明，在子进程中自动设置 `CLAUDE_CODE_EFFORT_LEVEL=auto`、`MAX_THINKING_TOKENS=0`，不要求用户手动设置或修改全局配置。含义是客户端不要求网关尚不支持的思考控制，上游仍采用原有默认行为；不保证上游关闭思考。绕过启动器、直接显式发送不支持的参数仍返回 400，不静默丢弃用户意图。
+启动器根据 profile 的 `claude_code` 声明开放 effort：已启用 validated 策略的 52 个正常来源支持 Messages `output_config.effort`，共享名称仅路由到支持所选档位的授权来源。五档来源支持 low、medium、high、xhigh、max，三档来源支持 low、high、max。非法档位返回 400，不自动降档。未启用的模型仍省略控制；启动器不发送固定 thinking token 预算。
+
+### Codex：思考强度
+
+已通过档位验证的模型使用与 Pi 相同的 effort 列表；Codex 请求的
+`reasoning.effort` 经既有 Sub2API Responses 桥转换为上游 `reasoning_effort`。
+例如 kimi-k3 的可用档位为 low、medium、high、xhigh、max；三档模型只接受
+其声明的 low、high、max，不补造 medium 或 xhigh，也不增加 off。
+
+```bash
+python3 scripts/connect-client.py codex --model kimi-k3 -- -c 'model_reasoning_effort="high"' -c model_auto_compact_token_limit=45000
+```
+
+本机独立入口可直接用 `codex-codearts -c 'model_reasoning_effort="high"'`。
+启动器传入已验证的服务端默认档位，显式 `-c` 可覆盖本次会话；不会修改原
+Codex 配置。支持列表以当前密钥的 client-profile 中
+`reasoning_control.capability.controls.responses.effort_levels` 为准。
+这是参数传递和请求兼容支持，不表示已测得各档位的质量或耗时差异。
+
+### Codex：内置搜索
+
+```bash
+python3 scripts/connect-client.py codex --model kimi-k3 -- -c model_auto_compact_token_limit=45000
+```
+
+输入“使用 web 搜索 Attention Is All You Need，并给出来源链接”。新网关
+profile 声明独立搜索能力后，启动器自动启用实时搜索、独立搜索功能和
+provider 的独立搜索支持。工具是 Codex 自己的 `web.run`，不安装搜索 MCP。
+当前验收版本为 Codex 0.172.0；旧网关未声明能力时保持原来的搜索关闭行为。
+上例显式使用 45000 的压缩阈值：当前 Kimi profile 的 1024 阈值会过早压缩、
+可能导致重复搜索。该参数只作用于本次进程，不修改服务器策略。
+本机若遇到 bwrap 权限错误，启动器会在发请求前停止；先处理既有沙箱问题，
+详见[验收记录](acceptance/CODEX-BUILTIN-SEARCH-2026-11-28.md)。
+
+普通模型的搜索使用面板默认外部服务，需要启用服务并授权密钥分组；支持
+1–4 条文本查询，暂不支持打开网页、图片搜索、域名/时间/地域筛选，显式
+请求这些选项会返回错误。ChatGPT 模型走原生独立搜索；上游端点不支持时
+直接报告，不自动换外部服务。既有原生 Responses 托管搜索转发保持。
+
+### Claude Code：搜索、图片与档位
+
+```bash
+python3 scripts/connect-client.py claude --model kimi-k3 -- --effort high
+```
+
+通过 `--effort` 或客户端 `/effort` 选择档位。输入“使用内置 WebSearch 搜索……并给出来源链接”，网关会执行管理员配置的默认外部搜索服务并返回 Claude Code 搜索结果块；不依赖 MCP。需要启用默认服务并授权当前密钥分组。
+
+启动器仍提供 `codearts-search` MCP，`--search-provider teleagent`、`mobileclaw`、`workbuddy` 只改变这个 MCP 的搜索来源，不改变内置 WebSearch。配置或权限错误直接报告，不跨平台回退。支持范围见[搜索配置](EXTERNAL-WEB-SEARCH.md#claude-code)。
+
+图片可在 Claude Code 中粘贴，或让它读取本地图片路径。网关沿用 Messages 图片转换及授权来源筛选；应选择 profile 中 `supports_images=true` 的模型。图片理解与图片生成是不同能力，此入口提供图片理解。
+
+Messages 的 effort 被转换为原样的 Chat `reasoning_effort`；`thinking: {type: adaptive}` 只有同时带明确 effort 才可转换。固定 token 预算、无档位 adaptive 和原生签名历史仍按各自能力校验。Claude Code 使用自定义模型能力声明，无需把模型改名成 Claude。
 
 ## 部署与功能边界
 
@@ -80,6 +131,8 @@ Claude Code 使用 `--setting-sources ''`，防止旧的用户/项目配置把�
 - Windows/macOS 的完整客户端安装流程未在本机验证。当前运行验证环境为 Linux。
 
 ## 验证证据
+
+Claude Code 三项能力的实现与验收见 [2026-11-27 记录](acceptance/CLAUDE-CODE-CAPABILITIES-2026-11-27.md)；内置 WebSearch 的无 MCP 实测见 [2026-11-28 记录](acceptance/CLAUDE-BUILTIN-WEBSEARCH-2026-11-28.md)。
 
 服务端回归：`go test -race ./...`、`go vet ./...`。
 启动器回归：`python3 scripts/test_connect_client.py`。

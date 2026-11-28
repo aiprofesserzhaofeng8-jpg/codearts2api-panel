@@ -68,7 +68,19 @@ func (s *Server) handleAnthropicMessages(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	if model.Source == "mapping" && protocol.RequiresNativeMessages(&req) {
+	upBody, err := rewriteModel(body, model.ID, req.Stream)
+	if err != nil {
+		reject(400, "invalid_request_error", err.Error())
+		return
+	}
+	r, upBody, err = s.prepareReasoning(r, model, upBody, provider.MessagesProtocol)
+	if err != nil {
+		reject(apierr.From(err).Status, apierr.From(err).Anthropic, err.Error(), apierr.Reason(err))
+		return
+	}
+	key := extractKey(r)
+	bridgeReq := messagesEffortRequest(r.Context(), req)
+	if model.Source == "mapping" && protocol.RequiresNativeMessages(&bridgeReq) {
 		if err := mappedPlan(r.Context()).FilterProvider(provider.Claude); err != nil {
 			reject(400, "invalid_request_error", err.Error(), apierr.Reason(err))
 			return
@@ -82,16 +94,10 @@ func (s *Server) handleAnthropicMessages(w http.ResponseWriter, r *http.Request)
 		reject(400, "invalid_request_error", err.Error(), apierr.Reason(err))
 		return
 	}
-	if err := filterMappedMessages(r.Context(), len(req.Thinking) > 0 && string(req.Thinking) != "null"); err != nil {
+	if err := filterMappedMessages(r.Context(), len(bridgeReq.Thinking) > 0 && string(bridgeReq.Thinking) != "null"); err != nil {
 		reject(400, "invalid_request_error", err.Error(), apierr.Reason(err))
 		return
 	}
-	upBody, err := rewriteModel(body, model.ID, req.Stream)
-	if err != nil {
-		reject(400, "invalid_request_error", err.Error())
-		return
-	}
-	key := extractKey(r)
 	r = r.WithContext(withRoutingModel(withRoutingSession(r, upBody), model.ID))
 	timeout := time.Duration(settings.RequestTimeout) * time.Second
 	if timeout <= 0 {
@@ -566,16 +572,41 @@ func (s *Server) messagesChatBody(ctx context.Context, acct *accounts.Account, m
 	if err := json.Unmarshal(body, &req); err != nil {
 		return nil, err
 	}
+	bridgeReq := messagesEffortRequest(ctx, req)
 	convert := protocol.ToOpenAI
 	if acct.ProviderID() == provider.Claude {
 		convert = protocol.ToOpenAINativeMessages
 	}
-	up, err := convert(&req, model.ID)
+	up, err := convert(&bridgeReq, model.ID)
 	if err != nil {
 		return nil, &provider.Error{Status: 400, Message: err.Error()}
 	}
 	if acct.ProviderID() == provider.Trae && up["thinking"] != nil {
 		return nil, &provider.Error{Status: 400, Message: "当前网关暂不支持 Trae 的 Messages 思考控制映射，请省略 thinking 参数"}
 	}
+	if control := reasoningAdmission(ctx); control != nil && control.Intent.Effort != "" {
+		up["reasoning_effort"] = control.Intent.Effort
+	}
 	return json.Marshal(up)
+}
+
+// Admission has already checked the exact source and policy. Strip only the
+// controls represented by that effort; native signed history remains intact.
+func messagesEffortRequest(ctx context.Context, req protocol.Request) protocol.Request {
+	control := reasoningAdmission(ctx)
+	if control == nil || control.Intent.Effort == "" {
+		return req
+	}
+	var output map[string]json.RawMessage
+	if json.Unmarshal(req.OutputConfig, &output) == nil {
+		delete(output, "effort")
+		req.OutputConfig = nil
+		if len(output) > 0 {
+			req.OutputConfig, _ = json.Marshal(output)
+		}
+	}
+	if control.Intent.Thinking == "adaptive" {
+		req.Thinking = nil
+	}
+	return req
 }

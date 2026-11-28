@@ -44,7 +44,7 @@ type accountRetryDriver struct {
 }
 
 func (d *accountRetryDriver) Acquire(ctx context.Context, tried map[string]bool) (gateway.RetryAttempt, error) {
-	request := gateway.AdmissionRequest{Session: d.session, Model: d.model, Key: groupKey(ctx), Exclude: tried}
+	request := gateway.AdmissionRequest{Session: d.session, Model: d.model, Key: groupKey(ctx), Exclude: tried, Reasoning: reasoningAdmission(ctx)}
 	if d.plan != nil {
 		request.Unified = d.plan.Selection
 		request.Mapped = true
@@ -109,6 +109,11 @@ func (d *accountRetryDriver) Failed(a gateway.RetryAttempt, err error) gateway.R
 		// already ran; allow the next request to try normally without clearing
 		// health or restarting the process. Bound retries by the existing budget.
 		return gateway.RetryDecision{Backoff: true, Exclude: d.plan != nil && d.plan.Selection.ID != ""}
+	}
+	if codearts.IsCreditExhausted(err) {
+		d.s.Store.CooldownAccount(a.Account.ID, "CodeArts 积分耗尽", d.s.Store.Settings().Pool.BreakerCooldownSec)
+		d.s.persist()
+		return gateway.RetryDecision{Exclude: true}
 	}
 	if codearts.IsTransientUpstream(err) {
 		cooldown := d.s.Store.Settings().Pool.RateCooldownSec

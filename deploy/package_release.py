@@ -97,7 +97,7 @@ def build(version, arch, output, go):
         files = inventory(staging)
         meta = {'format': 1, 'kind': 'release', 'version': version, 'os': 'linux', 'arch': arch,
                 'schema': schema, 'files': files, 'source': build_source}
-        if schema in (11, 12):
+        if schema in (11, 12, 13):
             meta['state_migrations'] = [{'from': schema - 1, 'to': schema}]
         packed, summed = Path(temp) / 'package.tar.gz', Path(temp) / 'package.sha256'
         with packed.open('xb') as stream:

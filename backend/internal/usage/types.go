@@ -17,17 +17,21 @@ func (u TokenUsage) HasMeasurements() bool { return u.Known || u.Partial }
 
 // LogEntry 是一条请求日志（只记元信息，不落对话内容）。
 type RequestAttempt struct {
-	Quote         *AttemptPrice `json:"-"` // transient until the measured cost is recorded
-	DurationMS    *int64        `json:"duration_ms,omitempty"`
-	FirstTokenMS  *int64        `json:"first_token_ms,omitempty"`
-	Status        int           `json:"status,omitempty"`
-	ErrorKind     string        `json:"error_kind,omitempty"`
-	EstimatedCost *RequestCost  `json:"estimated_cost,omitempty"`
-	Number        int           `json:"number"`
-	Account       string        `json:"account"`
-	Model         string        `json:"model"`
-	FinishReason  string        `json:"finish_reason,omitempty"`
-	Usage         TokenUsage    `json:"usage"`
+	ReasoningRequested string        `json:"reasoning_requested,omitempty"`
+	ReasoningEffective string        `json:"reasoning_effective,omitempty"`
+	ReasoningEncoded   string        `json:"reasoning_encoded,omitempty"`
+	ReasoningRevision  string        `json:"reasoning_revision,omitempty"`
+	Quote              *AttemptPrice `json:"-"` // transient until the measured cost is recorded
+	DurationMS         *int64        `json:"duration_ms,omitempty"`
+	FirstTokenMS       *int64        `json:"first_token_ms,omitempty"`
+	Status             int           `json:"status,omitempty"`
+	ErrorKind          string        `json:"error_kind,omitempty"`
+	EstimatedCost      *RequestCost  `json:"estimated_cost,omitempty"`
+	Number             int           `json:"number"`
+	Account            string        `json:"account"`
+	Model              string        `json:"model"`
+	FinishReason       string        `json:"finish_reason,omitempty"`
+	Usage              TokenUsage    `json:"usage"`
 
 	// Adapter status before public error mapping; absent on success/older logs.
 	UpstreamStatus int `json:"upstream_status,omitempty"`

@@ -2,6 +2,7 @@ package codearts
 
 import (
 	"codearts2api/internal/protocol"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -38,6 +39,22 @@ func asUpstreamError(err error) *UpstreamError {
 		return ue
 	}
 	return nil
+}
+
+// IsCreditExhausted matches the CodeArts account-level credit rejection.
+func IsCreditExhausted(err error) bool {
+	ue := asUpstreamError(err)
+	if ue == nil || ue.Status != http.StatusBadRequest {
+		return false
+	}
+	const code = "TM.00001050"
+	if strings.HasPrefix(ue.Message, code+": ") {
+		return true
+	} // normalized business envelope
+	var body struct {
+		Code string `json:"error_code"`
+	}
+	return json.Unmarshal([]byte(ue.Message), &body) == nil && body.Code == code
 }
 
 // IsTransientUpstream 报告一个上游错误是否属于临时性故障。

@@ -623,7 +623,7 @@ def upgrade(args):
         require(release_order(meta['version']) > release_order(previous['version']), '只允许升级到更高版本；不自动降级')
         migrating = meta['schema'] != previous['schema']
         if migrating:
-            require(getattr(args, 'migrate_schema', False) and (previous['schema'], meta['schema']) in ((10, 11), (11, 12))
+            require(getattr(args, 'migrate_schema', False) and (previous['schema'], meta['schema']) in ((10, 11), (11, 12), (12, 13))
                     and {'from': previous['schema'], 'to': meta['schema']} in meta.get('state_migrations', []),
                     '跨 schema 升级需受支持的迁移包及显式 --migrate-schema；未停止服务')
             model_migration_precheck(candidate / 'codearts2api-panel', root / 'data/state.json', previous['schema'], meta['schema'])
@@ -707,7 +707,7 @@ def recover_schema(args):
     require(marker.is_file() and not marker.is_symlink(), '迁移标记无效')
     record = json.loads(marker.read_text())
     source_schema, target_schema = record.get('from'), record.get('to')
-    require((source_schema, target_schema) in ((10, 11), (11, 12)) and record.get('phase') in ('prepared', 'starting'),
+    require((source_schema, target_schema) in ((10, 11), (11, 12), (12, 13)) and record.get('phase') in ('prepared', 'starting'),
             '不支持或无法识别的迁移阶段；未修改数据')
     paths = {}
     for key, parent, pattern in (
@@ -905,7 +905,7 @@ def parser():
     h = sub.add_parser('health')
     h.add_argument('--url', default='http://127.0.0.1:10087')
     h.add_argument('--ready', action='store_true', help='初始化等待也返回非零，供流量就绪检查')
-    recovery = sub.add_parser('recover-schema', help='检查或向前继续未完成的 10→11 迁移')
+    recovery = sub.add_parser('recover-schema', help='检查或向前继续未完成的 相邻 schema 迁移')
     recovery.add_argument('--root', required=True)
     recovery.add_argument('--apply', action='store_true', help='显式停写并向前恢复；默认只检查')
     recovery.add_argument('--archive')
@@ -924,7 +924,7 @@ def parser():
             cmd.add_argument('--system', action='store_true', help='安装系统级服务，需要 root')
             cmd.add_argument('--host', choices=['127.0.0.1', '0.0.0.0'], default='127.0.0.1')
         if name == 'upgrade':
-            cmd.add_argument('--migrate-schema', action='store_true', help='显式启用发布包声明支持的 10→11 迁移')
+            cmd.add_argument('--migrate-schema', action='store_true', help='显式启用发布包声明支持的 相邻 schema 迁移')
         if name == 'migrate':
             cmd.add_argument('--source-unit', required=True)
             cmd.add_argument('--source-binary', required=True)

@@ -93,6 +93,11 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := extractKey(r)
+	r, upBody, err = s.prepareReasoning(r, model, upBody, provider.ChatProtocol)
+	if err != nil {
+		reject(apierr.From(err).Status, err.Error(), apierr.From(err).OpenAI, apierr.Reason(err))
+		return
+	}
 	r = r.WithContext(withRoutingModel(withRoutingSession(r, upBody), model.ID))
 	timeout := time.Duration(settings.RequestTimeout) * time.Second
 	if timeout <= 0 {
@@ -257,6 +262,7 @@ func (s *Server) codeartsChatOnce(ctx context.Context, sess *codearts.Session, m
 		}
 		return protocol.AggregateSSE(chunks)
 	}
+	captureReasoningEncoding(ctx, model.ID)
 	return s.Completions.Complete(ctx, s.CodeArts.Bind(sess), model, body, gateway.Observer{Observe: observe, Usage: captureUsage})
 }
 
@@ -299,6 +305,7 @@ func (s *Server) codeartsStreamOnce(ctx context.Context, sess *codearts.Session,
 		}
 		return nil
 	}
+	captureReasoningEncoding(ctx, model.ID)
 	return s.Completions.Stream(ctx, s.CodeArts.Bind(sess), model.ID, body, gateway.Observer{Observe: observe, Usage: captureUsage}, onChunk)
 }
 

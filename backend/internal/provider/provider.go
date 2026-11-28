@@ -36,20 +36,21 @@ const Vertex = "vertex"
 const OfficeAce = "officeace"
 
 type Model struct {
-	CatalogKind        string          `json:"-"` // Non-live catalog origin, when supplied by the adapter.
-	SyncedOwners       map[string]bool `json:"-"` // Immutable account IDs for administrator-published sources.
-	SupportedProtocols []Protocol      `json:"supported_protocols,omitempty"`
-	ID                 string          `json:"id"`
-	Name               string          `json:"name"`
-	Context            int             `json:"context"`
-	MaxOutput          int             `json:"max_output"`
-	Desc               string          `json:"description"`
-	Source             string          `json:"source"`
-	Credit             string          `json:"credit,omitempty"`
-	StreamOnly         bool            `json:"stream_only,omitempty"`
-	Provider           string          `json:"provider,omitempty"`
-	Scope              string          `json:"scope,omitempty"`
-	UpstreamID         string          `json:"upstream_id,omitempty"`
+	Reasoning          *ReasoningCapability `json:"reasoning_control,omitempty"`
+	CatalogKind        string               `json:"-"` // Non-live catalog origin, when supplied by the adapter.
+	SyncedOwners       map[string]bool      `json:"-"` // Immutable account IDs for administrator-published sources.
+	SupportedProtocols []Protocol           `json:"supported_protocols,omitempty"`
+	ID                 string               `json:"id"`
+	Name               string               `json:"name"`
+	Context            int                  `json:"context"`
+	MaxOutput          int                  `json:"max_output"`
+	Desc               string               `json:"description"`
+	Source             string               `json:"source"`
+	Credit             string               `json:"credit,omitempty"`
+	StreamOnly         bool                 `json:"stream_only,omitempty"`
+	Provider           string               `json:"provider,omitempty"`
+	Scope              string               `json:"scope,omitempty"`
+	UpstreamID         string               `json:"upstream_id,omitempty"`
 	// Empty means unknown; never infer image support from a model's name.
 	ImageInput  string `json:"image_input,omitempty"`
 	ToolCalling string `json:"tool_calling,omitempty"`
@@ -275,4 +276,16 @@ type SearchOutcome struct {
 }
 type Searcher interface {
 	Search(context.Context, json.RawMessage, SearchRequest) (*SearchOutcome, error)
+}
+
+// AlphaSearcher is the optional native Codex standalone-search transport.
+// Credentials are borrowed; routing, reservations and accounting stay outside.
+type AlphaSearcher interface {
+	AlphaSearch(context.Context, json.RawMessage, AlphaSearchRequest) (json.RawMessage, error)
+}
+
+// AlphaSearchRequest carries only the client identity fields required by Codex search.
+type AlphaSearchRequest struct {
+	Request
+	ClientVersion, Originator, UserAgent, TurnMetadata string
 }

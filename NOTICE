@@ -28,6 +28,10 @@ License texts: backend/internal/responsescompat/LICENSE and backend/internal/res
 Direct Messages message conversion additionally derives from revision
 6b4b37db43443b5e88e424fe3c69602cc3810dfb. Extraction lists and local adaptations
 are recorded in backend/internal/responsescompat/UPSTREAM.md and the source manifests.
+Codex standalone search in responsescompat/alpha_search.go and chatgpt/alpha_search.go
+adapts openai_alpha_search.go from the base revision under LGPL-3.0-only.
+Hosted search response envelopes additionally adapt gateway_websearch_emulation.go
+from the base revision; see backend/internal/responsescompat/UPSTREAM.md.
 This source tree and build.sh support rebuilding with a modified library.
 
 Model metadata merge and public-registry conversion helpers:

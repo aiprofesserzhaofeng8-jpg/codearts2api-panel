@@ -11,6 +11,7 @@ import (
 	"codearts2api/internal/access"
 	"codearts2api/internal/apierr"
 	"codearts2api/internal/codearts"
+	"codearts2api/internal/gateway"
 	"codearts2api/internal/ratelimit"
 	"codearts2api/internal/registry"
 	"codearts2api/internal/storage"
@@ -205,4 +206,45 @@ func fixtureGroup(t testing.TB, groups []storage.AccountGroup, name string) stor
 	}
 	t.Fatalf("missing fixture group %s", name)
 	return storage.AccountGroup{}
+}
+
+func TestCreditExhaustionFailover(t *testing.T) {
+	for _, tc := range []struct {
+		name                           string
+		restricted, committed, invalid bool
+		calls                          int
+	}{
+		{"same group", false, false, false, 2}, {"other group", true, false, false, 1},
+		{"committed", false, true, false, 1}, {"bad parameter", false, false, true, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newTestServer(t, 2, 2, "client")
+			if tc.restricted {
+				g := s.Store.CanonicalGroups()[0]
+				g.AccountIDs = []string{"a"}
+				if _, err := s.Store.SaveUnifiedGroup(g, g.Revision); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ctx := context.WithValue(context.Background(), groupKeyContext{}, s.Store.Keys()[0].Key)
+			var seen []string
+			_, err := s.withAccountRetry(ctx, time.Second, func(_ context.Context, a *codearts.Account) error {
+				seen = append(seen, a.ID)
+				if len(seen) > 1 {
+					return nil
+				}
+				body := `{"error_code":"TM.00001050","error_msg":"您的积分已耗尽"}`
+				if tc.invalid {
+					body = `{"error_code":"4005","error_msg":"invalid parameter TM.00001050"}`
+				}
+				return gateway.StopAfterOutput(&codearts.UpstreamError{Status: 400, Message: body}, tc.committed)
+			})
+			if len(seen) != tc.calls || seen[0] != "a" || (tc.calls == 2 && seen[1] != "b") || (err == nil) != (tc.calls == 2) {
+				t.Fatalf("attempts %v, error %v", seen, err)
+			}
+			if cooling := s.Store.Account("a").CooldownUntil > time.Now().Unix(); cooling == tc.invalid {
+				t.Fatalf("unexpected cooldown: %v", cooling)
+			}
+		})
+	}
 }

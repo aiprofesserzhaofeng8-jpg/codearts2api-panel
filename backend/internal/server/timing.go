@@ -120,7 +120,7 @@ func finishAttempt(ctx context.Context, err error) {
 }
 
 func (c *usageCapture) attemptDetail() storage.RequestAttempt {
-	return storage.RequestAttempt{Quote: c.attemptPrice, Number: c.attempts, Account: c.account, Model: c.model, FinishReason: c.finish, Usage: c.usage,
+	return storage.RequestAttempt{ReasoningRequested: c.reasoningRequested, ReasoningEffective: c.reasoningEffective, ReasoningEncoded: c.reasoningEncoded, ReasoningRevision: c.reasoningRevision, Quote: c.attemptPrice, Number: c.attempts, Account: c.account, Model: c.model, FinishReason: c.finish, Usage: c.usage,
 		DurationMS: c.attemptDurationMS, FirstTokenMS: c.attemptFirstMS, Status: c.attemptStatus, UpstreamStatus: c.upstreamStatus, ErrorKind: c.attemptErrorKind}
 }
 

@@ -14,32 +14,33 @@ import (
 
 type usageContextKey struct{}
 type usageCapture struct {
-	pendingPrice, attemptPrice *usage.AttemptPrice
-	requestedModel             string
-	selectedModel              string
-	mapping                    *groupModelPlan
-	started                    time.Time
-	stream                     bool
-	firstTokenMS               *int64
-	attemptStarted             time.Time
-	attemptDurationMS          *int64
-	attemptFirstMS             *int64
-	attemptStatus              int
-	upstreamStatus             int
-	attemptErrorKind           string
-	attemptObserved            bool
-	accountID                  string
-	details                    []storage.RequestAttempt
-	account                    string
-	model                      string
-	usage                      storage.TokenUsage
-	protocol                   string
-	id                         string
-	finish                     string
-	kind                       string
-	attempts                   int
-	summaryAttempts            int
-	previous                   storage.TokenUsage
+	reasoningRequested, reasoningEffective, reasoningEncoded, reasoningRevision string
+	pendingPrice, attemptPrice                                                  *usage.AttemptPrice
+	requestedModel                                                              string
+	selectedModel                                                               string
+	mapping                                                                     *groupModelPlan
+	started                                                                     time.Time
+	stream                                                                      bool
+	firstTokenMS                                                                *int64
+	attemptStarted                                                              time.Time
+	attemptDurationMS                                                           *int64
+	attemptFirstMS                                                              *int64
+	attemptStatus                                                               int
+	upstreamStatus                                                              int
+	attemptErrorKind                                                            string
+	attemptObserved                                                             bool
+	accountID                                                                   string
+	details                                                                     []storage.RequestAttempt
+	account                                                                     string
+	model                                                                       string
+	usage                                                                       storage.TokenUsage
+	protocol                                                                    string
+	id                                                                          string
+	finish                                                                      string
+	kind                                                                        string
+	attempts                                                                    int
+	summaryAttempts                                                             int
+	previous                                                                    storage.TokenUsage
 }
 
 func withUsageCapture(ctx context.Context, protocol string) context.Context {
@@ -189,6 +190,14 @@ func markSummary(ctx context.Context, attempt int) {
 func startAttempt(ctx context.Context, acct *accounts.Account, model string) {
 	resetUsage(ctx)
 	if c, ok := ctx.Value(usageContextKey{}).(*usageCapture); ok {
+		c.reasoningRequested, c.reasoningEffective, c.reasoningEncoded, c.reasoningRevision = "", "", "", ""
+		if control := reasoningAdmission(ctx); control != nil {
+			c.reasoningRequested = control.RequestedControl
+			c.reasoningEffective = control.Intent.Effort
+			if c.reasoningEffective == "" {
+				c.reasoningEffective = control.Intent.Thinking
+			}
+		}
 		c.account = acct.DisplayName()
 		c.accountID = acct.ID
 		c.model = model

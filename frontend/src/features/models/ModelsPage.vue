@@ -63,6 +63,8 @@ import UnifiedModelsPanel from './UnifiedModelsPanel.vue';
         <div v-once class="field"><label for="policyTrigger">{{tr('压缩触发值')}}</label><input id="policyTrigger" type="number" min="1024" required></div>
         <div v-once class="field"><label for="policySummaryMax">{{tr('摘要输出预算')}}</label><input id="policySummaryMax" type="number" min="256" required></div>
       </div>
+      <div class="field"><label for="policyReasoningMode">{{tr('思考控制')}}</label><select id="policyReasoningMode"><option value="legacy">{{tr('兼容转发')}}</option><option value="validated">{{tr('已验证控制')}}</option></select><p class="hint" id="policyReasoningEvidence"></p></div>
+      <div class="field"><label for="policyReasoningDefault">{{tr('默认思考档位')}}</label><select id="policyReasoningDefault"></select><p class="hint">{{tr('只填充未指定思考控制的请求；客户端显式设置优先。')}}</p></div>
       <div v-once class="field"><label for="policyFallback">{{tr('摘要备用模型（留空关闭）')}}</label><select id="policyFallback"></select><p class="hint">{{tr('主模型摘要截断后，最多切换一次；须启用重试。备用模型应能容纳同一段历史，会按其价格计费。')}}</p></div>
       <div v-once class="policy-options"><label><input id="policySummary" type="checkbox">{{tr('启用摘要完整性保护')}}</label><label><input id="policyRetry" type="checkbox">{{tr('截断后最多重试一次')}}</label><label><input id="policyThinking" type="checkbox">{{tr('摘要时关闭思考（须确认模型支持）')}}</label></div>
       <p class="hint">{{tr('只匹配 Pi 摘要系统提示，或客户端显式发送 X-CodeArts-Request-Kind: summary；不自动改写普通编程请求。工具调用请求不按摘要处理。')}}</p>

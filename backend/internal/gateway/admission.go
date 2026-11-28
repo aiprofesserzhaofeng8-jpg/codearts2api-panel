@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"codearts2api/internal/accounts"
+	"codearts2api/internal/config"
 	"codearts2api/internal/usage"
 )
 
@@ -31,6 +32,7 @@ type Admission struct{ store AdmissionStore }
 func NewAdmission(store AdmissionStore) *Admission { return &Admission{store: store} }
 
 type AdmissionRequest struct {
+	Reasoning           *config.ReasoningAdmission
 	Unified             access.UnifiedSelection
 	Session, Model, Key string
 	Mapped              bool
@@ -73,7 +75,19 @@ func (a *Admission) Acquire(ctx context.Context, request AdmissionRequest, check
 func (a *Admission) Lease(request AdmissionRequest) (AdmissionResult, error) {
 	result := AdmissionResult{Model: request.Model}
 	var err error
-	if request.Unified.ID != "" {
+	if request.Reasoning != nil {
+		store, ok := a.store.(interface {
+			AcquireReasoningAccount(string, string, []string, map[string]bool, string, access.UnifiedSelection, config.ReasoningAdmission) (*accounts.Account, string, func(), error)
+		})
+		if !ok {
+			return result, &AdmissionDenied{Cause: config.ModelFailure(500, "reasoning_admission_unavailable", "思考控制准入不可用")}
+		}
+		ids := request.Sources
+		if !request.Mapped {
+			ids = []string{request.Model}
+		}
+		result.Account, result.Model, result.Release, err = store.AcquireReasoningAccount(request.Session, request.Public, ids, request.Exclude, request.Key, request.Unified, *request.Reasoning)
+	} else if request.Unified.ID != "" {
 		store, ok := a.store.(interface {
 			AcquireUnifiedAccount(string, string, []string, map[string]bool, string, access.UnifiedSelection) (*accounts.Account, string, func(), error)
 		})

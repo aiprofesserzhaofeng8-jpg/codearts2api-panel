@@ -1,0 +1,263 @@
+﻿范围,平台,请求模型 ID,low,medium,high,xhigh,max,非法字符串,完整通过档位,三档 low/high/max,档位判定,历史证据,诊断
+来源,antigravity,antigravity/global/gemini-3.1-pro-high,HTTP 404,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,—,未全部通过,未取得完整成功结果,,模型 antigravity/global/gemini-3.1-pro-high 不存在
+来源,bedrock,bedrock/us-east-1/anthropic.claude-sonnet-4-6,HTTP 404,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,—,未全部通过,未取得完整成功结果,,模型 bedrock/us-east-1/anthropic.claude-sonnet-4-6 不存在
+来源,chatgpt,chatgpt/global/codex-auto-review,HTTP 429,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,—,未全部通过,未取得完整成功结果,,ChatGPT 上游请求失败（HTTP 429）
+来源,chatgpt,chatgpt/global/gpt-5.6-luna,HTTP 429,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,—,未全部通过,未取得完整成功结果,,ChatGPT 上游请求失败（HTTP 429）
+来源,chatgpt,chatgpt/global/gpt-5.6-sol,HTTP 429,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,—,未全部通过,未取得完整成功结果,,ChatGPT 上游请求失败（HTTP 429）
+来源,chatgpt,chatgpt/global/gpt-5.6-terra,HTTP 429,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,—,未全部通过,未取得完整成功结果,,ChatGPT 上游请求失败（HTTP 429）
+来源,chatgpt,chatgpt/global/gpt-6-astra,HTTP 429,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,—,未全部通过,未取得完整成功结果,,ChatGPT 上游请求失败（HTTP 429）
+来源,chatgpt,chatgpt/global/gpt-6-luna,HTTP 429,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,—,未全部通过,未取得完整成功结果,,ChatGPT 上游请求失败（HTTP 429）
+来源,chatgpt,chatgpt/global/gpt-6-sol,HTTP 429,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,—,未全部通过,未取得完整成功结果,,ChatGPT 上游请求失败（HTTP 429）
+来源,chatgpt,chatgpt/global/gpt-6.1-sol,HTTP 429,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,—,未全部通过,未取得完整成功结果,,ChatGPT 上游请求失败（HTTP 429）
+来源,chatgpt,chatgpt/global/gpt-6.1-terra,HTTP 429,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,—,未全部通过,未取得完整成功结果,,ChatGPT 上游请求失败（HTTP 429）
+来源,chatgpt,chatgpt/global/gpt-6.2-astra,HTTP 429,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,—,未全部通过,未取得完整成功结果,,ChatGPT 上游请求失败（HTTP 429）
+来源,chatgpt,chatgpt/global/gpt-6.2-sol,HTTP 429,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,—,未全部通过,未取得完整成功结果,,ChatGPT 上游请求失败（HTTP 429）
+来源,chatgpt,chatgpt/global/gpt-reserve,HTTP 429,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,—,未全部通过,未取得完整成功结果,,ChatGPT 上游请求失败（HTTP 429）
+来源,claude,claude/global/claude-sonnet-4-5,HTTP 404,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,—,未全部通过,未取得完整成功结果,,模型 claude/global/claude-sonnet-4-5 不存在
+来源,cline,cline/global/anthropic/claude-sonnet-4.6,HTTP 404,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,—,未全部通过,未取得完整成功结果,,模型 cline/global/anthropic/claude-sonnet-4.6 不存在
+来源,codearts,codearts/GLM-5.2,200 正确,200 正确,200 正确,200 正确,200 正确,HTTP 400,"low, medium, high, xhigh, max",通过,正常组：五档,,"上游 HTTP 400: {""error"":{""code"":""ModelArts.81001"",""message"":""request param validation error, Value error, reasoning_effort must be [none, minimal, low, medium, high, xhigh, max] for "
+来源,codearts,codearts/Qwen3-VL-235B,HTTP 404,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,—,未全部通过,未取得完整成功结果,,模型 codearts/Qwen3-VL-235B 不存在
+来源,codearts,codearts/cn/deepseek-v4.1-flash,HTTP 404,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,—,未全部通过,未取得完整成功结果,,模型 codearts/cn/deepseek-v4.1-flash 不存在
+来源,codearts,codearts/deepseek-v4.1-flash,200 正确（已有实测）,200 正确（已有实测）,200 正确（已有实测）,200 正确（已有实测）,200 正确（已有实测）,400（已有实测）,"low, medium, high, xhigh, max",通过,正常组：五档,R4 五档及非法值实测,
+来源,codearts,codearts/deepseek-v4.1-flash-1017,200 正确,200 正确,200 正确,200 正确,200 正确,HTTP 400,"low, medium, high, xhigh, max",通过,正常组：五档,,"上游 HTTP 400: {""error"":{""code"":""ModelArts.81001"",""message"":""parameter check failed, reasoning_effort must be none or low or medium or high or xhigh or max"",""param"":null,""type"":""inva"
+来源,codearts,codearts/glm-5.2-sft-harmony,200 正确,200 正确,200 正确,200 正确,200 正确,HTTP 400,"low, medium, high, xhigh, max",通过,正常组：五档,,"上游 HTTP 400: {""error"":{""code"":""ModelArts.81001"",""message"":""request param validation error, Value error, reasoning_effort must be [none, minimal, low, medium, high, xhigh, max] for "
+来源,codearts,codearts/glm-5.3,200 正确,HTTP 400,200 正确,HTTP 400,200 正确,HTTP 400,"low, high, max",通过,正常组：三档,,"上游 HTTP 400: {""error"":{""code"":""ModelArts.81001"",""message"":""该模型始终思考，不支持关闭思考；请使用 low、high 或 max。"",""param"":null,""type"":""BadRequest""},""error_code"":""ModelArts.81001"",""error_msg"":""该模型始终思 / 上游 HTTP 400: {""error"":{""code"":""ModelArts.81001"",""message"":""reasoning_effort 参数值非法，可选值为：none、minimal、low、medium、high、xhigh、max"",""param"":null,""type"":""BadRequest""},""error_code"":""Model"
+来源,codearts,codearts/glm-5.3-flash,200 正确,HTTP 400,200 正确,HTTP 400,200 正确,HTTP 400,"low, high, max",通过,正常组：三档,,"上游 HTTP 400: {""error"":{""code"":""ModelArts.81001"",""message"":""该模型始终思考，不支持关闭思考；请使用 low、high 或 max。"",""param"":null,""type"":""BadRequest""},""error_code"":""ModelArts.81001"",""error_msg"":""该模型始终思"
+来源,codearts,codearts/kimi-k2.6-vl,HTTP 404,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,—,未全部通过,未取得完整成功结果,,模型 codearts/kimi-k2.6-vl 不存在
+来源,codearts,codearts/kimi-k3,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+来源,codearts,codearts/kimi-k3.1-pro,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+来源,codearts,codearts/openpangu-2.0-flash,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+来源,codearts,codearts/openpangu-2.0-pro,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+来源,codearts,codearts/openpangu-2.1-pro,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+来源,codearts,codearts/speed,200 正确,200 正确,200 正确,200 正确,200 正确,HTTP 400,"low, medium, high, xhigh, max",通过,正常组：五档,,"上游 HTTP 400: {""error"":{""code"":""ModelArts.81001"",""message"":""parameter check failed, reasoning_effort must be none or low or medium or high or xhigh or max"",""param"":null,""type"":""inva"
+来源,commandcode,commandcode/global/claude-sonnet-4-6,HTTP 404,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,—,未全部通过,未取得完整成功结果,,模型 commandcode/global/claude-sonnet-4-6 不存在
+来源,deepseek,deepseek/cn/deepseek-v4-flash,HTTP 404,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,—,未全部通过,未取得完整成功结果,,模型 deepseek/cn/deepseek-v4-flash 不存在
+来源,gemini,gemini/api/gemini-3.1-pro-preview,HTTP 404,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,—,未全部通过,未取得完整成功结果,,模型 gemini/api/gemini-3.1-pro-preview 不存在
+来源,gemini,gemini/cli/gemini-3.1-pro-preview,HTTP 404,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,—,未全部通过,未取得完整成功结果,,模型 gemini/cli/gemini-3.1-pro-preview 不存在
+来源,grok,grok/build/grok-code-fast-1,HTTP 404,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,—,未全部通过,未取得完整成功结果,,模型 grok/build/grok-code-fast-1 不存在
+来源,kimi,kimi/cn/kimi-k2.6,HTTP 404,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,—,未全部通过,未取得完整成功结果,,模型 kimi/cn/kimi-k2.6 不存在
+来源,kiro,kiro/us-east-1/auto,HTTP 400,HTTP 400,HTTP 400,HTTP 400,HTTP 400,无通过档位,—,未全部通过,入口拒绝 effort,,Kiro：暂不支持 reasoning_effort 控制，请移除此参数
+来源,kiro,kiro/us-east-1/claude-haiku-4.5,HTTP 400,HTTP 400,HTTP 400,HTTP 400,HTTP 400,无通过档位,—,未全部通过,入口拒绝 effort,,Kiro：暂不支持 reasoning_effort 控制，请移除此参数
+来源,kiro,kiro/us-east-1/claude-sonnet-4.5,HTTP 400,HTTP 400,HTTP 400,HTTP 400,HTTP 400,无通过档位,—,未全部通过,入口拒绝 effort,,Kiro：暂不支持 reasoning_effort 控制，请移除此参数
+来源,kiro,kiro/us-east-1/deepseek-3.2,HTTP 400,HTTP 400,HTTP 400,HTTP 400,HTTP 400,无通过档位,—,未全部通过,入口拒绝 effort,,Kiro：暂不支持 reasoning_effort 控制，请移除此参数
+来源,kiro,kiro/us-east-1/glm-5,HTTP 400,HTTP 400,HTTP 400,HTTP 400,HTTP 400,无通过档位,—,未全部通过,入口拒绝 effort,,Kiro：暂不支持 reasoning_effort 控制，请移除此参数
+来源,kiro,kiro/us-east-1/minimax-m2.1,HTTP 400,HTTP 400,HTTP 400,HTTP 400,HTTP 400,无通过档位,—,未全部通过,入口拒绝 effort,,Kiro：暂不支持 reasoning_effort 控制，请移除此参数
+来源,kiro,kiro/us-east-1/minimax-m2.5,HTTP 400,HTTP 400,HTTP 400,HTTP 400,HTTP 400,无通过档位,—,未全部通过,入口拒绝 effort,,Kiro：暂不支持 reasoning_effort 控制，请移除此参数
+来源,kiro,kiro/us-east-1/qwen3-coder-next,HTTP 400,HTTP 400,HTTP 400,HTTP 400,HTTP 400,无通过档位,—,未全部通过,入口拒绝 effort,,Kiro：暂不支持 reasoning_effort 控制，请移除此参数
+来源,minimax,minimax/cn/MiniMax-M3,HTTP 404,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,—,未全部通过,未取得完整成功结果,,模型 minimax/cn/MiniMax-M3 不存在
+来源,mobileclaw,mobileclaw/cn/deepseek-v4.1-flash,200 正确（已有实测）,200 正确（已有实测）,200 正确（已有实测）,200 正确（已有实测）,200 正确（已有实测）,400（已有实测）,"low, medium, high, xhigh, max",通过,正常组：五档,R4 五档及非法值实测,
+来源,mobileclaw,mobileclaw/cn/glm-5.3,200 正确,HTTP 400,200 正确,HTTP 400,200 正确,HTTP 400,"low, high, max",通过,正常组：三档,此前三档已验证，medium/xhigh 均返回 400,MobileClaw 上游请求失败（HTTP 400）
+来源,mobileclaw,mobileclaw/cn/glm-5.3-flash,200 正确,HTTP 400,200 正确,HTTP 400,200 正确,HTTP 400,"low, high, max",通过,正常组：三档,,MobileClaw 上游请求失败（HTTP 400）
+来源,officeace,officeace/cn/glm-5.3,HTTP 404,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,—,未全部通过,未取得完整成功结果,,模型 officeace/cn/glm-5.3 不存在
+来源,opencode,opencode/zen/glm-5.3,HTTP 404,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,—,未全部通过,未取得完整成功结果,,模型 opencode/zen/glm-5.3 不存在
+来源,qoder,qoder/cn/auto,HTTP 403,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,—,未全部通过,未取得完整成功结果,,当前 API Key 的分组不允许调用此模型或没有对应账号
+来源,qoder,qoder/cn/dfmodel,HTTP 403,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,—,未全部通过,未取得完整成功结果,,当前 API Key 的分组不允许调用此模型或没有对应账号
+来源,qoder,qoder/cn/dmodel,HTTP 403,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,—,未全部通过,未取得完整成功结果,,当前 API Key 的分组不允许调用此模型或没有对应账号
+来源,qoder,qoder/cn/fast,HTTP 403,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,—,未全部通过,未取得完整成功结果,,当前 API Key 的分组不允许调用此模型或没有对应账号
+来源,qoder,qoder/cn/gfmodel,HTTP 403,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,—,未全部通过,未取得完整成功结果,,当前 API Key 的分组不允许调用此模型或没有对应账号
+来源,qoder,qoder/cn/gmodel,HTTP 403,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,—,未全部通过,未取得完整成功结果,,当前 API Key 的分组不允许调用此模型或没有对应账号
+来源,qoder,qoder/cn/jmodel,HTTP 403,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,—,未全部通过,未取得完整成功结果,,当前 API Key 的分组不允许调用此模型或没有对应账号
+来源,qoder,qoder/cn/kmodel,HTTP 403,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,—,未全部通过,未取得完整成功结果,,当前 API Key 的分组不允许调用此模型或没有对应账号
+来源,qoder,qoder/cn/kmodel_latest,HTTP 403,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,—,未全部通过,未取得完整成功结果,,当前 API Key 的分组不允许调用此模型或没有对应账号
+来源,qoder,qoder/cn/mmodel,HTTP 403,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,—,未全部通过,未取得完整成功结果,,当前 API Key 的分组不允许调用此模型或没有对应账号
+来源,qoder,qoder/cn/qfmodel,HTTP 403,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,—,未全部通过,未取得完整成功结果,,当前 API Key 的分组不允许调用此模型或没有对应账号
+来源,qoder,qoder/cn/qmodel_38max,HTTP 403,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,—,未全部通过,未取得完整成功结果,,当前 API Key 的分组不允许调用此模型或没有对应账号
+来源,qoder,qoder/cn/qmodel_latest,HTTP 403,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,未测（首个阻塞 403）,—,未全部通过,未取得完整成功结果,,当前 API Key 的分组不允许调用此模型或没有对应账号
+来源,qoder,qoder/cn/qmodel_latest_preview,HTTP 404,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,—,未全部通过,未取得完整成功结果,,模型 qoder/cn/qmodel_latest_preview 不存在
+来源,qoder,qoder/global/qmodel_latest,HTTP 404,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,—,未全部通过,未取得完整成功结果,,模型 qoder/global/qmodel_latest 不存在
+来源,teleagent,teleagent/cn/chat-flagship,200 正确（已有实测）,200 正确（已有实测）,200 正确（已有实测）,200 正确（已有实测）,200 正确（已有实测）,400（已有实测）,"low, medium, high, xhigh, max",通过,正常组：五档,R4 五档及非法值实测,
+来源,teleagent,teleagent/cn/chat-flash,200 正确,HTTP 400,200 正确,HTTP 400,200 正确,HTTP 400,"low, high, max",通过,正常组：三档,此前三档已验证，medium/xhigh 均返回 400,TeleAgent 上游请求失败（HTTP 400）
+来源,teleagent,teleagent/cn/chat-lite,200 正确,200 正确,200 正确,200 正确,200 正确,超时/连接失败,"low, medium, high, xhigh, max",通过,正常组：五档,,
+来源,teleagent,teleagent/cn/chat-nano,200 正确（已有实测）,200 正确（已有实测）,200 正确（已有实测）,200 正确（已有实测）,200 正确（已有实测）,400（已有实测）,"low, medium, high, xhigh, max",通过,正常组：五档,R4 五档及非法值实测,
+来源,teleagent,teleagent/cn/chat-pro,200 正确（已有实测）,200 正确（已有实测）,200 正确（已有实测）,200 正确（已有实测）,200 正确（已有实测）,400（已有实测）,"low, medium, high, xhigh, max",通过,正常组：五档,R4 五档及非法值实测,
+来源,trae,trae/cn/DeepSeek-V4-Flash,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+来源,trae,trae/cn/DeepSeek-V4-Flash-Official,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+来源,trae,trae/cn/DeepSeek-V4-Pro,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+来源,trae,trae/cn/DeepSeek-V4-Pro-Official,200 正确,200 正确,200 正确,200 正确,200 正确,HTTP 503,"low, medium, high, xhigh, max",通过,正常组：五档,,没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/Doubao-Seed-2.0-Code,200 正确,200 正确,200 正确,200 正确,200 正确,HTTP 503,"low, medium, high, xhigh, max",通过,正常组：五档,,没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/Doubao-Seed-2.1-Pro,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+来源,trae,trae/cn/Doubao-Seed-2.1-Turbo,200 正确,200 正确,200 正确,200 正确,200 正确,HTTP 503,"low, medium, high, xhigh, max",通过,正常组：五档,,没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/Doubao-Seed-Evolving,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/aquila,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/browser_use_subagent,HTTP 503,HTTP 502,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录 / Trae 上游请求失败（HTTP 200，业务码 3003）
+来源,trae,trae/cn/computer_use_subagent,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 502,无通过档位,—,未全部通过,未取得完整成功结果,,没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录 / Trae 上游请求失败（HTTP 200，业务码 4001）
+来源,trae,trae/cn/custom_model_1M,HTTP 503,HTTP 503,HTTP 503,HTTP 502,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录 / Trae 上游请求失败（HTTP 200，业务码 3003）
+来源,trae,trae/cn/custom_model_1M_text,HTTP 502,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,Trae 上游请求失败（HTTP 200，业务码 3003） / 没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/custom_model_claude,HTTP 502,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,Trae 上游请求失败（HTTP 200，业务码 3003） / 没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/custom_model_deepseek_chat,HTTP 502,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,Trae 上游请求失败（HTTP 200，业务码 3003） / 没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/custom_model_deepseek_reasoner,HTTP 502,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,Trae 上游请求失败（HTTP 200，业务码 3003） / 没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/custom_model_deepseek_v4,HTTP 502,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,Trae 上游请求失败（HTTP 200，业务码 3003） / 没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/custom_model_doubao_1M,HTTP 502,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,Trae 上游请求失败（HTTP 200，业务码 3003） / 没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/custom_model_doubao_256k,HTTP 502,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,Trae 上游请求失败（HTTP 200，业务码 3003） / 没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/custom_model_gemini,HTTP 502,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,Trae 上游请求失败（HTTP 200，业务码 4023） / 没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/custom_model_gpt-5,HTTP 502,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,Trae 上游请求失败（HTTP 200，业务码 4023） / 没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/custom_model_gpt-6,HTTP 502,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,Trae 上游请求失败（HTTP 200，业务码 4023） / 没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/custom_model_kimi,HTTP 502,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,Trae 上游请求失败（HTTP 200，业务码 3003） / 没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/custom_model_no-fc,HTTP 502,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,Trae 上游请求失败（HTTP 200，业务码 3003） / 没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/custom_model_placeholder,HTTP 502,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,Trae 上游请求失败（HTTP 200，业务码 3003） / 没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/custom_model_tokenpony_deepseek_v4_1_flash,HTTP 502,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,Trae 上游请求失败（HTTP 200，业务码 3003） / 没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/custom_model_tokenpony_glm_5_3,HTTP 502,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,Trae 上游请求失败（HTTP 200，业务码 3003） / 没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/custom_model_tokenpony_qwen3_8_max,HTTP 502,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,Trae 上游请求失败（HTTP 200，业务码 3003） / 没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/deepseek-v4.1-flash,200 正确,200 正确,200 正确,200 正确,200 正确,HTTP 503,"low, medium, high, xhigh, max",通过,正常组：五档,,没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/explore_sub_agent_v2,HTTP 502,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,Trae 上游请求失败（HTTP 200，业务码 3003） / 没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/file_search_agent,HTTP 502,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,Trae 上游请求失败（HTTP 200，业务码 3003） / 没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/glm-5,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+来源,trae,trae/cn/glm-5-turbo,200 正确,200 正确,200 正确,200 正确,200 正确,HTTP 503,"low, medium, high, xhigh, max",通过,正常组：五档,,没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/glm-5.2,200 正确,200 正确,200 正确,200 正确,200 正确,HTTP 503,"low, medium, high, xhigh, max",通过,正常组：五档,,没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/glm-5.3,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,此前五档与非法值均返回 200,没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/glm-5.3-flash,200 正确,200 正确,200 正确,200 正确,200 正确,HTTP 503,"low, medium, high, xhigh, max",通过,正常组：五档,,没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/glm-5.3-flashx,200 正确,200 正确,200 正确,200 正确,200 正确,HTTP 503,"low, medium, high, xhigh, max",通过,正常组：五档,,没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/glm-5.4,HTTP 503,HTTP 503,HTTP 402,未测（首个阻塞 402）,未测（首个阻塞 402）,未测（首个阻塞 402）,—,未全部通过,未取得完整成功结果,,没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录 / Trae 上游请求失败（HTTP 200，业务码 1005）
+来源,trae,trae/cn/kimi-k2.6,200 正确,200 正确,200 正确,200 正确,200 正确,HTTP 503,"low, medium, high, xhigh, max",通过,正常组：五档,,没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/kimi-k2.7-code,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/kimi-k3,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/kimi-k3.1-pro,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/kimi-k3.1-pro-highspeed,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/mimo-v2.6-flash,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/mimo-v2.6-pro,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/minimax-m3,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/minimax-m3.1-flash,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/qwen-3.7-plus,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/qwen3.8-max,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/qwen4-max,HTTP 402,未测（首个阻塞 402）,未测（首个阻塞 402）,未测（首个阻塞 402）,未测（首个阻塞 402）,未测（首个阻塞 402）,—,未全部通过,未取得完整成功结果,,Trae 上游请求失败（HTTP 200，业务码 1005）
+来源,trae,trae/cn/sagitta,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/seed-code-pro-0430,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/step-5-preview,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,trae,trae/cn/summary,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,没有可用账号，请先在控制台「导入本机桌面端」或在 CodeArts Agent 里登录
+来源,vertex,vertex/us-central1/gemini-3.1-pro-preview,HTTP 404,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,—,未全部通过,未取得完整成功结果,,模型 vertex/us-central1/gemini-3.1-pro-preview 不存在
+来源,workbuddy,workbuddy/cn/auto,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+来源,workbuddy,workbuddy/cn/codewise-completions,HTTP 404,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,—,未全部通过,未取得完整成功结果,,WorkBuddy 上游拒绝请求（HTTP 404，业务码 11102）
+来源,workbuddy,workbuddy/cn/codewise-default-model-v2,HTTP 404,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,—,未全部通过,未取得完整成功结果,,WorkBuddy 上游拒绝请求（HTTP 404，业务码 11102）
+来源,workbuddy,workbuddy/cn/codewise-jump,200 未完整答对,200 未完整答对,200 未完整答对,200 未完整答对,200 未完整答对,无通过档位,—,未全部通过,未取得完整成功结果,,
+来源,workbuddy,workbuddy/cn/codewise-rewrite,200 未完整答对,200 未完整答对,200 未完整答对,200 未完整答对,200 未完整答对,无通过档位,—,未全部通过,未取得完整成功结果,,
+来源,workbuddy,workbuddy/cn/deepseek-v4-flash,200 正确,200 正确,200 正确,200 正确,200 正确,HTTP 400,"low, medium, high, xhigh, max",通过,正常组：五档,,WorkBuddy 上游拒绝请求（HTTP 400，业务码 11133）
+来源,workbuddy,workbuddy/cn/deepseek-v4-pro,200 正确,200 正确,200 正确,200 正确,200 正确,HTTP 400,"low, medium, high, xhigh, max",通过,正常组：五档,,WorkBuddy 上游拒绝请求（HTTP 400，业务码 11133）
+来源,workbuddy,workbuddy/cn/deepseek-v4.1-flash,200 正确（已有实测）,200 正确（已有实测）,200 正确（已有实测）,200 正确（已有实测）,200 正确（已有实测）,400（已有实测）,"low, medium, high, xhigh, max",通过,正常组：五档,R4 五档及非法值实测,
+来源,workbuddy,workbuddy/cn/glm-5.2,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+来源,workbuddy,workbuddy/cn/glm-5.3,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+来源,workbuddy,workbuddy/cn/glm-5.3-flash,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+来源,workbuddy,workbuddy/cn/glm-5.4,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+来源,workbuddy,workbuddy/cn/hunyuan-image-alpha,HTTP 400,HTTP 400,HTTP 400,HTTP 400,HTTP 400,无通过档位,—,未全部通过,五档均返回 400,,WorkBuddy 上游拒绝请求（HTTP 400，业务码 11103）
+来源,workbuddy,workbuddy/cn/hy3,HTTP 404,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,—,未全部通过,未取得完整成功结果,,模型 workbuddy/cn/hy3 不存在
+来源,workbuddy,workbuddy/cn/hy3-x,HTTP 404,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,—,未全部通过,未取得完整成功结果,,模型 workbuddy/cn/hy3-x 不存在
+来源,workbuddy,workbuddy/cn/hy4flash,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+来源,workbuddy,workbuddy/cn/hy4flash-free,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+来源,workbuddy,workbuddy/cn/hy4free,HTTP 404,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,—,未全部通过,未取得完整成功结果,,模型 workbuddy/cn/hy4free 不存在
+来源,workbuddy,workbuddy/cn/hy4std,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+来源,workbuddy,workbuddy/cn/kimi-k2.8-preview,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+来源,workbuddy,workbuddy/cn/kimi-k3-1,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+来源,workbuddy,workbuddy/cn/kimi-k3.1-pro,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+来源,workbuddy,workbuddy/cn/mimo-v2.6-pro,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+来源,workbuddy,workbuddy/cn/minimax-m3.1-flash,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+来源,workbuddy,workbuddy/cn/nes-gf,HTTP 400,HTTP 400,HTTP 400,HTTP 400,HTTP 400,无通过档位,—,未全部通过,五档均返回 400,,WorkBuddy 上游拒绝请求（HTTP 400，业务码 11101）
+来源,workbuddy,workbuddy/cn/space-bunny,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+来源,workbuddy,workbuddy/cn/step-5-preview,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+来源,workbuddy,workbuddy/global/deepseek-v4.1-flash,HTTP 404,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,—,未全部通过,未取得完整成功结果,,模型 workbuddy/global/deepseek-v4.1-flash 不存在
+来源,workbuddy,workbuddy/global/glm-5.3,HTTP 404,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,—,未全部通过,未取得完整成功结果,,模型 workbuddy/global/glm-5.3 不存在
+来源,zhipu,zhipu/cn/glm-5.3,HTTP 404,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,—,未全部通过,未取得完整成功结果,,模型 zhipu/cn/glm-5.3 不存在
+公开名称,共享路由,GLM-5.2,200 正确,200 正确,200 正确,200 正确,200 正确,HTTP 400,"low, medium, high, xhigh, max",通过,正常组：五档,,"上游 HTTP 400: {""error"":{""code"":""ModelArts.81001"",""message"":""request param validation error, Value error, reasoning_effort must be [none, minimal, low, medium, high, xhigh, max] for "
+公开名称,共享路由,Qwen3-VL-235B,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可用来源，请检查来源目录和账号状态
+公开名称,共享路由,chatgpt-codex-auto-review,HTTP 429,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,—,未全部通过,未取得完整成功结果,,ChatGPT 上游请求失败（HTTP 429）
+公开名称,共享路由,chatgpt-gpt-reserve,HTTP 429,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,—,未全部通过,未取得完整成功结果,,ChatGPT 上游请求失败（HTTP 429）
+公开名称,共享路由,claude-haiku-4.5,HTTP 400,HTTP 400,HTTP 400,HTTP 400,HTTP 400,无通过档位,—,未全部通过,入口拒绝 effort,,Kiro：暂不支持 reasoning_effort 控制，请移除此参数
+公开名称,共享路由,claude-sonnet-4.5,HTTP 400,HTTP 400,HTTP 400,HTTP 400,HTTP 400,无通过档位,—,未全部通过,入口拒绝 effort,,Kiro：暂不支持 reasoning_effort 控制，请移除此参数
+公开名称,共享路由,codearts-speed,200 正确,200 正确,200 正确,200 正确,200 正确,HTTP 400,"low, medium, high, xhigh, max",通过,正常组：五档,,"上游 HTTP 400: {""error"":{""code"":""ModelArts.81001"",""message"":""parameter check failed, reasoning_effort must be none or low or medium or high or xhigh or max"",""param"":null,""type"":""inva"
+公开名称,共享路由,deepseek-3.2,HTTP 400,HTTP 400,HTTP 400,HTTP 400,HTTP 400,无通过档位,—,未全部通过,入口拒绝 effort,,Kiro：暂不支持 reasoning_effort 控制，请移除此参数
+公开名称,共享路由,deepseek-v4-flash,200 正确,200 正确,200 正确,200 正确,200 正确,HTTP 400,"low, medium, high, xhigh, max",通过,正常组：五档,,WorkBuddy 上游拒绝请求（HTTP 400，业务码 11133）
+公开名称,共享路由,deepseek-v4-flash-official,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,deepseek-v4-pro,200 正确,200 正确,200 正确,200 正确,200 正确,HTTP 400,"low, medium, high, xhigh, max",通过,正常组：五档,,WorkBuddy 上游拒绝请求（HTTP 400，业务码 11133）
+公开名称,共享路由,deepseek-v4-pro-official,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,deepseek-v4.1-flash,200 正确,200 正确,200 正确,200 正确,200 正确,HTTP 400,"low, medium, high, xhigh, max",通过,正常组：五档,,MobileClaw 上游请求失败（HTTP 400）
+公开名称,共享路由,deepseek-v4.1-flash-1017,200 正确,200 正确,200 正确,200 正确,200 正确,HTTP 400,"low, medium, high, xhigh, max",通过,正常组：五档,,"上游 HTTP 400: {""error"":{""code"":""ModelArts.81001"",""message"":""parameter check failed, reasoning_effort must be none or low or medium or high or xhigh or max"",""param"":null,""type"":""inva"
+公开名称,共享路由,doubao-seed-2.0-code,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,doubao-seed-2.1-pro,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,doubao-seed-2.1-turbo,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,glm-5,HTTP 400,HTTP 400,HTTP 400,HTTP 400,HTTP 400,无通过档位,—,未全部通过,入口拒绝 effort,,Kiro：暂不支持 reasoning_effort 控制，请移除此参数
+公开名称,共享路由,glm-5-turbo,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,glm-5.2-sft-harmony,200 正确,200 正确,200 正确,200 正确,200 正确,HTTP 400,"low, medium, high, xhigh, max",通过,正常组：五档,,"上游 HTTP 400: {""error"":{""code"":""ModelArts.81001"",""message"":""request param validation error, Value error, reasoning_effort must be [none, minimal, low, medium, high, xhigh, max] for "
+公开名称,共享路由,glm-5.3,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+公开名称,共享路由,glm-5.3-flash,200 正确,HTTP 400,200 正确,HTTP 400,200 正确,HTTP 400,"low, high, max",通过,正常组：三档,,MobileClaw 上游请求失败（HTTP 400）
+公开名称,共享路由,glm-5.3-flashx,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,gpt-5.6-luna,HTTP 429,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,—,未全部通过,未取得完整成功结果,,ChatGPT 上游请求失败（HTTP 429）
+公开名称,共享路由,gpt-5.6-sol,HTTP 429,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,—,未全部通过,未取得完整成功结果,,ChatGPT 上游请求失败（HTTP 429）
+公开名称,共享路由,gpt-5.6-terra,HTTP 429,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,—,未全部通过,未取得完整成功结果,,ChatGPT 上游请求失败（HTTP 429）
+公开名称,共享路由,gpt-6-astra,HTTP 429,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,—,未全部通过,未取得完整成功结果,,ChatGPT 上游请求失败（HTTP 429）
+公开名称,共享路由,gpt-6-luna,HTTP 429,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,—,未全部通过,未取得完整成功结果,,ChatGPT 上游请求失败（HTTP 429）
+公开名称,共享路由,gpt-6-sol,HTTP 429,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,—,未全部通过,未取得完整成功结果,,ChatGPT 上游请求失败（HTTP 429）
+公开名称,共享路由,gpt-6.1-sol,HTTP 429,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,—,未全部通过,未取得完整成功结果,,ChatGPT 上游请求失败（HTTP 429）
+公开名称,共享路由,gpt-6.1-terra,HTTP 429,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,—,未全部通过,未取得完整成功结果,,ChatGPT 上游请求失败（HTTP 429）
+公开名称,共享路由,gpt-6.2-astra,HTTP 429,HTTP 429,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,—,未全部通过,未取得完整成功结果,,ChatGPT 上游请求失败（HTTP 429）
+公开名称,共享路由,gpt-6.2-sol,HTTP 429,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,未测（首个阻塞 429）,—,未全部通过,未取得完整成功结果,,ChatGPT 上游请求失败（HTTP 429）
+公开名称,共享路由,kimi-k2.6,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,kimi-k2.6-vl,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可用来源，请检查来源目录和账号状态
+公开名称,共享路由,kimi-k2.7-code,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,kimi-k2.8-preview,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+公开名称,共享路由,kimi-k3,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+公开名称,共享路由,kimi-k3-1,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+公开名称,共享路由,kimi-k3.1-pro,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+公开名称,共享路由,kimi-k3.1-pro-highspeed,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,kiro-auto,HTTP 400,HTTP 400,HTTP 400,HTTP 400,HTTP 400,无通过档位,—,未全部通过,入口拒绝 effort,,Kiro：暂不支持 reasoning_effort 控制，请移除此参数
+公开名称,共享路由,mimo-v2.6-flash,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,mimo-v2.6-pro,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+公开名称,共享路由,minimax-m2.1,HTTP 400,HTTP 400,HTTP 400,HTTP 400,HTTP 400,无通过档位,—,未全部通过,入口拒绝 effort,,Kiro：暂不支持 reasoning_effort 控制，请移除此参数
+公开名称,共享路由,minimax-m2.5,HTTP 400,HTTP 400,HTTP 400,HTTP 400,HTTP 400,无通过档位,—,未全部通过,入口拒绝 effort,,Kiro：暂不支持 reasoning_effort 控制，请移除此参数
+公开名称,共享路由,minimax-m3,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,minimax-m3.1-flash,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+公开名称,共享路由,openpangu-2.0-flash,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+公开名称,共享路由,openpangu-2.0-pro,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+公开名称,共享路由,openpangu-2.1-pro,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+公开名称,共享路由,qoder-auto,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,qoder-fast,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,qoder-qmodel_latest,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,qoder-qmodel_latest_preview,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可用来源，请检查来源目录和账号状态
+公开名称,共享路由,qwen-3.7-plus,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,qwen3-coder-next,HTTP 400,HTTP 400,HTTP 400,HTTP 400,HTTP 400,无通过档位,—,未全部通过,入口拒绝 effort,,Kiro：暂不支持 reasoning_effort 控制，请移除此参数
+公开名称,共享路由,qwen3.8-flash,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,qwen3.8-max,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,qwen4-max,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,step-5-preview,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+公开名称,共享路由,teleagent-chat-flagship,200 正确,200 正确,200 正确,200 正确,200 正确,HTTP 400,"low, medium, high, xhigh, max",通过,正常组：五档,,TeleAgent 上游请求失败（HTTP 400）
+公开名称,共享路由,teleagent-chat-flash,200 正确,HTTP 400,200 正确,HTTP 400,200 正确,HTTP 400,"low, high, max",通过,正常组：三档,,TeleAgent 上游请求失败（HTTP 400）
+公开名称,共享路由,teleagent-chat-lite,200 正确,200 正确,200 正确,200 正确,200 正确,超时/连接失败,"low, medium, high, xhigh, max",通过,正常组：五档,,
+公开名称,共享路由,teleagent-chat-nano,200 正确,200 正确,200 正确,200 正确,200 正确,HTTP 400,"low, medium, high, xhigh, max",通过,正常组：五档,,TeleAgent 上游请求失败（HTTP 400）
+公开名称,共享路由,teleagent-chat-pro,200 正确,200 正确,200 正确,200 正确,200 正确,HTTP 400,"low, medium, high, xhigh, max",通过,正常组：五档,,TeleAgent 上游请求失败（HTTP 400）
+公开名称,共享路由,trae-Doubao-Seed-Evolving,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,trae-aquila,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,trae-browser_use_subagent,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,trae-computer_use_subagent,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,trae-custom_model_1M,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,trae-custom_model_1M_text,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,trae-custom_model_claude,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,trae-custom_model_deepseek_chat,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,trae-custom_model_deepseek_reasoner,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,trae-custom_model_deepseek_v4,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,trae-custom_model_doubao_1M,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,trae-custom_model_doubao_256k,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,trae-custom_model_gemini,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,trae-custom_model_gpt-5,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,trae-custom_model_gpt-6,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,trae-custom_model_kimi,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,trae-custom_model_no-fc,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,trae-custom_model_placeholder,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,trae-custom_model_tokenpony_deepseek_v4_1_flash,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,trae-custom_model_tokenpony_glm_5_3,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,trae-custom_model_tokenpony_qwen3_8_max,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,trae-explore_sub_agent_v2,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,trae-file_search_agent,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,trae-sagitta,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,trae-seed-code-pro-0430,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,trae-summary,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可调度账号，请检查来源与账号状态
+公开名称,共享路由,workbuddy-auto,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+公开名称,共享路由,workbuddy-codewise-completions,HTTP 400,HTTP 400,HTTP 400,HTTP 400,HTTP 400,无通过档位,—,未全部通过,五档均返回 400,,此统一模型没有明确支持所需图片、工具或输出限制的来源
+公开名称,共享路由,workbuddy-codewise-default-model-v2,HTTP 404,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,未测（首个阻塞 404）,—,未全部通过,未取得完整成功结果,,WorkBuddy 上游拒绝请求（HTTP 404，业务码 11102）
+公开名称,共享路由,workbuddy-codewise-jump,HTTP 400,HTTP 400,HTTP 400,HTTP 400,HTTP 400,无通过档位,—,未全部通过,五档均返回 400,,此统一模型没有明确支持所需图片、工具或输出限制的来源
+公开名称,共享路由,workbuddy-codewise-rewrite,HTTP 400,HTTP 400,HTTP 400,HTTP 400,HTTP 400,无通过档位,—,未全部通过,五档均返回 400,,此统一模型没有明确支持所需图片、工具或输出限制的来源
+公开名称,共享路由,workbuddy-hunyuan-image-alpha,HTTP 400,HTTP 400,HTTP 400,HTTP 400,HTTP 400,无通过档位,—,未全部通过,五档均返回 400,,WorkBuddy 上游拒绝请求（HTTP 400，业务码 11103）
+公开名称,共享路由,workbuddy-hy3,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可用来源，请检查来源目录和账号状态
+公开名称,共享路由,workbuddy-hy3-x,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可用来源，请检查来源目录和账号状态
+公开名称,共享路由,workbuddy-hy4flash,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+公开名称,共享路由,workbuddy-hy4flash-free,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+公开名称,共享路由,workbuddy-hy4free,HTTP 503,HTTP 503,HTTP 503,HTTP 503,HTTP 503,无通过档位,—,未全部通过,未取得完整成功结果,,此统一模型暂无可用来源，请检查来源目录和账号状态
+公开名称,共享路由,workbuddy-hy4std,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,
+公开名称,共享路由,workbuddy-nes-gf,HTTP 400,HTTP 400,HTTP 400,HTTP 400,HTTP 400,无通过档位,—,未全部通过,五档均返回 400,,此统一模型没有明确支持所需图片、工具或输出限制的来源
+公开名称,共享路由,workbuddy-space-bunny,200 正确,200 正确,200 正确,200 正确,200 正确,200 正确,"low, medium, high, xhigh, max",通过,正常组：五档,,

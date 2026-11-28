@@ -130,10 +130,11 @@ func (s *Routing) policyForUnified(snapshot config.UnifiedSnapshot, scope access
 }
 
 type ClientModel struct {
-	Compatibility ClientCompatibility
-	Model         provider.Model
-	Policy        *config.ModelPolicy
-	Selection     access.UnifiedSelection
+	Compatibility   ClientCompatibility
+	Model           provider.Model
+	Policy          *config.ModelPolicy
+	ReasoningPolicy config.ReasoningPolicy
+	Selection       access.UnifiedSelection
 }
 
 // ClientModels uses one configuration/authorization snapshot for the entire
@@ -163,6 +164,7 @@ func (s *Routing) ClientModels(key string, policies *config.ModelPolicies) ([]Cl
 		var ok bool
 		if m, found := byName[model.ID]; found && model.Provider == "unified" {
 			p, ok = s.policyForUnified(snapshot, scope, m)
+			row.ReasoningPolicy = snapshot.Policies[config.UnifiedPolicyKey(m.ID)].ReasoningPolicy
 			row.Selection = access.UnifiedSelection{ID: m.ID, Revision: m.Revision, RoutingRevision: snapshot.Revision}
 		} else if raw, found := s.directory.Resolve(model.ID, settings.ModelAliases); found {
 			p, ok = policies.For(raw)
@@ -171,6 +173,7 @@ func (s *Routing) ClientModels(key string, policies *config.ModelPolicies) ([]Cl
 		}
 		if ok {
 			row.Policy = &p
+			row.ReasoningPolicy = p.ReasoningPolicy
 		}
 		sources := []provider.Model{model}
 		if m, found := byName[model.ID]; found && model.Provider == "unified" {
