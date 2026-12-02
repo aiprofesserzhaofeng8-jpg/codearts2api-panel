@@ -599,6 +599,9 @@ def model_migration_copy(binary, source, target, target_schema=11):
             not (target / '.model-migration.pending.json').exists(), '迁移未完整提交')
 
 
+SUPPORTED_SCHEMA_UPGRADES = ((10, 11), (11, 12), (12, 13), (13, 14), (14, 15), (13, 15), (13, 16), (14, 16), (15, 16))
+
+
 def upgrade(args, *, rollback=False):
     root = Path(args.root).absolute()
     migration_marker = root / 'schema-migration.json'
@@ -630,7 +633,7 @@ def upgrade(args, *, rollback=False):
         else:
             require(release_order(meta['version']) > release_order(previous['version']), '只允许升级到更高版本；不自动降级')
         if migrating:
-            require(getattr(args, 'migrate_schema', False) and (previous['schema'], meta['schema']) in ((10, 11), (11, 12), (12, 13), (13, 14), (14, 15), (13, 15))
+            require(getattr(args, 'migrate_schema', False) and (previous['schema'], meta['schema']) in SUPPORTED_SCHEMA_UPGRADES
                     and {'from': previous['schema'], 'to': meta['schema']} in meta.get('state_migrations', []),
                     '跨 schema 升级需受支持的迁移包及显式 --migrate-schema；未停止服务')
             model_migration_precheck(candidate / 'codearts2api-panel', root / 'data/state.json', previous['schema'], meta['schema'])
@@ -726,7 +729,7 @@ def recover_schema(args):
     require(marker.is_file() and not marker.is_symlink(), '迁移标记无效')
     record = json.loads(marker.read_text())
     source_schema, target_schema = record.get('from'), record.get('to')
-    require((source_schema, target_schema) in ((10, 11), (11, 12), (12, 13), (13, 14), (14, 15), (13, 15)) and record.get('phase') in ('prepared', 'starting'),
+    require((source_schema, target_schema) in SUPPORTED_SCHEMA_UPGRADES and record.get('phase') in ('prepared', 'starting'),
             '不支持或无法识别的迁移阶段；未修改数据')
     paths = {}
     for key, parent, pattern in (

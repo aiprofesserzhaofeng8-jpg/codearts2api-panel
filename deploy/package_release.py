@@ -11,7 +11,7 @@ import tarfile
 import tempfile
 
 from build_source import prepare_source
-from panelctl import inventory, release_version, require, sha256, sync_dir
+from panelctl import inventory, release_version, require, sha256, sync_dir, SUPPORTED_SCHEMA_UPGRADES
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -100,10 +100,8 @@ def build(version, arch, output, go):
         files = inventory(staging)
         meta = {'format': 1, 'kind': 'release', 'version': version, 'os': 'linux', 'arch': arch,
                 'schema': schema, 'files': files, 'source': build_source}
-        if schema in (11, 12, 13, 14, 15):
-            meta['state_migrations'] = [{'from': schema - 1, 'to': schema}]
-        if schema == 15:
-            meta['state_migrations'].append({'from': 13, 'to': 15})
+        meta['state_migrations'] = [{'from': previous, 'to': target}
+                                    for previous, target in SUPPORTED_SCHEMA_UPGRADES if target == schema]
         packed, summed = Path(temp) / 'package.tar.gz', Path(temp) / 'package.sha256'
         with packed.open('xb') as stream:
             with tarfile.open(fileobj=stream, mode='w:gz') as tar:

@@ -1,6 +1,8 @@
 package catalog
 
 import (
+	"fmt"
+
 	"codearts2api/internal/protocol"
 	"strings"
 
@@ -26,30 +28,70 @@ func (p *ModelPlan) FilterRequirements(requirements protocol.Requirements) error
 		return nil
 	}
 	image, tool := requirements.Image, requirements.Tools
-	if contract := p.nativeContract(); contract != nil && ((image && contract.ImageInput == "unsupported") || (tool && contract.ToolCalling == "unsupported")) {
-		return config.ModelFailure(400, "native_model_capability_unsupported", "此原生型号不支持请求的图片或工具能力；请选择原生支持该能力的独立型号")
+	if contract := p.nativeContract(); contract != nil {
+		var blocked []string
+		if image && contract.ImageInput == "unsupported" {
+			blocked = append(blocked, "图片")
+		}
+		if tool && contract.ToolCalling == "unsupported" {
+			blocked = append(blocked, "客户端工具")
+		}
+		if len(blocked) > 0 {
+			return config.ModelFailure(400, "native_model_capability_unsupported", "此原生型号不支持"+strings.Join(blocked, "和")+"，请选择支持该能力的型号")
+		}
 	}
 	if p.Selection.ID == "" {
 		return nil // Preserve legacy source filtering; the native upper bound applies.
 	}
 	limit := requirements.MaxOutput
 	ids := make([]string, 0, len(p.IDs))
+	var imageOK, toolOK, limitOK, imageUnknown, toolUnknown bool
 	for _, id := range p.IDs {
 		m := p.sourceCapabilities(p.Models[id])
-		if image && m.ImageInput != "supported" {
-			continue
+		hasImage, hasTools := m.ImageInput == "supported", m.ToolCalling == "supported"
+		fits := limit <= 0 || m.MaxOutput <= 0 || limit <= int64(m.MaxOutput)
+		if (!image || hasImage) && (!tool || hasTools) && fits {
+			ids = append(ids, id)
 		}
-		if tool && m.ToolCalling != "supported" {
-			continue
-		}
-		if limit > 0 && m.MaxOutput > 0 && limit > int64(m.MaxOutput) {
-			continue
-		}
-		ids = append(ids, id)
+		imageOK = imageOK || hasImage
+		toolOK = toolOK || hasTools
+		limitOK = limitOK || fits
+		imageUnknown = imageUnknown || m.ImageInput != "supported" && m.ImageInput != "unsupported"
+		toolUnknown = toolUnknown || m.ToolCalling != "supported" && m.ToolCalling != "unsupported"
 	}
+	count := len(p.IDs)
 	p.IDs = ids
+	if count == 0 {
+		return config.ModelFailure(400, "model_capability_unavailable", "当前分组没有符合请求的候选来源")
+	}
 	if len(ids) == 0 {
-		return config.ModelFailure(400, "model_capability_unavailable", "此统一模型没有明确支持所需图片、工具或输出限制的来源")
+		var required, causes []string
+		record := func(name string, supported, unknown bool) {
+			required = append(required, name)
+			if !supported {
+				if unknown {
+					causes = append(causes, "没有来源声明支持"+name)
+				} else {
+					causes = append(causes, "所有候选来源均不支持"+name)
+				}
+			}
+		}
+		if image {
+			record("图片", imageOK, imageUnknown)
+		}
+		if tool {
+			record("客户端工具", toolOK, toolUnknown)
+		}
+		if limit > 0 {
+			required = append(required, fmt.Sprintf("%d 个输出 token", limit))
+			if !limitOK {
+				causes = append(causes, fmt.Sprintf("请求的最大输出 %d token 超过各候选来源的上限", limit))
+			}
+		}
+		if len(causes) == 0 {
+			causes = append(causes, "没有单一来源同时满足"+strings.Join(required, "、"))
+		}
+		return config.ModelFailure(400, "model_capability_unavailable", "当前分组可用来源："+strings.Join(causes, "；"))
 	}
 	return nil
 }

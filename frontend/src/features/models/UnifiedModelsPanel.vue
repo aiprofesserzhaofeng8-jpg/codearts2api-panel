@@ -67,8 +67,10 @@ async function open(model?: UnifiedModel) {
         name.value = value?.model.name ?? '';
         enabled.value = value?.model.enabled ?? true;
         sources.value = structuredClone(value?.model.sources ?? []);
-        policyEnabled.value = !!value?.client_policy;
-        policy.value = { ...(value?.client_policy ?? {}) };
+        const savedPolicy = value?.client_policy;
+        const limits = savedPolicy && !('inherit_limits' in savedPolicy) ? savedPolicy : undefined;
+        policyEnabled.value = !!limits;
+        policy.value = { ...limits };
         expected.value = value?.routing_revision ?? routingRevision.value;
         error.value = '';
         if (!dialog.value?.open)
@@ -97,15 +99,17 @@ async function save() {
         error.value = tr('每个平台和地区只能绑定一个来源型号。');
         return;
     }
-    let clientPolicy: ModelPolicy | null = null;
+    let clientPolicy: UnifiedDetail['client_policy'] = null;
+    const reasoning = { mode: reasoningMode.value as 'legacy' | 'validated', default_effort: reasoningMode.value === 'validated' ? reasoningDefault.value : '' };
     if (policyEnabled.value) {
         if (fields.some(([key]) => !Number.isSafeInteger(Number(policy.value[key])) || Number(policy.value[key]) <= 0)) {
             error.value = tr('请填写有效整数参数');
             return;
         }
-        clientPolicy = { ...policy.value, ...Object.fromEntries(fields.map(([key]) => [key, Number(policy.value[key])])), summary_enabled: false, summary_retry: false, disable_summary_thinking: false, summary_fallback_model: '', source: policy.value.source || tr('管理员公共建议；以来源已验证边界为限') } as ModelPolicy;
+        clientPolicy = { ...policy.value, ...Object.fromEntries(fields.map(([key]) => [key, Number(policy.value[key])])), summary_enabled: false, summary_retry: false, disable_summary_thinking: false, summary_fallback_model: '', source: policy.value.source || tr('管理员公共建议；以来源已验证边界为限'), reasoning_policy: reasoning } as ModelPolicy;
+    } else if (reasoning.mode === 'validated') {
+        clientPolicy = { inherit_limits: true, reasoning_policy: { ...reasoning, mode: 'validated' } };
     }
-    if (clientPolicy) clientPolicy.reasoning_policy = { mode: reasoningMode.value as 'legacy' | 'validated', default_effort: reasoningMode.value === 'validated' ? reasoningDefault.value : '' };
     busy.value = true;
     error.value = '';
     try {
@@ -302,23 +306,23 @@ const referenceLabels={group_grant:'分组授权',group_default:'分组默认',c
               <p v-if="sources.length" class="hint">{{tr('一次文本测活不代表已验证图片或工具能力；目录缺失项不会被刷新自动删除。')}}</p>
           </section>
               <details class="model-policy">
-                <summary><strong>{{tr('公共客户端策略')}}</strong><span>{{policyEnabled ? tr('自定义') : tr('按来源合并')}}</span></summary>
+                <summary><strong>{{tr('公共客户端策略')}}</strong><span>{{reasoningMode==='validated' ? (reasoningDefault || tr('已验证控制')) : policyEnabled ? tr('自定义') : tr('按来源合并')}}</span></summary>
+                  <div class="field"><label for="unifiedReasoningMode">{{tr('思考控制')}}</label><select id="unifiedReasoningMode" v-model="reasoningMode"><option value="legacy">{{tr('兼容转发')}}</option><option value="validated" :disabled="!reasoningSources.length">{{tr('已验证控制')}}</option></select></div>
+                  <template v-if="reasoningMode==='validated'">
+                    <div class="field"><label for="unifiedReasoningDefault">{{tr('默认思考档位')}}</label><select id="unifiedReasoningDefault" v-model="reasoningDefault"><option value="">{{tr('跟随上游')}}</option><option v-for="level in reasoningLevels" :key="level" :value="level">{{level}} · {{reasoningSources.filter(s => chatControl(reasoningCaps[s.id])?.effort_levels.includes(level)).length}} {{tr('个兼容来源')}}</option></select></div>
+                    <p class="hint">{{tr(reasoningDefault ? '未指定档位时使用以下兼容来源；客户端显式档位会重新筛选。' : '携带思考控制时仅使用以下来源；未携带控制且未设默认档位时保持原路由。')}}</p>
+                    <p v-for="source in effectiveReasoningSources" :key="source.id" class="mono">{{source.id}} · {{chatControl(reasoningCaps[source.id])?.effort_levels.join(' / ')}} · {{chatControl(reasoningCaps[source.id])?.evidence?.checked_at}}</p>
+                    <p v-for="source in excludedReasoningSources" :key="source.id" class="muted">{{source.id}} · {{tr(reasoningDefault ? '此默认档位将排除此来源' : '思考控制请求将排除此来源')}}</p>
+                  </template>
                 <label class="check">
-                  <input id="unifiedPolicyEnabled" v-model="policyEnabled" type="checkbox">{{tr('设置公共建议；关闭后按来源合并')}}</label>
+                  <input id="unifiedPolicyEnabled" v-model="policyEnabled" type="checkbox">{{tr('自定义上下文与输出')}}</label>
                   <div v-if="policyEnabled" class="field-grid cols-2">
                     <div v-for="[key,label] in fields" :key="key" class="field">
                       <label :for="'unifiedPolicy-'+key">{{tr(label)}}</label>
                       <input :id="'unifiedPolicy-'+key" v-model.number="policy[key]" type="number" min="1" step="1" required>
                     </div>
                   </div>
-                  <p class="hint">{{tr('公共建议不能超过任何启用来源的已验证边界；来源缺少资料时请先编辑原始策略。')}}</p>
-                  <div v-if="policyEnabled" class="field"><label for="unifiedReasoningMode">{{tr('思考控制')}}</label><select id="unifiedReasoningMode" v-model="reasoningMode"><option value="legacy">{{tr('兼容转发')}}</option><option value="validated" :disabled="!reasoningSources.length">{{tr('已验证控制')}}</option></select></div>
-                  <template v-if="policyEnabled && reasoningMode==='validated'">
-                    <div class="field"><label for="unifiedReasoningDefault">{{tr('默认思考档位')}}</label><select id="unifiedReasoningDefault" v-model="reasoningDefault"><option value="">{{tr('跟随上游')}}</option><option v-for="level in reasoningLevels" :key="level" :value="level">{{level}} · {{reasoningSources.filter(s => chatControl(reasoningCaps[s.id])?.effort_levels.includes(level)).length}} {{tr('个兼容来源')}}</option></select></div>
-                    <p class="hint">{{tr(reasoningDefault ? '未指定档位时使用以下兼容来源；客户端显式档位会重新筛选。' : '携带思考控制时仅使用以下来源；未携带控制且未设默认档位时保持原路由。')}}</p>
-                    <p v-for="source in effectiveReasoningSources" :key="source.id" class="mono">{{source.id}} · {{chatControl(reasoningCaps[source.id])?.effort_levels.join(' / ')}} · {{chatControl(reasoningCaps[source.id])?.evidence?.checked_at}}</p>
-                    <p v-for="source in excludedReasoningSources" :key="source.id" class="muted">{{source.id}} · {{tr(reasoningDefault ? '此默认档位将排除此来源' : '思考控制请求将排除此来源')}}</p>
-                  </template>
+                  <p v-if="policyEnabled" class="hint">{{tr('公共建议不能超过任何启用来源的已验证边界；来源缺少资料时请先编辑原始策略。')}}</p>
                 </details>
                 <div v-if="detail?.references.length" class="unified-help">
                   <h3>{{tr('引用此模型的配置')}}</h3>

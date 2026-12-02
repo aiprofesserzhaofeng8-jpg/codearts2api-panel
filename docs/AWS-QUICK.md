@@ -14,7 +14,7 @@
 
 ### 调整思考强度
 
-在模型的客户端策略中把「思考控制」设为「已验证控制」。通过统一模型调用时，设置该统一模型的公共客户端策略。保存后在 Pi 打开 `/model` 刷新目录，即可为 Fast、Balanced 或 Smart 选择 `low`、`medium` 或 `high`。
+在模型的客户端策略中把「思考控制」设为「已验证控制」。使用统一模型时，在「公共客户端策略」选「已验证控制」和默认档位，保持「自定义上下文与输出」关闭即可沿用来源限额。保存后在 Pi 打开 `/model` 刷新目录，即可为 Fast、Balanced 或 Smart 选择 `low`、`medium` 或 `high`。
 
 通过 `/v1/chat/completions` 调用时填写 `reasoning_effort`。例如选择 `model: "awsquick/global/balanced"` 和 `reasoning_effort: "high"`，网关会向 AWS 发送 `agent_mode: "balanced"` 和 `thinking_effort: "high"`。省略档位时采用管理员配置的默认值。管理员也留空时，请求使用 AWS 默认行为。
 

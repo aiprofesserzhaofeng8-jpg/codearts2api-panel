@@ -142,7 +142,13 @@ schema 11 加载缺少这两个新字段、组 revision 或组兼容字段均视
 | PUT `/admin/api/unified-models/{id}` | `{name,enabled,sources,client_policy,expected_revision,expected_routing_revision}` | 200，详情结构，revision 递增 |
 | DELETE `/admin/api/unified-models/{id}` | `{expected_revision,expected_routing_revision}` | 200 `{ok:true,routing_revision:...}` |
 
-`client_policy` 在 POST/PUT 必须提供：null 删除/不设置公共覆盖；对象采用完整 ModelPolicy。来源数组为完整替换，不作部分合并。更新同样值成功不递增版本；所有版本上限达到时明确拒绝，不能回绕。目录状态、references、policy_key 为只读，写入它们返回 400。
+`client_policy` 在 POST/PUT 必须提供：
+
+- `null` 清除公共覆盖，按来源合并客户端参数。
+- `{"inherit_limits":true,"reasoning_policy":{"mode":"validated","default_effort":"medium"}}` 只覆盖思考控制，数值继续按当前分组的授权来源合并。将档位留空表示跟随上游，客户端显式档位优先。
+- 完整 `ModelPolicy` 替换数值和思考控制，数值需要在所有启用来源的边界内。
+
+来源数组为完整替换，不作部分合并。更新同样值成功不递增版本；所有版本上限达到时明确拒绝，不能回绕。目录状态、references、policy_key 为只读，写入它们返回 400。
 
 `references` 返回组 ID、引用类别与名称，不返回密钥、用户密码或凭据；引用类别包含组授权、默认值、客户端偏好、全局默认。有外部引用时 DELETE 返回 409，成功删除同时移除该定义专属 policy；不会删除原始策略/价格/历史日志。公开名称不可变，用 PUT 改名返回 400 `immutable_model_name`。
 

@@ -406,7 +406,14 @@
                     "policies": {
                       "type": "object",
                       "additionalProperties": {
-                        "$ref": "#/components/schemas/ModelPolicy"
+                        "anyOf": [
+                          {
+                            "$ref": "#/components/schemas/ModelPolicy"
+                          },
+                          {
+                            "$ref": "#/components/schemas/InheritedUnifiedPolicy"
+                          }
+                        ]
                       }
                     },
                     "capabilities": {
@@ -4341,7 +4348,7 @@
             }
           }
         ],
-        "description": "Administrator only. Writes accept a single strict JSON object up to 32 KiB; all client_policy fields use full replacement; null clears policy. Source identity is never inferred."
+        "description": "Administrator only. Writes accept a single strict JSON object up to 32 KiB; client_policy replaces the whole override: null inherits, inherit_limits retains source limits with verified reasoning, or a full policy overrides limits. Source identity is never inferred."
       },
       "post": {
         "operationId": "createUnifiedModel",
@@ -4382,7 +4389,7 @@
             }
           }
         },
-        "description": "Administrator only. Writes accept a single strict JSON object up to 32 KiB; all client_policy fields use full replacement; null clears policy. Source identity is never inferred."
+        "description": "Administrator only. Writes accept a single strict JSON object up to 32 KiB; client_policy replaces the whole override: null inherits, inherit_limits retains source limits with verified reasoning, or a full policy overrides limits. Source identity is never inferred."
       }
     },
     "/admin/api/unified-models/{id}": {
@@ -8061,6 +8068,9 @@
                 "$ref": "#/components/schemas/ModelPolicy"
               },
               {
+                "$ref": "#/components/schemas/InheritedUnifiedPolicy"
+              },
+              {
                 "type": "null"
               }
             ]
@@ -8119,6 +8129,9 @@
                 "$ref": "#/components/schemas/ModelPolicy"
               },
               {
+                "$ref": "#/components/schemas/InheritedUnifiedPolicy"
+              },
+              {
                 "type": "null"
               }
             ]
@@ -8159,6 +8172,9 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/ModelPolicy"
+              },
+              {
+                "$ref": "#/components/schemas/InheritedUnifiedPolicy"
               },
               {
                 "type": "null"
@@ -9678,6 +9694,40 @@
             "type": "string"
           }
         }
+      },
+      "InheritedUnifiedPolicy": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "inherit_limits": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "reasoning_policy": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "validated"
+                ]
+              },
+              "default_effort": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "mode"
+            ]
+          }
+        },
+        "required": [
+          "inherit_limits",
+          "reasoning_policy"
+        ]
       }
     },
     "securitySchemes": {

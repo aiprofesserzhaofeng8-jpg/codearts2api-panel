@@ -1,6 +1,12 @@
 import unittest
 
-from check_architecture import PREFIX, decode_packages, violations
+from check_architecture import PREFIX, adapter_platforms, decode_packages, violations as check_violations
+
+
+def violations(packages):
+    assembly = {"ImportPath": PREFIX + "app/platforms", "Imports": [
+        PREFIX + "provider", PREFIX + "workbuddy", PREFIX + "trae", PREFIX + "testadapter", PREFIX + "upstream/nestedadapter"]}
+    return check_violations(packages, adapter_platforms([assembly]))
 
 
 class ArchitectureRulesTest(unittest.TestCase):
@@ -33,6 +39,13 @@ class ArchitectureRulesTest(unittest.TestCase):
         for source, target in (("app", "server"), ("app", "storage"), ("app", "upstream/codearts"), ("server", "accounts"), ("accounts", "provider"), ("registry", "codearts"), ("apierr", "codearts"), ("store", "storage")):
             self.check_edge(source, PREFIX + target, False)
         self.check_edge("upstream/codearts", "net/http", False)
+
+    def test_newly_assembled_adapter_is_covered(self):
+        self.check_edge("catalog", PREFIX + "testadapter", True)
+        self.check_edge("testadapter", PREFIX + "trae", True)
+        self.check_edge("testadapter", PREFIX + "provider", False)
+        self.check_edge("upstream/nestedadapter", PREFIX + "testadapter", True)
+        self.check_edge("testadapter", PREFIX + "upstream/nestedadapter", True)
 
     def test_new_runtime_owners_and_facade_direction(self):
         self.check_edge("storage", "net/http", True)

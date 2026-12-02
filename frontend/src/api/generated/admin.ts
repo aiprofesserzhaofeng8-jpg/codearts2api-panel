@@ -1057,10 +1057,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Administrator only. Writes accept a single strict JSON object up to 32 KiB; all client_policy fields use full replacement; null clears policy. Source identity is never inferred. */
+        /** @description Administrator only. Writes accept a single strict JSON object up to 32 KiB; client_policy replaces the whole override: null inherits, inherit_limits retains source limits with verified reasoning, or a full policy overrides limits. Source identity is never inferred. */
         get: operations["listUnifiedModels"];
         put?: never;
-        /** @description Administrator only. Writes accept a single strict JSON object up to 32 KiB; all client_policy fields use full replacement; null clears policy. Source identity is never inferred. */
+        /** @description Administrator only. Writes accept a single strict JSON object up to 32 KiB; client_policy replaces the whole override: null inherits, inherit_limits retains source limits with verified reasoning, or a full policy overrides limits. Source identity is never inferred. */
         post: operations["createUnifiedModel"];
         delete?: never;
         options?: never;
@@ -2015,7 +2015,7 @@ export interface components {
         };
         UnifiedDetail: {
             model: components["schemas"]["UnifiedModel"];
-            client_policy: components["schemas"]["ModelPolicy"] | null;
+            client_policy: components["schemas"]["ModelPolicy"] | components["schemas"]["InheritedUnifiedPolicy"] | null;
             policy_key: string;
             routing_revision: number;
             references: components["schemas"]["UnifiedReference"][];
@@ -2025,14 +2025,14 @@ export interface components {
             name: string;
             enabled: boolean;
             sources: components["schemas"]["UnifiedSource"][];
-            client_policy: components["schemas"]["ModelPolicy"] | null;
+            client_policy: components["schemas"]["ModelPolicy"] | components["schemas"]["InheritedUnifiedPolicy"] | null;
             expected_routing_revision: number;
         };
         UnifiedUpdate: {
             name: string;
             enabled: boolean;
             sources: components["schemas"]["UnifiedSource"][];
-            client_policy: components["schemas"]["ModelPolicy"] | null;
+            client_policy: components["schemas"]["ModelPolicy"] | components["schemas"]["InheritedUnifiedPolicy"] | null;
             expected_routing_revision: number;
             expected_revision: number;
         };
@@ -2434,6 +2434,15 @@ export interface components {
             target?: string;
             message?: string;
         };
+        InheritedUnifiedPolicy: {
+            /** @enum {boolean} */
+            inherit_limits: true;
+            reasoning_policy: {
+                /** @enum {string} */
+                mode: "validated";
+                default_effort?: string;
+            };
+        };
     };
     responses: never;
     parameters: never;
@@ -2756,7 +2765,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         policies: {
-                            [key: string]: components["schemas"]["ModelPolicy"];
+                            [key: string]: components["schemas"]["ModelPolicy"] | components["schemas"]["InheritedUnifiedPolicy"];
                         };
                         capabilities: {
                             [key: string]: unknown;

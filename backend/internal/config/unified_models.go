@@ -143,12 +143,25 @@ func (s *ModelSource) UnmarshalJSON(raw []byte) error {
 	return StrictModelJSON(raw, (*plain)(s), "id", "enabled")
 }
 
-func ValidateUnifiedPolicy(p ModelPolicy, sources []ModelSource, lookup func(string) (ModelPolicy, bool)) error {
-	if err := p.Validate(); err != nil {
-		return ModelFailure(409, "model_policy_conflict", err.Error())
+func (p ModelPolicy) ValidateUnifiedFields() error {
+	if p.InheritLimits {
+		if p != (ModelPolicy{InheritLimits: true, ReasoningPolicy: p.ReasoningPolicy}) || p.ReasoningPolicy.Mode != "validated" {
+			return fmt.Errorf("继承来源限额时仅可设置已验证思考控制")
+		}
+		return p.ReasoningPolicy.Validate()
 	}
 	if p.SummaryEnabled || p.SummaryRetry || p.SummaryFallbackModel != "" || p.DisableSummaryThinking {
-		return ModelFailure(409, "model_policy_conflict", "统一模型不启用平台专用摘要处理")
+		return fmt.Errorf("统一模型不启用平台专用摘要处理")
+	}
+	return p.Validate()
+}
+
+func ValidateUnifiedPolicy(p ModelPolicy, sources []ModelSource, lookup func(string) (ModelPolicy, bool)) error {
+	if err := p.ValidateUnifiedFields(); err != nil {
+		return ModelFailure(409, "model_policy_conflict", err.Error())
+	}
+	if p.InheritLimits {
+		return nil
 	}
 	count := 0
 	for _, src := range sources {

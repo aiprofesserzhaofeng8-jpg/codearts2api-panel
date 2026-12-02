@@ -136,6 +136,8 @@ func (s *Store) migrate() error {
 	}
 	for s.st.Version < StateVersion {
 		switch s.st.Version {
+		case 15:
+			s.st.Version = 16 // Existing full and absent policies keep their meanings.
 		case 14:
 			s.st.Version = 15
 		case 13:

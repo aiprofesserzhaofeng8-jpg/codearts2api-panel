@@ -136,7 +136,7 @@ jobs:
           # needs the same root-owned parent required on a production host.
           sudo install -d -o root -g root -m 0755 /opt
           sudo python3 deploy/tests/system_service_acceptance.py --first /tmp/codearts-baseline/codearts2api-panel-v0.0.0-linux-amd64.tar.gz --second "artifacts/releases/codearts2api-panel-${RELEASE_VERSION}-linux-amd64.tar.gz"
-      - name: Schema 13 to 15 upgrade and interrupted recovery
+      - name: Schema 13 to 16 upgrade and interrupted recovery
         env:
           RELEASE_VERSION: ${{ github.ref_name }}
         run: |

@@ -117,14 +117,16 @@ func (s *Routing) policyForUnified(snapshot config.UnifiedSnapshot, scope access
 	if len(ids) == 0 {
 		return config.ModelPolicy{}, false
 	}
-	if p, ok := snapshot.Policies[config.UnifiedPolicyKey(m.ID)]; ok {
+	override, hasOverride := snapshot.Policies[config.UnifiedPolicyKey(m.ID)]
+	if hasOverride && !override.InheritLimits {
 		sources := make([]config.ModelSource, len(ids))
 		for i, id := range ids {
 			sources[i] = config.ModelSource{ID: id, Enabled: true}
 		}
-		return p, config.ValidateUnifiedPolicy(p, sources, lookup) == nil
+		return override, config.ValidateUnifiedPolicy(override, sources, lookup) == nil
 	}
 	p, ok := config.CommonModelPolicy(ids, lookup)
+	p.ReasoningPolicy = override.ReasoningPolicy
 	p.Source = "统一模型各授权来源的保守公共建议；实际能力以所选上游为准"
 	return p, ok
 }

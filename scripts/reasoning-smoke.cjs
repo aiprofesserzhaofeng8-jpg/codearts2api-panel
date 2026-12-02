@@ -12,11 +12,25 @@ const { mock, fixture } = require('./frontend-fixture.cjs');
   const capability={output:'supported',controls:{chat_completions:{status:'supported',effort_levels:['low','high','max'],disable:'unsupported',adaptive:'unsupported',evidence:{kind:'live_parameter_validation',checked_at:'2026-11-27',adapter_revision:'chat-effort-v1',reference:'fixture'}}}};
   const nativeCap=structuredClone(capability);Object.assign(nativeCap.controls.chat_completions,{effort_levels:['low','medium','high','xhigh','max'],disable:'supported'});
   const buddyCap=structuredClone(nativeCap);buddyCap.controls.chat_completions.disable_effort='none';
-  let saved, sharedSaved, revision=1;
+  const quick='awsquick/global/fast', quickID='um_'+'2'.repeat(32);
+ const quickCap=structuredClone(nativeCap);quickCap.controls.chat_completions.effort_levels=['low','medium','high'];
+ let quickDetail={model:{id:quickID,name:'awsquick-fast',enabled:true,revision:1,sources:[{id:quick,enabled:true}]},client_policy:null,source_status:[],references:[],routing_revision:1};
+ let saved, sharedSaved, revision=1;
   await mock(context,{onRequest:async(route,url,request)=>{
-   if(url.pathname.endsWith('/state')){const data=fixture();data.settings.model_routing_revision=revision;data.models=[{id,name:id,provider:'teleagent',scope:'cn',context:32768,max_output:4096,source:'upstream'}, {id:unknown,name:unknown,provider:'trae',scope:'cn',source:'upstream'}, {id:native,name:native,provider:'codearts',scope:'',context:32768,max_output:4096,source:'upstream'}, {id:buddy,name:buddy,provider:'workbuddy',scope:'cn',context:32768,max_output:4096,source:'upstream'}];await route.fulfill({json:data});return true;}
+   if(url.pathname.endsWith('/state')){const data=fixture();data.settings.model_routing_revision=revision;data.models=[{id:quick,name:'AWS Quick Fast',provider:'awsquick',scope:'global',source:'upstream'}, {id,name:id,provider:'teleagent',scope:'cn',context:32768,max_output:4096,source:'upstream'}, {id:unknown,name:unknown,provider:'trae',scope:'cn',source:'upstream'}, {id:native,name:native,provider:'codearts',scope:'',context:32768,max_output:4096,source:'upstream'}, {id:buddy,name:buddy,provider:'workbuddy',scope:'cn',context:32768,max_output:4096,source:'upstream'}];await route.fulfill({json:data});return true;}
    if(url.pathname.endsWith('/unified-models') && request.method()==='POST'){sharedSaved=request.postDataJSON();assert.deepEqual(sharedSaved.client_policy.reasoning_policy,{mode:'validated',default_effort:'medium'});await route.fulfill({json:{model:{id:'um_'+'1'.repeat(32),name:sharedSaved.name,revision:1,enabled:true,sources:sharedSaved.sources},routing_revision:++revision}});return true;}
-   if(url.pathname.endsWith('/model-policies')){if(request.method()==='POST'){saved=request.postDataJSON();assert.equal(saved.model,id);assert.deepEqual(saved.policy.reasoning_policy,{mode:'validated',default_effort:'high'});revision++;}await route.fulfill({json:{ok:true,policies:{[id]:saved?.policy||p,[unknown]:p,[native]:p,[buddy]:p},reasoning_capabilities:{[id]:capability,[native]:nativeCap,[buddy]:buddyCap},routing_revision:revision}});return true;}
+   if(url.pathname.endsWith('/unified-models') && request.method()==='GET'){
+    await route.fulfill({json:{models:[quickDetail.model],next_after:'',routing_revision:revision}});return true;
+   }
+   if(url.pathname.endsWith('/unified-models/'+quickID)){
+    if(request.method()==='PUT'){
+     const body=request.postDataJSON();
+     assert.equal(body.expected_revision,quickDetail.model.revision);
+     quickDetail={...quickDetail,client_policy:body.client_policy,model:{...quickDetail.model,revision:quickDetail.model.revision+1},routing_revision:++revision};
+    }
+    await route.fulfill({json:{...quickDetail,routing_revision:revision}});return true;
+   }
+   if(url.pathname.endsWith('/model-policies')){if(request.method()==='POST'){saved=request.postDataJSON();assert.equal(saved.model,id);assert.deepEqual(saved.policy.reasoning_policy,{mode:'validated',default_effort:'high'});revision++;}await route.fulfill({json:{ok:true,policies:{[id]:saved?.policy||p,[unknown]:p,[native]:p,[buddy]:p},reasoning_capabilities:{[quick]:quickCap,[id]:capability,[native]:nativeCap,[buddy]:buddyCap},routing_revision:revision}});return true;}
   }});
   await page.goto(process.env.CODEARTS_TEST_BASE+'/#models');await page.locator('#nav-models').click();
   const row=page.locator('#modelPolicies tr').filter({hasText:id});await row.getByRole('button',{name:'编辑',exact:true}).click();
@@ -54,6 +68,26 @@ const { mock, fixture } = require('./frontend-fixture.cjs');
   await page.locator('#unifiedReasoningMode').scrollIntoViewIfNeeded();
   await page.screenshot({path:'artifacts/reasoning-r4/shared-policy.png',fullPage:false});
   await page.locator('#unifiedModelSave').click();await page.locator('#unifiedModelDialog').waitFor({state:'hidden'});assert.ok(sharedSaved);
+  const editQuick=async()=>{
+   await page.locator('#unifiedModels tr').filter({hasText:'awsquick-fast'}).getByRole('button',{name:'编辑'}).click();
+   await page.locator('#unifiedModelDialog').waitFor({state:'visible'});
+   const details=page.locator('#unifiedModelDialog details.model-policy');
+   if(!await details.evaluate(el=>el.open)) await details.locator('summary').click();
+  };
+  await editQuick();
+  assert.equal(await page.locator('#unifiedPolicyEnabled').isChecked(),false);
+  assert.equal(await page.locator('#unifiedPolicy-context_window').count(),0);
+  await page.locator('#unifiedReasoningMode').selectOption('validated');
+  await page.locator('#unifiedReasoningDefault').selectOption('medium');
+  await page.locator('#unifiedModelSave').click();await page.locator('#unifiedModelDialog').waitFor({state:'hidden'});
+  assert.deepEqual(quickDetail.client_policy,{inherit_limits:true,reasoning_policy:{mode:'validated',default_effort:'medium'}});
+  await editQuick();
+  assert.equal(await page.locator('#unifiedReasoningDefault').inputValue(),'medium');
+  assert.equal(await page.locator('#unifiedPolicyEnabled').isChecked(),false);
+  await page.locator('#unifiedModelDialog').screenshot({path:'artifacts/reasoning-control/quick-inherited.png'});
+  await page.locator('#unifiedReasoningDefault').selectOption('');
+  await page.locator('#unifiedModelSave').click();await page.locator('#unifiedModelDialog').waitFor({state:'hidden'});
+  assert.deepEqual(quickDetail.client_policy,{inherit_limits:true,reasoning_policy:{mode:'validated',default_effort:''}});
   assert.deepEqual(errors,[]);console.log('PASS raw/shared reasoning policy controls, exact options, defaults, excluded source preview, desktop/mobile');
  } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1)});

@@ -1955,5 +1955,6 @@
   "本地构建": "Local build",
   "GitHub 暂时限制了更新检查": "GitHub is limiting update checks",
   "在面板所在电脑的浏览器打开 AWS Quick 授权链接。完成后点击检查授权，再确认保存。": "Open the AWS Quick link in a browser on the panel host. After signing in, check authorization and confirm to save.",
+  "自定义上下文与输出": "Customize context and output limits",
   "当前版本": "Current version"
 }

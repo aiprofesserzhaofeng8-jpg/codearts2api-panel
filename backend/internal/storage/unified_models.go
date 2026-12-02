@@ -415,10 +415,13 @@ func validateUnifiedState(st *State) error {
 	}
 	for key, p := range st.ModelPolicies {
 		if !strings.HasPrefix(key, "unified/") {
+			if p.InheritLimits {
+				return config.ModelFailure(400, "invalid_model_definition", "仅统一模型可以继承来源限额")
+			}
 			continue
 		}
 		id := strings.TrimPrefix(key, "unified/")
-		if !ids[id] || p.Validate() != nil || p.SummaryEnabled || p.SummaryRetry || p.SummaryFallbackModel != "" || p.DisableSummaryThinking {
+		if !ids[id] || p.ValidateUnifiedFields() != nil {
 			return config.ModelFailure(400, "invalid_model_definition", "统一策略引用或字段无效")
 		}
 	}

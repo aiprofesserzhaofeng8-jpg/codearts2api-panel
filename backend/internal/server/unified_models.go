@@ -64,6 +64,13 @@ func decodeModelObject(w http.ResponseWriter, r *http.Request, limit int64, targ
 				writeErr(w, 400, "策略格式无效", "invalid_request_error", "invalid_model_definition")
 				return nil, false
 			}
+			if _, inherited := policy["inherit_limits"]; inherited {
+				if key != "client_policy" || string(bytes.TrimSpace(policy["inherit_limits"])) != "true" || len(policy) != 2 || policy["reasoning_policy"] == nil {
+					writeErr(w, 400, "继承来源限额时仅可提供 reasoning_policy", "invalid_request_error", "invalid_model_definition")
+					return nil, false
+				}
+				continue
+			}
 			for _, field := range []string{"context_window", "max_output_tokens", "reserve_tokens", "keep_recent_tokens", "trigger_tokens", "summary_max_tokens", "summary_enabled", "summary_retry", "disable_summary_thinking", "source"} {
 				if _, present := policy[field]; !present {
 					writeErr(w, 400, "须提供完整客户端策略", "invalid_request_error", "invalid_model_definition")

@@ -79,14 +79,18 @@ def ready(service):
 
 def run(args):
     archive=args.archive.resolve();old_binary=args.old_binary.resolve()
+    source_schema = args.from_schema
+    # Only use validated release names as directory components.
+    ops.release_version(args.from_version)
+    previous_release = Path('releases') / args.from_version
     args.output.mkdir(parents=True,exist_ok=True)
     evidence={'kind':'U6_isolated_package_acceptance','real_systemd':False,'real_process':True,'real_upstream':False,'checks':[]}
     with tempfile.TemporaryDirectory(prefix='codearts-u6-package-') as folder:
-        temp=Path(folder);root=temp/'managed';(root/'releases/v0.5.0').mkdir(parents=True)
-        old=root/'releases/v0.5.0'
+        temp=Path(folder);root=temp/'managed';(root/previous_release).mkdir(parents=True)
+        old=root/previous_release
         shutil.copy2(old_binary,old/'codearts2api-panel')
-        (old/'manifest.json').write_text(json.dumps({'version':'v0.5.0','schema':13,'os':'linux','arch':'amd64'}))
-        (root/'current').symlink_to('releases/v0.5.0');(root/'data').mkdir();(root/'backups').mkdir()
+        (old/'manifest.json').write_text(json.dumps({'version':args.from_version,'schema':source_schema,'os':'linux','arch':'amd64'}))
+        (root/'current').symlink_to(previous_release);(root/'data').mkdir();(root/'backups').mkdir()
         (root/'installation.json').write_text(json.dumps({'unit':'u6-isolated.service','port':free_port(),'scope':'user'}))
         key='sk-u6-'+secrets.token_hex(20);password=secrets.token_urlsafe(24)
         legacy={'version':10,'accounts':[],'keys':[{'key':key,'enabled':True,'name':'synthetic','budget':{'max_requests':100},'budget_usage':{'requests':2,'tokens':74}}],
@@ -95,9 +99,9 @@ def run(args):
                     'model_mappings':[{'name':'shared-model-1','sources':['workbuddy/cn/shared-v1','trae/cn/shared-v1']}]}],
                 'settings':{'auto_refresh':False,'auto_claim':False,'rate_limit_enabled':False},'stats':{},'logs':[]}
         (root/'data/state.json').write_text(json.dumps(legacy));os.chmod(root/'data/state.json',0o600)
-        # Build a representative schema-13 baseline from the old mapping fixture.
-        converted=temp/'schema13'
-        ops.model_migration_copy(old_binary,root/'data',converted,13)
+        # Build the starting state with the previous binary from the old mapping fixture.
+        converted=temp/'previous-data'
+        ops.model_migration_copy(old_binary,root/'data',converted,source_schema)
         (converted/'state.json').replace(root/'data/state.json')
         service=ProcessService(root,password)
         try:
@@ -105,11 +109,11 @@ def run(args):
             old_state=(root/'data/state.json').read_bytes()
             # Real read-only CLI report and conflict diagnostics must not write input.
             staging=temp/'package';ops.unpack(archive,staging,'release',args.sha256)
-            meta=ops.check_release(staging);assert meta['schema']==15
+            meta=ops.check_release(staging);assert meta['schema']==16
             assert (staging/'panelctl.py').read_bytes()==(ROOT/'deploy/panelctl.py').read_bytes(), 'package deployment tool differs from tested source'
             assert (staging/'UNIFIED-MODELS.md').is_file()
             binary=staging/'codearts2api-panel'
-            report=ops.model_migration_precheck(binary,root/'data/state.json',13,15)
+            report=ops.model_migration_precheck(binary,root/'data/state.json',source_schema,16)
             assert report['ready'] and report['definitions']==1
             assert (root/'data/state.json').read_bytes()==old_state
             conflict=json.loads(json.dumps(legacy));other={**conflict['groups'][0],'id':'g-conflict','model_mappings':[{'name':'shared-model-1','sources':['workbuddy/cn/other-v1']}]}
@@ -128,31 +132,31 @@ def run(args):
             assert len(definitions['models'])==1
             model=definitions['models'][0];assert model['name']=='shared-model-1' and len(model['sources'])==2
             state=json.loads((root/'data/state.json').read_text())
-            assert state['version']==15 and state['keys'][0]['budget_usage']['tokens']==74
+            assert state['version']==16 and state['keys'][0]['budget_usage']['tokens']==74
             assert not state['external_search'].get('services') and not state['groups'][0].get('search_service_ids')
             assert len(state['groups'][0]['unified_models'])==1
-            evidence['checks']+=['actual schema 13 to 15 managed upgrade','key budget preserved','fixed group grants preserved','real process identity and schema 15 health']
+            evidence['checks']+=[f'actual schema {source_schema} to 16 managed upgrade','key budget preserved','fixed group grants preserved','real process identity and schema 16 health']
             service.stop();service.start();ready(service)
             again=request(service,'/admin/api/unified-models',password=password)
             assert again['models'][0]['id']==model['id']
             service.stop()
             migrated=(root/'data/state.json').read_bytes()
-            # Baseline schema-13 executable rejects schema 15 and does not write.
+            # Previous executable rejects schema 16 and does not write.
             rejected=subprocess.run([str(old_binary),'-data',str(root/'data/state.json'),'-no-import','-no-refresh','-host','127.0.0.1','-port',str(free_port())],env={'PATH':os.environ['PATH']},capture_output=True,timeout=10)
             assert rejected.returncode!=0 and (root/'data/state.json').read_bytes()==migrated
-            evidence['checks']+=['restart retains definition identity','actual old binary rejects schema 15 unchanged']
+            evidence['checks']+=['restart retains definition identity','actual old binary rejects schema 16 unchanged']
             # Rehearse every data/release switch boundary with the real candidate.
             for phase in range(7):
                 case=temp/f'crash-{phase}';(case/'releases').mkdir(parents=True)
-                shutil.copytree(old,case/'releases/v0.5.0')
+                shutil.copytree(old,case/previous_release)
                 dest=case/'releases'/meta['version']
                 if phase>0: shutil.copytree(staging,dest)
-                (case/'current').symlink_to('releases/v0.5.0')
+                (case/'current').symlink_to(previous_release)
                 (case/'installation.json').write_text(json.dumps({'unit':'u6-isolated.service','port':free_port(),'scope':'user'}))
-                data=case/'data';original=case/'data-before-schema15-1';candidate=case/'data-schema15-2'
+                data=case/'data';original=case/'data-before-schema16-1';candidate=case/'data-schema16-2'
                 data.mkdir();(data/'state.json').write_bytes(old_state)
-                ops.model_migration_copy(binary,data,candidate,15)
-                record={'from':13,'to':15,'phase':'prepared','old_release':str(case/'releases/v0.5.0'),'new_release':str(dest),'original_data':str(original),'candidate_data':str(candidate)}
+                ops.model_migration_copy(binary,data,candidate,16)
+                record={'from':source_schema,'to':16,'phase':'prepared','old_release':str(case/previous_release),'new_release':str(dest),'original_data':str(original),'candidate_data':str(candidate)}
                 if phase>=2:(case/'current.next').symlink_to(dest.relative_to(case))
                 if phase>=3:data.rename(original)
                 if phase>=4:candidate.rename(data)
@@ -171,9 +175,9 @@ def run(args):
             evidence['checks']+=['7 crash boundaries recovered forward using real binary','repeated recovery is a no-op','pre-upgrade snapshot preserved']
             # Explicit offline restore only into a new isolated directory.
             backup=next((root/'backups').glob('before-*.tar.gz'));restored=temp/'restored'
-            ops.unpack(backup,restored,'backup');assert ops.state_schema(restored/'state.json')==13
+            ops.unpack(backup,restored,'backup');assert ops.state_schema(restored/'state.json')==source_schema
             evidence['checks'].append('offline backup restore to new directory')
-            evidence.update(passed=True,package_version=meta['version'],schema=15,package_sha256=ops.sha256(archive),old_binary_sha256=ops.sha256(old_binary),
+            evidence.update(passed=True,package_version=meta['version'],schema=16,package_sha256=ops.sha256(archive),old_binary_sha256=ops.sha256(old_binary),
                 process_flags=['loopback','temporary state','no-import','no-refresh'],deployed_to_existing_service=False)
         finally:service.stop()
     (args.output/'package-results.json').write_text(json.dumps(evidence,indent=2)+'\n')
@@ -183,5 +187,7 @@ def run(args):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--archive',type=Path,required=True);parser.add_argument('--sha256',required=True)
+    parser.add_argument('--from-schema', type=int, choices=(13,14,15), default=13)
+    parser.add_argument('--from-version', default='v0.5.0')
     parser.add_argument('--old-binary',type=Path,required=True);parser.add_argument('--output',type=Path,required=True)
     run(parser.parse_args())
