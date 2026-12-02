@@ -652,7 +652,7 @@ input:focus,select:focus,textarea:focus{
 select:not([multiple]){
   appearance:none;
   padding-right:32px;
-  background-image:url('../assets/chevron-down.svg');
+  background-image:url('../assets/chevron-down.svg?no-inline');
   background-position:right 10px center;
   background-size:16px 16px;
   background-repeat:no-repeat;
