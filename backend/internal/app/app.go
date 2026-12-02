@@ -11,7 +11,7 @@ import (
 	"codearts2api/internal/accounts"
 	"codearts2api/internal/antigravity"
 	"codearts2api/internal/awsquick"
- "codearts2api/internal/bedrock"
+	"codearts2api/internal/bedrock"
 	"codearts2api/internal/catalog"
 	"codearts2api/internal/chatgpt"
 	"codearts2api/internal/claude"
