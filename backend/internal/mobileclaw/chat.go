@@ -2,6 +2,7 @@ package mobileclaw
 
 import (
 	"bytes"
+	"codearts2api/internal/egress"
 	"codearts2api/internal/provider"
 	"codearts2api/internal/providerhttp"
 	"context"
@@ -60,7 +61,7 @@ func (c *Client) Stream(ctx context.Context, raw json.RawMessage, r provider.Req
 	if a.AIProvider != "" {
 		req.Header.Set("ai-provider", a.AIProvider)
 	}
-	resp, err := c.HTTP.Do(req)
+	resp, err := egress.Do(c.HTTP, req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()

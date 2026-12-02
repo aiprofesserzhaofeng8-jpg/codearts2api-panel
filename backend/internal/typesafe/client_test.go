@@ -1,6 +1,7 @@
 package typesafe
 
 import (
+	"codearts2api/internal/testproxy"
 	"context"
 	"encoding/json"
 	"errors"
@@ -51,7 +52,7 @@ func TestFixedNativeRequestAndRawAnswer(t *testing.T) {
 	defer s.Close()
 	c := New()
 	c.Origin = s.URL
-	out, err := c.Decide(context.Background(), key(), input())
+	out, err := c.Decide(testproxy.Via(t), key(), input())
 	if err != nil || calls != 1 || !out.Usage.Known || out.Usage.InputTokens != 3 || out.Usage.OutputTokens != 0 || !strings.Contains(string(out.Body), "9007199254740993") {
 		t.Fatal(out, err, calls)
 	}

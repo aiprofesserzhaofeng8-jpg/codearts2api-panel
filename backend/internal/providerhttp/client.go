@@ -5,6 +5,7 @@ package providerhttp
 import (
 	"bufio"
 	"bytes"
+	"codearts2api/internal/egress"
 	"context"
 	"encoding/json"
 	"errors"
@@ -70,7 +71,7 @@ func Do(ctx context.Context, client *http.Client, name, method, endpoint string,
 	if req.Header.Get("User-Agent") == "" {
 		req.Header.Set("User-Agent", "codearts2api-panel/"+strings.ToLower(name))
 	}
-	resp, err := client.Do(req)
+	resp, err := egress.Do(client, req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()

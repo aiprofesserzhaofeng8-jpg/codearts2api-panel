@@ -4,6 +4,7 @@ package workbuddy
 // (MIT; licenses/THIRD-PARTY-MIT.txt). Only default personal CN tasks are supported here.
 import (
 	"bytes"
+	"codearts2api/internal/egress"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -73,7 +74,7 @@ func (c *Client) growthRequestWithHeaders(ctx context.Context, raw json.RawMessa
 		req.Header.Set("Referer", "https://www.workbuddy.cn/profile/growth-center")
 		req.Header.Set("X-Client-Platform", "web")
 	}
-	resp, err := c.HTTP.Do(req)
+	resp, err := egress.Do(c.HTTP, req)
 	if err != nil {
 		return nil, provider.NewTransportError("WorkBuddy 成长任务", err)
 	}

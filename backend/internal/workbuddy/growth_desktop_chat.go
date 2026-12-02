@@ -5,6 +5,7 @@ package workbuddy
 import (
 	"bufio"
 	"bytes"
+	"codearts2api/internal/egress"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -37,7 +38,7 @@ func (c *Client) growthDesktopChat(ctx context.Context, raw json.RawMessage, exp
 	if expertID != "" {
 		req.Header.Set("X-Expert-Id", expertID)
 	}
-	resp, err := c.HTTP.Do(req)
+	resp, err := egress.Do(c.HTTP, req)
 	if err != nil {
 		return "", "", false, fmt.Errorf("成长模型请求失败：%w", err)
 	}

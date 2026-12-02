@@ -1,5 +1,5 @@
 import { t as tr } from '../../i18n';
-import { appendQuota } from './quota';
+import { appendQuota, balanceLine } from './quota';
 import { cleanup } from '../../shared/lifecycle';
 import { btn, cell, mk, on, pill } from '../../components/controls';
 import { serverState } from '../../shared/read-model';
@@ -43,6 +43,13 @@ export function loadCredits(force) {
     return creditsState.creditLoading;
 }
 
+export function accountPlanName(account) {
+    const snapshot = creditsState.creditState[account.id];
+    if (account.provider === 'qoder' || !snapshot?.ok || !snapshot.credit?.available) return '';
+    const plan = snapshot.credit.package_name?.trim() || '';
+    return /^免费\s*Token\s*额度$/i.test(plan) ? '' : plan;
+}
+
 // creditCell 渲染一个账号的积分额度：剩余/总量 + 进度条 + 重置日期。
 export function creditCell(a) {
     var c = cell("", "cell-stack");
@@ -71,7 +78,7 @@ export function creditCell(a) {
     const total = known(info.total) ? info.total : null;
     const remain = known(info.remaining) ? info.remaining : null;
     const used = known(info.used) ? info.used : total !== null && remain !== null ? Math.max(0, total - remain) : null;
-    c.appendChild(mk('span', 'mono', remain !== null ? tr('剩余 ') + fmtNum(remain) + (total !== null ? ' / ' + fmtNum(total) : '') : tr('用量未知')));
+    c.appendChild(remain !== null ? balanceLine(fmtNum(remain), total !== null ? '/ ' + fmtNum(total) : '') : mk('span', 'muted', tr('用量未知')));
     const pct = total > 0 && used !== null ? Math.max(0, Math.min(100, used / total * 100)) : null;
     if (pct !== null) {
         const bar = mk('div', 'bar credit-bar'); const fill = document.createElement('progress');

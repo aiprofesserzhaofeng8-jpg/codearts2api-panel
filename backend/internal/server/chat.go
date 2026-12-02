@@ -228,6 +228,7 @@ func (s *Server) streamChat(w http.ResponseWriter, r *http.Request, body []byte,
 // 上游对个别模型（实测 glm-5.3）的非流式接口只回一个空 body 的 400，
 // 这里检测到该特征后自动改用「流式 + 本地聚合」，对客户端保持非流式语义。
 func (s *Server) chatOnce(ctx context.Context, acct *accounts.Account, model registry.Model, body []byte) ([]byte, error) {
+	ctx = s.accountContext(ctx, acct)
 	if mappedPlan(ctx) != nil {
 		var err error
 		model, body, err = s.prepareMappedAttempt(ctx, acct, model, body)

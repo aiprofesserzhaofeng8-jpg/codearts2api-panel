@@ -4,6 +4,7 @@ package qoder
 
 import (
 	"bytes"
+	"codearts2api/internal/egress"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -153,7 +154,7 @@ func failure(status int) error {
 }
 
 func (c *Client) do(req *http.Request) (*http.Response, error) {
-	resp, err := c.HTTP.Do(req)
+	resp, err := egress.Do(c.HTTP, req)
 	if err != nil {
 		if req.Context().Err() != nil {
 			return nil, req.Context().Err()

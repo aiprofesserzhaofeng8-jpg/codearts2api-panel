@@ -31,11 +31,14 @@ type Status struct {
 	Message   string `json:"message"`
 }
 type Checker struct {
-	Current string
-	Client  *http.Client
-	mu      sync.Mutex
-	cached  Status
-	expires time.Time
+	historyMu      sync.Mutex
+	history        []RollbackVersion
+	historyExpires time.Time
+	Current        string
+	Client         *http.Client
+	mu             sync.Mutex
+	cached         Status
+	expires        time.Time
 }
 
 func New(current string) *Checker {

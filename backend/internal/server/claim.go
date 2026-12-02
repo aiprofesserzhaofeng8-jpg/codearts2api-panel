@@ -37,9 +37,9 @@ func (s *Server) ClaimForAccount(ctx context.Context, a *accounts.Account, today
 	return s.Rewards.Claim(ctx, a, today, s.rewardOperations())
 }
 func (s *Server) rewardOperations() jobs.RewardOperations {
-	return jobs.RewardOperations{
+	return jobs.RewardOperations{Context: s.accountContext,
 		Native: func(ctx context.Context, a *accounts.Account) (string, error) {
-			return s.CodeArts.ClaimWelfare(ctx, s.Cred, a, s.resolveOptions())
+			return s.CodeArts.ClaimWelfare(s.accountContext(ctx, a), s.Cred, a, s.resolveOptions())
 		},
 		Provider: s.providerCredentials, Registry: s.Providers, DescribeError: codearts.DescribeClaimError,
 	}
@@ -47,6 +47,7 @@ func (s *Server) rewardOperations() jobs.RewardOperations {
 
 // WelfareSnapshot 返回某账号的活动福利清单（供控制台展示）。
 func (s *Server) WelfareSnapshot(ctx context.Context, a *accounts.Account) (*jobs.WelfareSnapshot, error) {
+	ctx = s.accountContext(ctx, a)
 	return s.CodeArts.WelfareSnapshot(ctx, s.Cred, a, s.resolveOptions())
 }
 
@@ -116,7 +117,7 @@ func (s *Server) handleAdminInvite(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	code, err := s.CodeArts.WelfareInvite(ctx, s.Cred, acct, s.resolveOptions(), body.CampaignID)
+	code, err := s.CodeArts.WelfareInvite(s.accountContext(ctx, acct), s.Cred, acct, s.resolveOptions(), body.CampaignID)
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, err.Error(), "upstream_error")
 		return

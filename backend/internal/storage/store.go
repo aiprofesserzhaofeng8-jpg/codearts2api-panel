@@ -33,10 +33,11 @@ type Stats = usage.Stats
 // 0 表示「加版本号之前的历史文件」。对 State 结构做不兼容改动时 +1，
 // 并在 migrate 里补一段从旧版本升级的逻辑。Open 会拒绝读取版本高于
 // 本程序的文件 —— 否则新版本写的字段会被旧程序静默丢弃。
-const StateVersion = 13
+const StateVersion = 15
 
 // State 是全部持久化状态。
 type State struct {
+	Egress                ProxyCatalog  `json:"egress"`
 	ExternalSearch        SearchCatalog `json:"external_search"`
 	catalogPartitions     map[string]*catalogPartition
 	accountModelSnapshots map[string]*accounts.ModelSnapshot
@@ -107,6 +108,8 @@ func (s *Store) UpsertAccount(a *accounts.Account) bool {
 
 func (s *Store) upsertAccountLocked(a *accounts.Account) bool {
 	a.Incarnation = new(byte)
+	a.ProxyFallbackOrigin = ""
+	a.ProxyID, a.Egress = "", nil
 	for i, ex := range s.st.Accounts {
 		if ex.ProviderID() != a.ProviderID() || ex.Scope != a.Scope {
 			continue
@@ -120,6 +123,8 @@ func (s *Store) upsertAccountLocked(a *accounts.Account) bool {
 			oldSession.DomainID != "" && oldSession.DomainID == newSession.DomainID
 		if sameExternal || sameDir || sameAK || sameDomain {
 			a.ID = ex.ID
+			a.ProxyFallbackOrigin = ex.ProxyFallbackOrigin
+			a.ProxyID, a.Egress = ex.ProxyID, ex.Egress
 			a.Enabled, a.Paused = ex.Enabled, ex.Paused
 			a.MaxInFlight = ex.MaxInFlight
 			s.st.Accounts[i] = cloneAccount(a)

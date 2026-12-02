@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiIcon from '../../components/UiIcon.vue';
 import { onMounted, onUnmounted, ref } from 'vue';
 import { api, isAbortError } from '../../api/client';
 import { t } from '../../i18n';
@@ -49,8 +50,8 @@ function remove(s: Service) {
 }
 </script>
 <template>
-<div class="card" id="externalSearch">
- <div class="card-head"><div><h2>{{t('外部搜索')}}</h2></div><div class="actions"><button class="btn" @click="visit" :disabled="busy"><span aria-hidden="true">↻</span>{{t('重新读取')}}</button><button class="btn primary" :disabled="busy || !catalog" @click="edit()"><span aria-hidden="true">＋</span>{{t('添加搜索服务')}}</button></div></div>
+<div class="card" id="externalSearch" tabindex="-1">
+ <div class="card-head"><div><h2>{{t('外部搜索')}}</h2></div><div class="actions"><button class="btn" @click="visit" :disabled="busy"><UiIcon name="refresh" />{{t('重新读取')}}</button><button class="btn primary" :disabled="busy || !catalog" @click="edit()"><span aria-hidden="true">＋</span>{{t('添加搜索服务')}}</button></div></div>
  <div class="card-body">
  <div class="table-wrap" v-if="catalog?.services.length"><table><thead><tr><th>{{t('名称')}}</th><th>{{t('服务商')}}</th><th>{{t('状态')}}</th><th>{{t('默认')}}</th><th>{{t('操作')}}</th></tr></thead><tbody>
  <tr v-for="s in catalog.services" :key="s.id"><td><strong>{{s.name}}</strong></td><td>{{s.provider==='deepseek'?'DeepSeek':'SearXNG'}}</td><td><span class="service-status" :class="{ active: s.enabled }">{{t(s.enabled?'已启用':'已停用')}}</span></td><td><button class="btn" :disabled="busy || !s.enabled" @click="change('PUT','/default',{service_id:catalog.default_service_id===s.id?'':s.id})">{{t(catalog.default_service_id===s.id?'取消默认':'设为默认')}}</button></td>

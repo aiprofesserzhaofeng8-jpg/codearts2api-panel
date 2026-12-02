@@ -5,6 +5,7 @@ package workbuddy
 import (
 	"bufio"
 	"bytes"
+	"codearts2api/internal/egress"
 	"codearts2api/internal/provider"
 	"context"
 	"crypto/rand"
@@ -254,7 +255,7 @@ func (c *Client) doJSON(ctx context.Context, a Credentials, method, endpoint str
 		req.Header.Set("X-Refresh-Token", a.RefreshToken)
 		req.Header.Set("X-Auth-Refresh-Source", "plugin")
 	}
-	resp, err := c.HTTP.Do(req)
+	resp, err := egress.Do(c.HTTP, req)
 	if err != nil {
 		return nil, provider.NewTransportError("WorkBuddy", err)
 	}
@@ -332,7 +333,7 @@ func (c *Client) Stream(ctx context.Context, credentials json.RawMessage, input 
 	c.headers(req, a)
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	c.conversationHeaders(req, input.SessionID, input.RequestID)
-	resp, err := c.HTTP.Do(req)
+	resp, err := egress.Do(c.HTTP, req)
 	if err != nil {
 		return provider.NewTransportError("WorkBuddy", err)
 	}

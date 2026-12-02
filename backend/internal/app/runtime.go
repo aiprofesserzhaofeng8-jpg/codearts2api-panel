@@ -42,6 +42,24 @@ func Start(st *storage.Store, srv *server.Server, options Options) *Runtime {
 	srv.ApplyIdentity()
 	catalogCtx, stopCatalog := context.WithCancel(context.Background())
 	srv.Catalog.BindRefreshContext(catalogCtx)
+	sweep := func() {
+		if err := st.SweepProxyExpiry(time.Now().Unix()); err != nil {
+			log.Printf("处理代理到期失败: %v", err)
+		}
+	}
+	sweep()
+	go func() {
+		ticker := time.NewTicker(time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-catalogCtx.Done():
+				return
+			case <-ticker.C:
+				sweep()
+			}
+		}
+	}()
 	stop := startBackground(st.Save, func(ctx context.Context) (string, error) {
 		err := srv.RefreshModels(ctx)
 		return srv.Catalog.RefreshReport().Status, err

@@ -53,6 +53,7 @@ func (s *Server) handleGrowthTasks(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
+	ctx = s.accountContext(ctx, a)
 	adapter, raw, err := s.providerCredentials(ctx, a)
 	if err != nil {
 		writeErr(w, 502, err.Error(), "upstream_error")
@@ -99,6 +100,7 @@ func (s *Server) handleGrowthClaim(w http.ResponseWriter, r *http.Request) {
 	if a == nil {
 		return
 	}
+	ctx = s.accountContext(ctx, a)
 	adapter, raw, err := s.providerCredentials(ctx, a)
 	if err != nil {
 		writeErr(w, 502, err.Error(), "upstream_error")

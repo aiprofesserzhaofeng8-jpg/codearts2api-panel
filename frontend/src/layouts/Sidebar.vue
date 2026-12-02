@@ -7,6 +7,10 @@ import { t as tr } from '../i18n';
         <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 20c0-3.2 2.5-5.6 5.5-5.6s5.5 2.4 5.5 5.6"/><path d="M16 5.4a3.2 3.2 0 0 1 0 6.2"/><path d="M17.5 14.6c2 .6 3.5 2.5 3.5 4.9"/></svg>
         <span>{{tr('账号池')}}</span><span class="nav-count" id="navAccountCount">0</span>
       </button>
+      <button role="tab" id="nav-proxies" data-tab="proxies" aria-selected="false" aria-controls="tab-proxies">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
+        <span>{{tr('代理管理')}}</span>
+      </button>
       <button role="tab" id="nav-groups" data-tab="groups" aria-selected="false" aria-controls="tab-groups">
         <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="2" y="16" width="6" height="5" rx="1"/><rect x="16" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M5 16v-4h14v4"/></svg>
         <span>{{tr('账号分组')}}</span>

@@ -41,7 +41,7 @@ func profileFromPolicy(model string, p storage.ModelPolicy) map[string]any {
 	return map[string]any{"version": 1, "model": model, "context_window": p.ContextWindow, "max_output_tokens": p.MaxOutputTokens,
 		"context_basis": p.Source, "compaction": map[string]int{"reserve_tokens": p.ReserveTokens, "keep_recent_tokens": p.KeepRecentTokens, "trigger_tokens": p.TriggerTokens},
 		"protocols": []string{"chat_completions", "responses", "anthropic_messages"}, "pi_summary_adapter": p.SummaryEnabled,
-		"codex":             map[string]any{"standalone_web_search": true, "search_transport": "alpha_search"},
+		"codex":             map[string]any{"remote_model_catalog": true, "standalone_web_search": true, "search_transport": "alpha_search"},
 		"claude_code":       map[string]bool{"thinking_control": false, "effort_control": false},
 		"summary":           map[string]any{"enabled": p.SummaryEnabled, "bounded_retry": p.SummaryRetry, "max_attempts": 1 + boolInt(p.SummaryRetry), "max_tokens": p.SummaryMaxTokens, "buffer_until_complete": true, "fallback_model": p.SummaryFallbackModel},
 		"upstream_protocol": "chat_completions", "responses_native": false, "responses_websocket": false, "responses_store": false, "responses_compact": false}
@@ -53,14 +53,6 @@ func boolInt(v bool) int {
 	return 0
 }
 
-// Kept as a pure default helper for callers/tests; live clients use Store policies.
-func clientProfile(model string) map[string]any {
-	p, ok := storage.DefaultModelPolicies()[model]
-	if !ok {
-		return nil
-	}
-	return profileFromPolicy(model, p)
-}
 func (s *Server) handleClientProfile(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeErr(w, 405, "仅支持 GET", "invalid_request_error")

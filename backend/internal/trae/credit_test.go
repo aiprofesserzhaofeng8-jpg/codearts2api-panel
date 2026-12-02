@@ -1,7 +1,8 @@
 package trae
 
 import (
-	"context"
+	"codearts2api/internal/testproxy"
+
 	"encoding/json"
 	"io"
 	"net/http"
@@ -26,7 +27,7 @@ func TestCreditSummaryWithCapabilityOnlyPack(t *testing.T) {
 		}
 		io.WriteString(w, creditSummaryFixture)
 	})
-	raw, err := c.Credit(context.Background(), fixtureCredentials())
+	raw, err := c.Credit(testproxy.Via(t), fixtureCredentials())
 	if err != nil {
 		t.Fatal(err)
 	}

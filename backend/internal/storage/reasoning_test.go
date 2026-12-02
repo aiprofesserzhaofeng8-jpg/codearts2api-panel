@@ -22,14 +22,14 @@ func TestReasoningPolicyMigrationAndPersistence(t *testing.T) {
 		t.Fatal(err)
 	}
 	report, err := CheckStateMigration(path)
-	if err != nil || !report.Ready || report.FromSchema != 12 || report.ToSchema != 13 {
+	if err != nil || !report.Ready || report.FromSchema != 12 || report.ToSchema != StateVersion {
 		t.Fatal(report, err)
 	}
 	loaded, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loaded.st.Version != 13 {
+	if loaded.st.Version != StateVersion {
 		t.Fatal(loaded.st.Version)
 	}
 	for _, p := range loaded.ModelPolicies() {

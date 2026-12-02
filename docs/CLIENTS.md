@@ -44,7 +44,17 @@ python3 connect-client.py codex -- exec '你好'
 python3 connect-client.py claude -- --print '你好'
 ```
 
-每次用此启动器打开客户端，推荐参数会自动更新。直接运行原来的 `pi/codex/claude` 不会自动使用这套配置。
+### 自动更新模型菜单
+
+三个客户端都按调用密钥的分组读取 `/v1/models`。把新型号设为分组可见，配置好客户端参数，就可以从对应客户端的 `/model` 选择。模型调用仍由服务端检查分组的调用权限。
+
+| 客户端 | 何时显示新模型 |
+| --- | --- |
+| Pi | 启动时和每次打开 `/model` 时联网刷新。在已有 `codearts-local` 配置的机器上运行一次 `python3 scripts/connect-client.py pi --install-model-sync`，然后重启 Pi 或执行 `/reload`。通过启动器新建的 `codearts` 环境会自动安装扩展。离线启动使用本地配置中的模型。 |
+| Codex | 面板接入命令和两个启动器默认启用原生远程发现。Codex 用当前密钥请求 `/v1/models?client_version=…`，自行缓存目录。`/model` 显示最近取回的模型及思考档位，刷新时机由 Codex 决定。启动器也支持 `--codex-catalog file`，从旧版网关接入时自动使用文件模式。 |
+| Claude Code | 每次通过 `connect-client.py claude` 启动时生成 `modelPicker`。使用 Claude Code 2.1.242 或更新版本。要单独保存 CodeArts 会话，可从仓库运行 `scripts/claude-codearts`，再次启动可加 `--resume`。切换菜单模型后，上下文、输出和思考的进程级设置仍取自启动型号；需要某个型号的精确配置时用 `connect-client.py claude --model 型号` 启动。 |
+
+Pi 的动态扩展只管理 `codearts-local` 和启动器的 `codearts`。已有配置可以为缺少网关参数的型号补充上下文和输出上限。手动同步仍适用于持久化离线配置及每模型压缩参数。
 
 同步现用 Pi 的 codearts-local 目录：
 

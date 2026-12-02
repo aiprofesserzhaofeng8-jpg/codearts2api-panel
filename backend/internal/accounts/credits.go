@@ -23,11 +23,15 @@ type Credits struct {
 	creditCache map[string]creditCacheEntry
 }
 type CreditOperations struct {
+	Context  func(context.Context, *Account) context.Context
 	Native   func(context.Context, *Account) (*CreditInfo, error)
 	Provider func(context.Context, *Account) (provider.Adapter, json.RawMessage, error)
 }
 
 func (s *Credits) For(ctx context.Context, a *Account, fresh bool, ops CreditOperations) (*CreditInfo, error) {
+	if ops.Context != nil {
+		ctx = ops.Context(ctx, a)
+	}
 	if a.ProviderID() != provider.CodeArts {
 		if !fresh {
 			if info, err, ok := s.Cached(a.ID); ok {

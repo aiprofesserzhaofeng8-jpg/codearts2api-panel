@@ -1,6 +1,7 @@
 package server
 
 import (
+	"codearts2api/internal/egress"
 	"context"
 	"errors"
 	"io"
@@ -80,7 +81,7 @@ func (d *accountRetryDriver) Execute(a gateway.RetryAttempt, mayRepeat bool) (er
 			return err, false
 		}
 	}
-	return d.s.runAccountAttempt(a.Context, a.Account, a.Model, d.fn, mayRepeat)
+	return d.s.runAccountAttempt(d.s.accountContext(a.Context, a.Account), a.Account, a.Model, d.fn, mayRepeat)
 }
 
 func (d *accountRetryDriver) Succeeded(a gateway.RetryAttempt) {
@@ -93,6 +94,10 @@ func (d *accountRetryDriver) Canceled(a gateway.RetryAttempt) {
 }
 
 func (d *accountRetryDriver) Failed(a gateway.RetryAttempt, err error) gateway.RetryDecision {
+	if egress.Failure(err) != nil {
+		d.s.Store.ForgetSession(d.session, a.Account.ID)
+		return gateway.RetryDecision{Exclude: true}
+	}
 	var external *provider.Error
 	if errors.As(err, &external) {
 		d.s.providerAccountError(a.Context, a.Account, a.Model, err)

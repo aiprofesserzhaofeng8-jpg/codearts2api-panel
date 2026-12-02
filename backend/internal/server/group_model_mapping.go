@@ -2,13 +2,11 @@ package server
 
 import (
 	"context"
-	"net/http"
 
 	"codearts2api/internal/accounts"
 	"codearts2api/internal/catalog"
 	"codearts2api/internal/protocol"
 	"codearts2api/internal/registry"
-	"codearts2api/internal/storage"
 )
 
 // Per-request projection only; catalog owns resolution, Store owns admission.
@@ -37,10 +35,6 @@ func (s *Server) prepareMappedAttempt(ctx context.Context, acct *accounts.Accoun
 
 func filterMappedMessages(ctx context.Context, thinking bool) error {
 	return mappedPlan(ctx).FilterMessages(thinking)
-}
-
-func (s *Server) requestModelPolicy(r *http.Request, model registry.Model) (storage.ModelPolicy, bool) {
-	return s.Routing.ModelPolicy(groupKey(r.Context()), model, s.ModelPolicies)
 }
 
 // Existing same-platform summary fallback remains subject to the raw allowlist.

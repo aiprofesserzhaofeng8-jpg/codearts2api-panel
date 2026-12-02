@@ -17,3 +17,24 @@ it('ignores an obsolete response after logout',async()=>{
  let resolve!:(value:Response)=>void;vi.stubGlobal('fetch',vi.fn(()=>new Promise<Response>(done=>resolve=done)));
  mount();const current=document.querySelector('#runningVersion')!;disposeClient();endLifetime();document.body.textContent='';resolve(new Response(JSON.stringify({current:'obsolete',message:'obsolete'})));await flushPromises();expect(current.textContent).toBe('');
 });
+
+it('prepares the checked version and waits for a separate restart command',async()=>{
+ document.body.innerHTML='<button id="checkVersion"></button><button id="prepareUpdate"></button><button id="restartPanel"></button><b id="runningVersion"></b><p id="versionMessage"></p><p id="maintenanceMessage"></p><a id="releaseLink"></a>';
+ let phase='idle';const writes:string[]=[];
+ vi.stubGlobal('fetch',vi.fn((url:string,options:RequestInit)=>{
+   if(options.method==='POST'){
+     const target=JSON.parse(options.body as string).target;writes.push(url+' '+target);
+     phase=url.endsWith('/update')?'ready':'restarting';
+     return Promise.resolve(Response.json({phase,target:'v1.1.0'}));
+   }
+   return Promise.resolve(Response.json({instance:'boot',current:'v1.0.0',latest:'v1.1.0',state:url.includes('?')?'available':'unchecked',message:'',url:'',maintenance:{phase}}));
+ }));
+ configureClient(()=>{});beginLifetime();mountVersion();await flushPromises();
+ const update=document.querySelector<HTMLButtonElement>('#prepareUpdate')!;
+ expect(update.hidden).toBe(true);
+ document.getElementById('checkVersion')!.click();await flushPromises();expect(update.hidden).toBe(false);
+ update.click();await flushPromises();expect(document.querySelector('#maintenanceMessage')!.textContent).toContain('新版已准备好');
+ expect(writes).toEqual(['/admin/api/version/update v1.1.0']);
+ document.getElementById('restartPanel')!.click();await flushPromises();
+ expect(writes[1]).toBe('/admin/api/version/restart v1.1.0');
+});

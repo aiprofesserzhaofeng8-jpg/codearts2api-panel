@@ -3,6 +3,7 @@ import { onboardingIcons } from './onboarding-icons';
 import { t as tr } from '../../i18n';
 import { brands, commonPlatforms, extraPlatforms, brandIcon, brandIconStyle } from './brands';
 
+import AccountProxyDialog from './AccountProxyDialog.vue';
 import AccountModelDialog from './AccountModelDialog.vue';
 import ProviderAuthorization from './providers/ProviderAuthorization.vue';
 import CodeArtsAuthorization from './providers/CodeArtsAuthorization.vue';
@@ -107,6 +108,7 @@ import CredentialImport from './providers/CredentialImport.vue';
 
       </section>
 <AccountModelDialog />
+<AccountProxyDialog />
 <dialog v-once id="accountBulkDialog" class="modal" aria-labelledby="accountBulkTitle">
   <div class="modal-head"><h2 id="accountBulkTitle">{{tr('批量操作')}}</h2></div>
   <div class="modal-body"><p id="accountBulkSummary"></p><p class="hint">{{tr('仅处理下面列出的账号，逐个执行。关闭或切页不会撤销已提交的操作；失败项不会自动重试。')}}</p><ul id="accountBulkTargets"></ul><div id="accountBulkResults" role="status" aria-live="polite"></div></div>

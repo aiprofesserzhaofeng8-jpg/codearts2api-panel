@@ -1,6 +1,7 @@
 package officeace
 
 import (
+	"codearts2api/internal/egress"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -78,7 +79,7 @@ func (c *Client) Refresh(ctx context.Context, raw json.RawMessage) (json.RawMess
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("DPoP", proof)
 
-	resp, err := c.HTTP.Do(req)
+	resp, err := egress.Do(c.HTTP, req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()

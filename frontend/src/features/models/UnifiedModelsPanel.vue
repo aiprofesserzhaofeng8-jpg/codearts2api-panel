@@ -259,25 +259,31 @@ const referenceLabels={group_grant:'分组授权',group_default:'分组默认',c
   <dialog ref="dialog" id="unifiedModelDialog" class="modal unified-modal" aria-labelledby="unifiedModelTitle" @cancel.prevent="close">
     <div class="modal-head">
       <h2 id="unifiedModelTitle">{{draft?tr('编辑统一模型'):tr('创建统一模型')}}</h2>
-      <button class="btn" :disabled="busy||!!testing" @click="close">{{tr('关闭')}}</button>
+      <button class="btn ghost model-close" :aria-label="tr('关闭')" :disabled="busy||!!testing" @click="close">×</button>
     </div>
     <form @submit.prevent="save">
       <fieldset :disabled="busy||!!testing" class="unified-fieldset">
         <div class="modal-body">
           <div class="field">
-            <label for="unifiedModelName">{{tr('公开名称')}}</label>
+            <div class="model-label-row">
+              <label for="unifiedModelName">{{tr('公开名称')}}</label>
+              <label class="check model-enabled"><input id="unifiedModelEnabled" v-model="enabled" type="checkbox">{{tr('启用统一模型')}}</label>
+            </div>
             <input id="unifiedModelName" v-model="name" :readonly="!!draft" maxlength="200" required placeholder="deepseek-4.1-flash">
-            <p class="hint">{{tr('名称创建后不可更名；可与原始型号同名，只绑定已确认属于同一型号的来源。')}}</p>
+            <p class="hint">{{tr('创建后无法更改名称，可与原始型号同名。')}}</p>
           </div>
-          <label class="check">
-            <input id="unifiedModelEnabled" v-model="enabled" type="checkbox">{{tr('启用统一模型')}}</label>
+          <section class="model-binding">
             <div class="field">
-              <label for="unifiedSourceSelect">{{tr('添加原始来源')}}</label>
+              <div class="model-label-row">
+                <label for="unifiedSourceSelect">{{tr('添加原始来源')}}</label>
+                <span class="model-count">{{ sources.length }} / 16</span>
+              </div>
               <select id="unifiedSourceSelect" value="" @change="addSource(($event.target as HTMLSelectElement).value);($event.target as HTMLSelectElement).value='' ">
-                <option value="">{{tr('从当前真实目录选择')}}</option>
+                <option value="">{{tr('从模型目录选择来源')}}</option>
                 <option v-for="[id,m] in available" :key="id" :value="id" :disabled="sources.some(s=>s.id===id)">{{id}} · {{m.name}}</option>
               </select>
-              <p v-if="!available.size" class="hint">{{tr('原始目录为空，请先添加账号并刷新模型清单。')}}</p>
+              <p v-if="available.size" class="hint">{{tr('选择同一型号的来源，每个平台和地区限一个。')}}</p>
+              <p v-else class="hint">{{tr('原始目录为空，请先添加账号并刷新模型清单。')}}</p>
             </div>
             <div id="unifiedSourceRows">
               <div v-for="(source,index) in sources" :key="source.id" class="unified-source">
@@ -293,9 +299,10 @@ const referenceLabels={group_grant:'分组授权',group_default:'分组默认',c
                   <p v-if="!detail?.source_status.some(s=>s.id===source.id) && probeResults[source.id]" :class="probeResults[source.id].ok?'hint':'err-text'">{{probeResults[source.id].message}} · {{probeResults[source.id].time}}</p>
                 </div>
               </div>
-              <p class="hint">{{tr('一次文本测活不代表已验证图片或工具能力；目录缺失项不会被刷新自动删除。')}}</p>
-              <details>
-                <summary>{{tr('公共客户端策略')}}</summary>
+              <p v-if="sources.length" class="hint">{{tr('一次文本测活不代表已验证图片或工具能力；目录缺失项不会被刷新自动删除。')}}</p>
+          </section>
+              <details class="model-policy">
+                <summary><strong>{{tr('公共客户端策略')}}</strong><span>{{policyEnabled ? tr('自定义') : tr('按来源合并')}}</span></summary>
                 <label class="check">
                   <input id="unifiedPolicyEnabled" v-model="policyEnabled" type="checkbox">{{tr('设置公共建议；关闭后按来源合并')}}</label>
                   <div v-if="policyEnabled" class="field-grid cols-2">
@@ -319,18 +326,43 @@ const referenceLabels={group_grant:'分组授权',group_default:'分组默认',c
                   <p class="hint">{{tr('引用仍存在时不能删除模型或被固定授权引用的来源；可先禁用来源。')}}</p>
                 </div>
                 <button v-if="duplicate" type="button" class="btn" @click="open(duplicate)">{{tr('编辑已有模型并添加来源')}}</button>
-                <p id="unifiedModelError" class="err-text" role="alert">{{error}}</p>
+                <p v-if="error" id="unifiedModelError" class="err-text" role="alert">{{error}}</p>
               </div>
               <div class="modal-actions">
                 <button type="button" class="btn" @click="close">{{tr('取消')}}</button>
                 <button v-if="draft" type="button" class="btn" @click="reread">{{tr('重新读取')}}</button>
-                <button id="unifiedModelSave" class="btn primary" type="submit">{{busy?tr('保存中…'):tr('保存统一模型')}}</button>
+                <button id="unifiedModelSave" class="btn primary" type="submit">{{busy?tr('保存中…'):draft?tr('保存统一模型'):tr('创建统一模型')}}</button>
               </div>
             </fieldset>
           </form>
         </dialog>
       </template>
 <style scoped>
+
+#unifiedModelDialog { width: min(680px, calc(100vw - 24px)) }
+#unifiedModelDialog .modal-head { align-items: center }
+#unifiedModelDialog .model-close { font-size: 22px; line-height: 1 }
+#unifiedModelDialog .modal-body { display: grid; gap: 20px; padding: 20px 24px }
+#unifiedModelDialog .hint { margin: 2px 0 0; line-height: 1.55 }
+#unifiedModelDialog :is(#unifiedModelName, #unifiedSourceSelect) { width: 100%; height: 40px }
+#unifiedModelName { font-family: var(--mono) }
+.model-label-row { display: flex; align-items: center; justify-content: space-between; gap: 10px }
+.model-label-row > label:first-child { font-size: 14px; font-weight: 600; color: var(--text) }
+#unifiedModelDialog .model-enabled { margin: 0; font-size: 13px }
+.model-count { font: 12px var(--mono); color: var(--text-2); font-variant-numeric: tabular-nums }
+.model-binding { background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0 }
+#unifiedModelDialog .model-policy { margin: 0; border-top: 1px solid var(--line); padding-top: 16px; min-width: 0 }
+.model-policy > summary { display: flex; gap: 8px; align-items: center; list-style: none }
+.model-policy > summary::-webkit-details-marker { display: none }
+.model-policy > summary span { margin-inline-start: auto; font-size: 13px; font-weight: normal; color: var(--text-2) }
+.model-policy > summary::after { content: ''; width: 7px; height: 7px; border: solid var(--text-2); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); margin-inline: 3px }
+.model-policy[open] > summary { margin-bottom: 12px }
+.model-policy[open] > summary::after { transform: rotate(225deg) }
+@media (max-width: 600px) {
+  #unifiedModelDialog .modal-body { padding: 16px; gap: 16px }
+  .model-binding { padding: 12px }
+}
+
 .source-toggle {
   display:inline-flex;align-items:center;gap:6px;padding:3px 0;
   background:transparent;border:0;color:inherit;font:inherit;cursor:pointer;

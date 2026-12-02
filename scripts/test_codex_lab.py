@@ -49,6 +49,24 @@ class CatalogTests(unittest.TestCase):
             self.assertNotIn('fixture-secret', ' '.join(cmd))
             self.assertNotIn('fixture-secret', (root/'home/models.json').read_text())
 
+    def test_remote_catalog_is_read_by_codex_and_file_mode_remains_available(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data = json.dumps({'models':[{'slug':'awsquick-smart'}]}).encode()
+            response = MagicMock()
+            response.read.return_value = data
+            opener = MagicMock()
+            opener.open.return_value.__enter__.return_value = response
+            base = 'http://127.0.0.1:10087'
+            with patch.object(lab.urllib.request, 'build_opener', return_value=opener):
+                args, *_ = lab.prepare(root, base, 'fixture')
+                self.assertIn('model_providers.codearts_lab.model_catalog_url="' + base + '/v1/models"', args)
+                self.assertFalse((root / 'home/models.json').exists())
+                self.assertIn('features.api_key_model_discovery=true', args)
+                args, *_ = lab.prepare(root, base, 'fixture', mode='file')
+                self.assertTrue(any(arg.startswith('model_catalog_json=') for arg in args))
+                self.assertTrue((root / 'home/models.json').is_file())
+
     def test_unverified_levels_are_not_advertised(self):
         c, _ = lab.build_catalog([{'id': 'legacy', 'client_profile': {'context_window':32768,
             'reasoning_control': {'mode':'legacy', 'capability':{'controls':{'responses':{

@@ -331,9 +331,9 @@ export function selectProvider(name) {
     domState.$("#mobileclawExportHelper").classList.toggle("hidden", name !== "mobileclaw");
     domState.$("#providerTraeDevice").classList.toggle("hidden", name !== "trae");
     domState.$("#providerTeleAgentHelper").classList.toggle("hidden", name !== "teleagent");
-    domState.$("#providerBrowserSteps").textContent = name === "mobileclaw" ? tr("生成二维码或复制登录链接 → 使用手机蜂窝网络确认 → 自动显示账号预览 → 确认保存。无需粘贴回调地址。") : name === "teleagent" ? tr("点击浏览器登录 → 完成官方认证 → 自动显示账号预览 → 确认保存。") : tr("生成链接 → 在另一浏览器授权 → 检查账号预览 → 确认保存。关闭窗口不会自动保存账号。");
+    domState.$("#providerBrowserSteps").textContent = name === "awsquick" ? tr("在面板所在电脑的浏览器打开 AWS Quick 授权链接。完成后点击检查授权，再确认保存。") : name === "mobileclaw" ? tr("生成二维码或复制登录链接 → 使用手机蜂窝网络确认 → 自动显示账号预览 → 确认保存。无需粘贴回调地址。") : name === "teleagent" ? tr("点击浏览器登录 → 完成官方认证 → 自动显示账号预览 → 确认保存。") : tr("生成链接 → 在另一浏览器授权 → 检查账号预览 → 确认保存。关闭窗口不会自动保存账号。");
     domState.$("#providerLoginCallback").type = name === "trae" || name === "teleagent" ? "password" : "text";
-    domState.$("#providerLoginCallback").parentElement.classList.toggle("hidden", ["qoder", "kiro", "teleagent", "mobileclaw", "officeace"].includes(name));
+    domState.$("#providerLoginCallback").parentElement.classList.toggle("hidden", ["qoder", "kiro", "teleagent", "mobileclaw", "officeace", "awsquick"].includes(name));
     domState.$("#providerLoginURL").parentElement.classList.toggle("hidden", name === "teleagent");
     domState.$("#providerLoginStart").textContent = name === "teleagent" ? tr("浏览器登录") : tr("生成登录链接");
     domState.$("#providerLoginCopy").classList.toggle("hidden", name === "teleagent");
@@ -359,7 +359,7 @@ export function selectProvider(name) {
     var scopeSelect = domState.$("#providerScope");
     var scopeValue = scopeSelect.value;
     scopeSelect.textContent = "";
-    var scopes = name === "vertex" ? [["global", "Global"], ["us-central1", "us-central1"], ["europe-west4", "europe-west4"]] : name === "bedrock" ? [["us-east-1", "us-east-1"], ["us-west-2", "us-west-2"], ["eu-west-1", "eu-west-1"]] : ["typesafe", "cline", "commandcode"].includes(name) ? [["global", "Global"]] : name === "opencode" ? [["zen", "Zen / Pay as you go"], ["go", "Go / Subscription"]] : name === "grok" ? [["build", "Build OAuth"]] : name === "gemini" ? (providersState.accountCreateMethod === "browser" ? [["cli", "CLI / Code Assist"]] : [["api", "AI Studio API"]]) : ["teleagent", "mobileclaw", "officeace", ...Object.keys(officialAPI)].includes(name) ? [["cn", tr("国内版")]] : ["chatgpt", "claude", "antigravity"].includes(name) ? [["global", tr("国际版")]] : name === "kiro" ? [["us-east-1", "us-east-1"], ["eu-central-1", "eu-central-1"]] : [["cn", tr("国内版")], ["global", tr("国际版")]];
+    var scopes = name === "vertex" ? [["global", "Global"], ["us-central1", "us-central1"], ["europe-west4", "europe-west4"]] : name === "bedrock" ? [["us-east-1", "us-east-1"], ["us-west-2", "us-west-2"], ["eu-west-1", "eu-west-1"]] : ["awsquick", "typesafe", "cline", "commandcode"].includes(name) ? [["global", "Global"]] : name === "opencode" ? [["zen", "Zen / Pay as you go"], ["go", "Go / Subscription"]] : name === "grok" ? [["build", "Build OAuth"]] : name === "gemini" ? (providersState.accountCreateMethod === "browser" ? [["cli", "CLI / Code Assist"]] : [["api", "AI Studio API"]]) : ["teleagent", "mobileclaw", "officeace", ...Object.keys(officialAPI)].includes(name) ? [["cn", tr("国内版")]] : ["chatgpt", "claude", "antigravity"].includes(name) ? [["global", tr("国际版")]] : name === "kiro" ? [["us-east-1", "us-east-1"], ["eu-central-1", "eu-central-1"]] : [["cn", tr("国内版")], ["global", tr("国际版")]];
     scopes.forEach(function (entry) { var option = document.createElement("option"); option.value = entry[0]; option.textContent = entry[1]; option.disabled = name === "trae" && entry[0] === "global"; scopeSelect.appendChild(option); });
     if (scopes.some(function (entry) { return entry[0] === scopeValue && !(name === "trae" && scopeValue === "global"); })) scopeSelect.value = scopeValue;
     const hints = {
@@ -420,6 +420,7 @@ export function refreshAfterProviderSave() { resetProviderLogin(); domState.$("#
 
 export function trustedProviderURL(raw, provider = providersState.activeProvider) { try {
     var u = new URL(raw);
+    if (provider === "awsquick") return u.origin === "https://quick.aws.com" && u.pathname === "/sn" && !u.username && !u.password;
     if (provider === "mobileclaw") return u.protocol === "https:" && u.host === "www.cmpassport.com" && !u.username && !u.password && !u.hash && u.pathname === "/h5/js/jssdk_yw_auth/auth/scanAuth.html";
     if (provider === "teleagent") return u.protocol === "https:" && u.hostname === "www.teleai.com.cn" && !u.port && !u.username && !u.password && u.pathname === "/teleai-api/upms/public/auth/authorize";
     return u.protocol === "https:" && !u.username && !u.password && (provider === "officeace" ? ["auth.huaweicloud.com", "huaweicloud.com"] : provider === "grok" ? ["auth.x.ai"] : provider === "trae" ? ["trae.cn"] : ["gemini", "antigravity"].includes(provider) ? ["accounts.google.com"] : provider === "chatgpt" ? ["auth.openai.com"] : provider === "claude" ? ["claude.com"] : provider === "kiro" ? ["view.awsapps.com", "device.sso.us-east-1.amazonaws.com", "device.sso.eu-central-1.amazonaws.com"] : provider === "qoder" ? ["qoder.com", "qoder.com.cn", "qoder.cn"] : ["workbuddy.cn", "workbuddy.ai", "codebuddy.cn", "codebuddy.ai", "tencent.com", "qq.com"]).some(function (h) { return u.hostname === h || u.hostname.endsWith("." + h); });

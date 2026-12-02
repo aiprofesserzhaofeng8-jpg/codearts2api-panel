@@ -15,6 +15,35 @@ class ClientSetupTests(unittest.TestCase):
         self.profile = {'model':'deepseek-v4.1-flash','context_window':65536,'max_output_tokens':8192,
                         'compaction':{'reserve_tokens':16384,'keep_recent_tokens':12000,'trigger_tokens':45000}}
 
+    def test_discovery_installs_the_shipped_pi_extension(self):
+        source = Path(__file__).parent / 'pi/codearts-models.ts'
+        with tempfile.TemporaryDirectory() as tmp:
+            models = Path(tmp) / 'models.json'
+            extension = connect.configure_pi_discovery(models)
+            self.assertEqual(extension.read_text(), source.read_text())
+            self.assertEqual(connect.configure_pi_discovery(models), extension)
+            extension.write_text('// local changes')
+            with self.assertRaisesRegex(ValueError, 'differs'):
+                connect.configure_pi_discovery(models)
+
+    def test_catalog_replaces_old_rows_and_preserves_gateway_ids(self):
+        for client in ('claude', 'codex'):
+            with self.subTest(client=client), tempfile.TemporaryDirectory() as tmp:
+                catalog = Path(tmp) / 'models.json'
+                for current in ('awsquick-balanced', 'awsquick-smart'):
+                    rows = [{'id':current, 'client_profile':self.profile},
+                            {'id':'image-only', 'client_compatibility':{'exportable':False}},
+                            {'id':'missing-profile'}]
+                    cmd = connect.build_launch(client, 'https://gateway.example', self.profile,
+                                               Path(tmp), {'CODEARTS_API_KEY':'fixture'}, rows, catalog)
+                    data = json.loads(catalog.read_text())
+                    if client == 'claude':
+                        self.assertEqual(cmd[cmd.index('--settings') + 1], str(catalog))
+                        self.assertEqual(data['modelPicker'], {'replaceBuiltInOptions':True, 'options':[{'model':current}]})
+                    else:
+                        self.assertIn('model_catalog_json=' + json.dumps(str(catalog)), cmd)
+                        self.assertEqual([item['slug'] for item in data['models']], [current])
+
     def test_pi_preserves_declared_image_input(self):
         with tempfile.TemporaryDirectory() as tmp:
             profile = {**self.profile, 'input_modalities': ['text', 'image']}

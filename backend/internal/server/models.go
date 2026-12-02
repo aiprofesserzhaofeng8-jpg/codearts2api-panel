@@ -22,9 +22,11 @@ func (s *Server) catalogRefreshOperations() catalog.RefreshOperations {
 	return catalog.RefreshOperations{
 		Reconcile: s.UnifiedModels.SyncDefaultModels,
 		Native: func(ctx context.Context, a *accounts.Account) ([]provider.Model, error) {
+			ctx = s.accountContext(ctx, a)
 			return s.CodeArts.Models(ctx, s.Cred, a, s.resolveOptions())
 		},
 		Provider: func(ctx context.Context, a *accounts.Account) ([]provider.Model, error) {
+			ctx = s.accountContext(ctx, a)
 			adapter, raw, err := s.providerCredentials(ctx, a)
 			if err != nil {
 				return nil, err
@@ -49,6 +51,10 @@ func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 	models, err := s.Routing.ClientModels(groupKey(r.Context()), s.ModelPolicies)
 	if err != nil {
 		writeErr(w, 403, err.Error(), "permission_error")
+		return
+	}
+	if r.URL.Query().Get("client_version") != "" {
+		serveCodexCatalog(w, r, models)
 		return
 	}
 	now := time.Now().Unix()

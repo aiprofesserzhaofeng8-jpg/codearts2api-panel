@@ -10,7 +10,7 @@ import { domState, fmtDur, fmtTime, toast } from '../../shared/dom';
 import { usageSVG } from '../usage/controller';
 import { cleanup, listen } from '../../shared/lifecycle';
 import { checkin, claim } from '../jobs/welfare';
-import { creditCell, openGrowth, openGrowthAccounts, invalidateCredit, refreshAccountCredit, loadCredits } from './credits';
+import { accountPlanName, creditCell, openGrowth, openGrowthAccounts, invalidateCredit, refreshAccountCredit, loadCredits } from './credits';
 import { api } from '../../api/client';
 import { refresh } from '../../shared/refresh';
 import { readPreferences, savePreferences, optionalColumns, pageSizes, paginateAccounts, sortAccounts, runSelected } from './table';
@@ -260,6 +260,7 @@ export function renderAccounts(d) {
         if (rewardState === 'claimable' && a.daily_claim_supported !== false)
             actions.appendChild(btn(a.provider && a.provider !== "codearts" ? tr("每日签到") : tr("领福利"), "xs", async function () { rewardQueries.delete(a.id); await claim(a.id); }));
         var more = [
+            {label: tr('出站代理'), run: () => window.dispatchEvent(new CustomEvent('account-egress', {detail:a.id}))},
             { label: tr('并发设置'), run: () => openAccountConcurrency(a) },
             { label: tr('模型健康'), run: () => openModelHealth(a) },
             { label: tr('刷新额度'), run: () => refreshAccountCredit(a.id) },
@@ -295,6 +296,8 @@ export function renderAccounts(d) {
         info.appendChild(mk("strong", "account-title", a.name || tr("未命名账号")));
         const platform = cell("", "account-platform-cell");
         platform.appendChild(pill(brandName(a.provider || 'codearts') + (a.scope ? ' · ' + (a.provider === 'opencode' ? (a.scope === 'go' ? 'Go' : 'Zen') : ['workbuddy', 'qoder', 'trae', 'teleagent', 'mobileclaw', 'officeace'].includes(a.provider) ? (a.scope === 'global' ? tr('国际') : tr('国内')) : a.scope) : '')));
+        const plan = accountPlanName(a);
+        if (plan) platform.appendChild(pill(plan, 'account-platform-plan'));
         info.appendChild(mk("span", "account-caption", sourceName(a.source)));
         who.appendChild(info);
         identity.appendChild(who);

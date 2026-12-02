@@ -93,6 +93,11 @@ func VerifiedReasoning(id string) *ReasoningCapability {
 
 func verifiedTransportReasoning(id string) *ReasoningCapability {
 	switch id {
+	case "awsquick/global/fast", "awsquick/global/balanced", "awsquick/global/smart":
+		return &ReasoningCapability{Output: "unknown", Controls: map[Protocol]ReasoningControl{
+			ChatProtocol: {Status: "supported", EffortLevels: []string{"low", "medium", "high"}, Disable: "unknown", Adaptive: "unsupported",
+				Evidence: ReasoningEvidence{Kind: "live_request_compatibility", Reference: "docs/AWS-QUICK.md", CheckedAt: "2026-12-02", Revision: "quick-thinking-effort-v1"}},
+		}}
 	case "deepseek-v4.1-flash", "workbuddy/cn/deepseek-v4.1-flash", "mobileclaw/cn/deepseek-v4.1-flash":
 		evidence := ReasoningEvidence{Kind: "live_parameter_validation", Reference: "docs/acceptance/REASONING-CONTROL-R4-2026-11-27.md", CheckedAt: "2026-11-27", Revision: "deepseek-effort-v1"}
 		chat := ReasoningControl{Status: "supported", EffortLevels: []string{"low", "medium", "high", "xhigh", "max"}, Disable: "supported", Adaptive: "unsupported", Evidence: evidence}

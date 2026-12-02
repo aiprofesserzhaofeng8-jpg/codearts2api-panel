@@ -568,6 +568,8 @@ def install(args):
         except Exception:
             service.stop()
             raise
+    if system and not args.no_start and (dest / 'web_maintenance.py').is_file():
+        run([sys.executable, '-I', str(dest / 'web_maintenance.py'), '--enable', '--root', str(root)])
     print('版本与服务配置已准备。' if args.no_start else '安装完成；打开面板设置管理员邮箱和密码。')
     print(f'访问地址：http://127.0.0.1:{args.port}（服务器本机）')
     print(f'服务状态：{"sudo systemctl" if system else "systemctl --user"} status {unit}')
@@ -597,7 +599,7 @@ def model_migration_copy(binary, source, target, target_schema=11):
             not (target / '.model-migration.pending.json').exists(), '迁移未完整提交')
 
 
-def upgrade(args):
+def upgrade(args, *, rollback=False):
     root = Path(args.root).absolute()
     migration_marker = root / 'schema-migration.json'
     require(not migration_marker.exists() and not migration_marker.is_symlink(),
@@ -620,15 +622,24 @@ def upgrade(args):
             system_release(candidate, account.pw_gid)
         require(release_order(meta['version']) != release_order(previous['version']),
                 f'当前已安装 {previous["version"]}，发布源没有更新版本；未停止服务或修改数据')
-        require(release_order(meta['version']) > release_order(previous['version']), '只允许升级到更高版本；不自动降级')
         migrating = meta['schema'] != previous['schema']
+        if rollback:
+            require(release_order(meta['version']) < release_order(previous['version']), '回退需选择更低版本')
+            require(not migrating, '目标版本与当前数据格式不兼容，服务继续运行')
+            model_migration_precheck(candidate / 'codearts2api-panel', root / 'data/state.json', previous['schema'], meta['schema'])
+        else:
+            require(release_order(meta['version']) > release_order(previous['version']), '只允许升级到更高版本；不自动降级')
         if migrating:
-            require(getattr(args, 'migrate_schema', False) and (previous['schema'], meta['schema']) in ((10, 11), (11, 12), (12, 13))
+            require(getattr(args, 'migrate_schema', False) and (previous['schema'], meta['schema']) in ((10, 11), (11, 12), (12, 13), (13, 14), (14, 15), (13, 15))
                     and {'from': previous['schema'], 'to': meta['schema']} in meta.get('state_migrations', []),
                     '跨 schema 升级需受支持的迁移包及显式 --migrate-schema；未停止服务')
             model_migration_precheck(candidate / 'codearts2api-panel', root / 'data/state.json', previous['schema'], meta['schema'])
         dest = root / 'releases' / meta['version']
-        require(not dest.exists() and not dest.is_symlink(), '候选版本目录已存在，请先排查上次升级结果')
+        reuse = rollback and dest.is_dir() and not dest.is_symlink()
+        if reuse:
+            require(inventory(dest) == inventory(candidate), '保留的旧版本与发布包不一致')
+        else:
+            require(not dest.exists() and not dest.is_symlink(), '候选版本目录已存在，请先排查上次升级结果')
         link = root / 'current.next'
         require(not link.exists() and not link.is_symlink(), '存在未处理的版本切换文件')
         verify_process(config['unit'], old / 'codearts2api-panel', system=system)
@@ -641,7 +652,7 @@ def upgrade(args):
             service.stop()
             no_writer(root / 'data')
             require(state_schema(root / 'data/state.json') == previous['schema'], '实际状态 schema 不兼容，拒绝升级')
-            if migrating:
+            if migrating or rollback:
                 model_migration_precheck(candidate / 'codearts2api-panel', root / 'data/state.json', previous['schema'], meta['schema'])
             archive = root / 'backups' / f'before-{meta["version"]}-{time.time_ns()}.tar.gz'
             backup(root / 'data', archive)
@@ -656,7 +667,8 @@ def upgrade(args):
                              'original_data': str(original_data), 'candidate_data': str(migration_output),
                              'backup': str(archive)})
                 sync_dir(root)
-            publish_directory(candidate, dest)
+            if not reuse:
+                publish_directory(candidate, dest)
             sync_dir(dest.parent)
             require(not link.exists() and not link.is_symlink(), '存在未处理的版本切换文件')
             link.symlink_to(dest.relative_to(root))
@@ -692,6 +704,13 @@ def upgrade(args):
                     migration_marker.rename(root / f'schema-migration-aborted-{time.time_ns()}.json')
                 service.start()
             raise
+    if rollback:
+        # Keep the previous program available for recovery and free its canonical
+        # release path for a later normal upgrade with an older installer.
+        old.rename(old.with_name(old.name + '-before-rollback-' + str(time.time_ns())))
+        sync_dir(old.parent)
+        print('程序回退完成，已保留最新数据和停机备份。')
+        return
     print('升级完成；保留旧程序和升级前备份，未覆盖旧凭据或账本。')
 
 
@@ -707,7 +726,7 @@ def recover_schema(args):
     require(marker.is_file() and not marker.is_symlink(), '迁移标记无效')
     record = json.loads(marker.read_text())
     source_schema, target_schema = record.get('from'), record.get('to')
-    require((source_schema, target_schema) in ((10, 11), (11, 12), (12, 13)) and record.get('phase') in ('prepared', 'starting'),
+    require((source_schema, target_schema) in ((10, 11), (11, 12), (12, 13), (13, 14), (14, 15), (13, 15)) and record.get('phase') in ('prepared', 'starting'),
             '不支持或无法识别的迁移阶段；未修改数据')
     paths = {}
     for key, parent, pattern in (
@@ -910,7 +929,7 @@ def parser():
     recovery.add_argument('--apply', action='store_true', help='显式停写并向前恢复；默认只检查')
     recovery.add_argument('--archive')
     recovery.add_argument('--sha256')
-    for name in ('install', 'upgrade', 'migrate'):
+    for name in ('install', 'upgrade', 'rollback', 'migrate'):
         cmd = sub.add_parser(name)
         cmd.add_argument('--archive', required=True)
         cmd.add_argument('--sha256', required=True)
@@ -949,11 +968,11 @@ def main():
                 locks.enter_context(operation_lock(args.data_dir))
             elif args.command == 'restore':
                 locks.enter_context(operation_lock(args.target))
-            elif args.command in ('install', 'upgrade', 'migrate', 'recover-schema'):
+            elif args.command in ('install', 'upgrade', 'rollback', 'migrate', 'recover-schema'):
                 locks.enter_context(operation_lock(args.root))
                 if args.command == 'migrate':
                     locks.enter_context(operation_lock(args.data_dir))
-                if args.command in ('upgrade', 'recover-schema'):
+                if args.command in ('upgrade', 'rollback', 'recover-schema'):
                     locks.enter_context(operation_lock(Path(args.root) / 'data'))
             return dispatch(args)
     except (OpsError, OSError, ValueError, KeyError, TypeError, tarfile.TarError, subprocess.TimeoutExpired) as error:
@@ -980,8 +999,8 @@ def dispatch(args):
         return int(status == 'unhealthy' or (args.ready and status != 'running'))
     elif args.command == 'install':
         install(args)
-    elif args.command == 'upgrade':
-        upgrade(args)
+    elif args.command in ('upgrade','rollback'):
+        upgrade(args, rollback=args.command == 'rollback')
     elif args.command == 'recover-schema':
         recover_schema(args)
     elif args.command == 'migrate':

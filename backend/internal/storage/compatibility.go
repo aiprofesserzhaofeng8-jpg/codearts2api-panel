@@ -103,6 +103,7 @@ func openState(path string, allowMigration bool) (*Store, error) {
 		// 旧版本或手工拷贝来的文件可能是 0644，这里纠正一次（Windows 上只影响只读属性）。
 		_ = os.Chmod(path, 0o600)
 	case errors.Is(err, os.ErrNotExist):
+		s.st.Egress.Revision = 1
 		s.st.ExternalSearch.Revision = 1
 		s.st.Version = StateVersion
 		s.st.UnifiedModels = []config.UnifiedModel{}
@@ -135,6 +136,11 @@ func (s *Store) migrate() error {
 	}
 	for s.st.Version < StateVersion {
 		switch s.st.Version {
+		case 14:
+			s.st.Version = 15
+		case 13:
+			s.st.Egress = ProxyCatalog{Revision: 1}
+			s.st.Version = 14
 		case 12:
 			s.st.Version = 13 // Optional reasoning policies default to legacy; no inferred defaults.
 		case 11:
@@ -177,6 +183,9 @@ func (s *Store) migrate() error {
 		}
 	}
 	if err := s.st.ExternalSearch.validate(s.st.Groups); err != nil {
+		return err
+	}
+	if err := s.st.hydrateProxies(); err != nil {
 		return err
 	}
 	return validateUnifiedState(s.st)

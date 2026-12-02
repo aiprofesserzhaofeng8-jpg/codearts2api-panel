@@ -63,10 +63,6 @@ func unifiedUnavailable() error {
 	return config.ModelFailure(503, "model_sources_unavailable", "此统一模型暂无可用来源，请检查来源目录和账号状态")
 }
 
-func (s *Routing) unifiedPlan(snapshot config.UnifiedSnapshot, scope access.AccessScope, m config.UnifiedModel) (*ModelPlan, error) {
-	return s.buildUnifiedPlan(snapshot, scope, m, false)
-}
-
 func (s *Routing) buildUnifiedPlan(snapshot config.UnifiedSnapshot, scope access.AccessScope, m config.UnifiedModel, profile bool) (*ModelPlan, error) {
 	grant, ok := scope.UnifiedGrant(m.ID)
 	if !ok || !grant.Callable {

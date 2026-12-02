@@ -2,12 +2,15 @@ package server
 
 import (
 	"codearts2api/internal/accounts"
+	"codearts2api/internal/config"
+	"codearts2api/internal/egress"
 	"codearts2api/internal/provider"
 	"codearts2api/internal/storage"
 	"codearts2api/internal/typesafe"
 	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -46,6 +49,17 @@ func TestSystemOneNativeAccountingAndPermissions(t *testing.T) {
 				t.Fatal(err)
 			}
 			s.Store.UpsertAccount(&accounts.Account{ID: "decision", Provider: provider.TypeSafe, Scope: "global", ExternalID: id.ID, Credentials: raw, Enabled: true})
+			// Receive the original absolute-form native request at the assigned proxy.
+			s.Egress = new(egress.Pool)
+			c.Origin = "http://systemone.fixture.invalid"
+			catalog, _ := s.Store.ProxySnapshot()
+			proxy, err := s.Store.PutProxy("", config.EgressProxy{Name: "decision", Protocol: "http", Host: "127.0.0.1", Port: up.Listener.Addr().(*net.TCPAddr).Port, Enabled: true}, nil, catalog.Revision)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = s.Store.BindProxy("decision", proxy, catalog.Revision+1); err != nil {
+				t.Fatal(err)
+			}
 			grantFixtureAccounts(t, s.Store)
 			key := s.Store.Keys()[0].Key
 			_ = s.Handler()

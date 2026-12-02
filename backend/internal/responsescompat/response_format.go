@@ -2,35 +2,6 @@ package apicompat
 
 import "encoding/json"
 
-func chatResponseFormatToResponsesTextFormat(raw json.RawMessage) json.RawMessage {
-	raw = normalizedRawJSON(raw)
-	if len(raw) == 0 {
-		return nil
-	}
-
-	obj, ok := rawJSONObject(raw)
-	if !ok || rawString(obj["type"]) != "json_schema" {
-		return raw
-	}
-
-	schemaRaw := normalizedRawJSON(obj["json_schema"])
-	if len(schemaRaw) == 0 {
-		return raw
-	}
-
-	var schema map[string]json.RawMessage
-	if err := json.Unmarshal(schemaRaw, &schema); err != nil {
-		return raw
-	}
-	schema["type"] = rawJSONString("json_schema")
-
-	out, err := json.Marshal(schema)
-	if err != nil {
-		return raw
-	}
-	return out
-}
-
 func responsesTextFormatToChatResponseFormat(raw json.RawMessage) json.RawMessage {
 	raw = normalizedRawJSON(raw)
 	if len(raw) == 0 {

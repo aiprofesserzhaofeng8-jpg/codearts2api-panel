@@ -33,6 +33,7 @@ const Cline = "cline"
 const TypeSafe = "typesafe"
 const Bedrock = "bedrock"
 const Vertex = "vertex"
+const AWSQuick = "awsquick"
 const OfficeAce = "officeace"
 
 type Model struct {

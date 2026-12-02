@@ -2,6 +2,7 @@
 package accounts
 
 import (
+	"codearts2api/internal/config"
 	"encoding/json"
 	"errors"
 )
@@ -14,6 +15,9 @@ var ErrCredentialChanged = errors.New("账号凭据已更新或账号已删除�
 
 // Account owns shared account metadata; platform credentials remain opaque.
 type Account struct {
+	ProxyFallbackOrigin string              `json:"proxy_fallback_origin_id,omitempty"`
+	ProxyID             string              `json:"proxy_id,omitempty"`
+	Egress              *config.EgressProxy `json:"-"`
 	// Incarnation identifies a stored account across credential renewals in this process.
 	Incarnation *byte           `json:"-"`
 	Provider    string          `json:"provider,omitempty"`

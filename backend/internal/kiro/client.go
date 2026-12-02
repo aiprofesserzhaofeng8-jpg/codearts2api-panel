@@ -4,6 +4,7 @@ package kiro
 
 import (
 	"bytes"
+	"codearts2api/internal/egress"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -224,7 +225,7 @@ func (c *Client) request(ctx context.Context, method, url string, a Credentials,
 	} else if a.AccessToken != "" {
 		req.Header.Set("Authorization", "Bearer "+a.AccessToken)
 	}
-	resp, e := c.HTTP.Do(req)
+	resp, e := egress.Do(c.HTTP, req)
 	if e != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()

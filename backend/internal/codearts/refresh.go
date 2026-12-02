@@ -1,6 +1,7 @@
 package codearts
 
 import (
+	"codearts2api/internal/egress"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -134,7 +135,7 @@ func (c *Client) Refresh(ctx context.Context, sess *Session) (*RefreshResult, er
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("DPoP", proof)
 
-	resp, err := c.HTTP.Do(req)
+	resp, err := egress.Do(c.HTTP, req)
 	if err != nil {
 		return nil, fmt.Errorf("续期请求失败: %w", err)
 	}

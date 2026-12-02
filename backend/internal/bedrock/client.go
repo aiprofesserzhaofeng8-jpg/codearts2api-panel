@@ -2,6 +2,7 @@ package bedrock
 
 import (
 	"bytes"
+	"codearts2api/internal/egress"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -128,7 +129,7 @@ func (c *Client) request(ctx context.Context, a credentials, method, target stri
 	if err = NewBedrockSigner(a.Key, a.Secret, a.Token, a.Region).SignRequest(ctx, req, body); err != nil {
 		return nil, providerhttp.Invalid("Bedrock", "AWS 签名失败")
 	}
-	resp, err := c.HTTP.Do(req)
+	resp, err := egress.Do(c.HTTP, req)
 	if err != nil {
 		return nil, provider.NewTransportError("Bedrock", err)
 	}

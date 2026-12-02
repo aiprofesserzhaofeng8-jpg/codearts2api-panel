@@ -3,6 +3,7 @@
 package cnapi_test
 
 import (
+	"codearts2api/internal/testproxy"
 	"context"
 	"encoding/json"
 	"errors"
@@ -72,7 +73,7 @@ func TestFourOfficialAdapters(t *testing.T) {
 			}
 			var chunks []string
 			body := []byte(`{"messages":[{"role":"assistant","content":"","reasoning_content":"real thinking","tool_calls":[{"id":"x","type":"function","function":{"name":"read","arguments":"{\"n\":9007199254740993}"}}]},{"role":"tool","tool_call_id":"x","content":"ok"},{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,AQID"}}]}],"tools":[{"type":"function","function":{"name":"read","parameters":{"type":"object"}}}]}`)
-			e = c.Stream(context.Background(), key, provider.Request{Model: "glm-5.3", Body: body}, func(b []byte) error { chunks = append(chunks, string(b)); return nil })
+			e = c.Stream(testproxy.Via(t), key, provider.Request{Model: "glm-5.3", Body: body}, func(b []byte) error { chunks = append(chunks, string(b)); return nil })
 			if e != nil || len(chunks) != 2 || count != 3 || !strings.Contains(chunks[1], "prompt_cache_hit_tokens") {
 				t.Fatal(e, chunks, count)
 			}

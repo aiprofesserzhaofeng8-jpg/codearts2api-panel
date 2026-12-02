@@ -66,7 +66,7 @@ func TestUsersHTTPIsolationSessionsAndAudit(t *testing.T) {
 	bob := createTestUser(t, s, "bob", g.ID)
 	a := loginTestUser(t, s, "alice")
 	b := loginTestUser(t, s, "bob")
-	for _, path := range []string{"/admin/api/state", "/admin/api/keys", "/admin/api/users", "/admin/api/accounts", "/admin/api/audit", "/admin/api/settings", "/metrics"} {
+	for _, path := range []string{"/admin/api/state", proxiesPath, proxiesPath + "/fixture/accounts", "/admin/api/keys", "/admin/api/users", "/admin/api/accounts", "/admin/api/audit", "/admin/api/settings", "/metrics"} {
 		w := userHTTP(s, a, "GET", path, "")
 		if w.Code != 403 {
 			t.Fatal("user reached admin", path, w.Code)

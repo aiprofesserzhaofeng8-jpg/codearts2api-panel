@@ -2,6 +2,7 @@
 import { t as tr } from '../i18n';
 
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import VersionBadge from '../features/settings/VersionBadge.vue';
 import ConsoleBrand from './ConsoleBrand.vue';
 import Sidebar from './Sidebar.vue';
 import Topbar from './Topbar.vue';
@@ -31,7 +32,9 @@ onUnmounted(() => { media.removeEventListener('change', resize); document.body.c
   <div class="app console-layout" :class="{'sidebar-collapsed': collapsed, 'sidebar-open': open}" :data-console-role="role" @keydown.esc="closeMenu">
     <a class="skip" href="#main">{{tr('跳到主要内容')}}</a>
     <aside id="consoleSidebar" class="sidebar" :inert="mobile && !open" :aria-label="tr('侧栏导航')" @click="navigate">
-      <ConsoleBrand />
+      <ConsoleBrand>
+        <VersionBadge v-if="role === 'admin' && (mobile ? open : !collapsed)" />
+      </ConsoleBrand>
       <button class="btn ghost console-mobile-close" :aria-label="tr('关闭导航')" @click="closeMenu">{{tr('关闭')}}</button>
       <div class="sidebar-scroll">
         <p v-if="role === 'user'" class="sidebar-section-label">{{tr('个人空间')}}</p>

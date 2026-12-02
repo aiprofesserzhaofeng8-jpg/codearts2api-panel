@@ -447,6 +447,7 @@ func (s *Server) handleAdminCheckin(w http.ResponseWriter, r *http.Request) {
 	checked, saveErr := s.AccountProbes.Run(r.Context(), body.ID, accounts.ProbeOperations{
 		Invalidate: s.Cred.Invalidate,
 		Provider: func(ctx context.Context, a *accounts.Account) ([]provider.Model, error) {
+			ctx = s.accountContext(ctx, a)
 			adapter, raw, err := s.providerCredentials(ctx, a)
 			if err != nil {
 				return nil, err
@@ -454,6 +455,7 @@ func (s *Server) handleAdminCheckin(w http.ResponseWriter, r *http.Request) {
 			return adapter.Models(ctx, raw)
 		},
 		Native: func(ctx context.Context, a *accounts.Account) (*accounts.ProbeCredentialInfo, error) {
+			ctx = s.accountContext(ctx, a)
 			return s.CodeArts.ProbeAccount(ctx, s.Cred, a, s.resolveOptions(), func() (string, error) {
 				probe, ok := s.defaultProbeModel()
 				if !ok {
@@ -505,6 +507,7 @@ func (s *Server) handleAdminModelProbe(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	result, err := run.Run(r.Context(), body.ID, body.Models, catalog.ProbeOperations{
 		Native: func(ctx context.Context, a *accounts.Account, model string) error {
+			ctx = s.accountContext(ctx, a)
 			return s.CodeArts.Probe(ctx, s.Cred, a, s.resolveOptions(), model)
 		},
 		Provider: s.chatOnce,
@@ -562,8 +565,9 @@ func (s *Server) handleAdminCredits(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) creditOperations() accounts.CreditOperations {
-	return accounts.CreditOperations{
+	return accounts.CreditOperations{Context: s.accountContext,
 		Native: func(ctx context.Context, a *accounts.Account) (*accounts.CreditInfo, error) {
+			ctx = s.accountContext(ctx, a)
 			return s.CodeArts.Credit(ctx, s.Cred, a, s.resolveOptions())
 		},
 		Provider: s.providerCredentials,

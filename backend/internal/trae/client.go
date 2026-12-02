@@ -4,6 +4,7 @@ package trae
 
 import (
 	"bytes"
+	"codearts2api/internal/egress"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -282,7 +283,7 @@ func (c *Client) request(ctx context.Context, a Credentials, kind, endpoint stri
 	if kind == "stream" {
 		req.Header.Set("Accept", "text/event-stream")
 	}
-	resp, err := c.HTTP.Do(req)
+	resp, err := egress.Do(c.HTTP, req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()

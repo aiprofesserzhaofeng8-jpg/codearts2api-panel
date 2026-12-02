@@ -10,7 +10,8 @@ import (
 	"codearts2api/internal/access"
 	"codearts2api/internal/accounts"
 	"codearts2api/internal/antigravity"
-	"codearts2api/internal/bedrock"
+	"codearts2api/internal/awsquick"
+ "codearts2api/internal/bedrock"
 	"codearts2api/internal/catalog"
 	"codearts2api/internal/chatgpt"
 	"codearts2api/internal/claude"
@@ -19,6 +20,7 @@ import (
 	"codearts2api/internal/commandcode"
 	"codearts2api/internal/config"
 	"codearts2api/internal/deepseek"
+	"codearts2api/internal/egress"
 	"codearts2api/internal/gateway"
 	"codearts2api/internal/gemini"
 	"codearts2api/internal/grok"
@@ -50,14 +52,16 @@ func Build(st *storage.Store) (*server.Server, error) {
 	if st == nil {
 		return nil, fmt.Errorf("application store is required")
 	}
+	pool := new(egress.Pool)
 	up := codearts.NewClient()
 	adapters := provider.NewRegistry()
-	for _, adapter := range []provider.Adapter{workbuddy.New(), trae.New(), qoder.New(), kiro.New(), chatgpt.New(), claude.New(), teleagent.New(), mobileclaw.New(), officeace.New(), deepseek.New(), zhipu.New(), kimi.New(), minimax.New(), gemini.New(), antigravity.New(), grok.New(), opencode.New(), commandcode.New(), cline.New(), typesafe.New(), bedrock.New(), vertex.New()} {
+	for _, adapter := range []provider.Adapter{workbuddy.New(), trae.New(), qoder.New(), kiro.New(), chatgpt.New(), claude.New(), teleagent.New(), mobileclaw.New(), officeace.New(), deepseek.New(), zhipu.New(), kimi.New(), minimax.New(), gemini.New(), antigravity.New(), grok.New(), opencode.New(), commandcode.New(), cline.New(), typesafe.New(), awsquick.New(), bedrock.New(), vertex.New()} {
 		if err := adapters.Register(adapter); err != nil {
 			return nil, fmt.Errorf("register %s: %w", adapter.Describe().ID, err)
 		}
 	}
 	credentials := codearts.NewManager(up)
+	credentials.Egress = pool
 	// Resolved accounts are snapshots. Publish refreshes through the existing
 	// generation-checked store transaction so stale logins cannot overwrite them.
 	credentials.Latest = st.Account
@@ -72,7 +76,7 @@ func Build(st *storage.Store) (*server.Server, error) {
 	credits := &accounts.Credits{}
 	users := access.NewUsers(st, func() string { return st.Settings().AdminPassword }, func() string { return st.Settings().AdminEmail })
 	catalogRuntime := catalog.NewRuntime(st, models, server.FetchPublicModelReferences)
-	return server.New(st, server.Dependencies{
+	return server.New(st, server.Dependencies{Egress: pool,
 		UnifiedModels: catalog.NewManagement(st, models, modelPolicies),
 		Users:         users,
 		Identity:      access.NewIdentity(st, users, &identitytransport.Client{}),

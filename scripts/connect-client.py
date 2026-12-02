@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import time
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -27,6 +28,9 @@ PI_COMPACTION_ADAPTER = "// Pi-specific recovery lives before its provider-neutr
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
+
+PI_MODELS_EXTENSION = '// Pi owns credential resolution, cancellation and the model registry.\nimport { readFileSync, existsSync } from "node:fs";\nimport { join } from "node:path";\nimport { getAgentDir, type ExtensionAPI } from "@earendil-works/pi-coding-agent";\n\nconst levels = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];\nconst zeroCost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };\n\nexport default function register(pi: ExtensionAPI) {\n  const path = join(getAgentDir(), "models.json");\n  if (!existsSync(path)) return;\n  const { providers } = JSON.parse(readFileSync(path, "utf8"));\n  for (const id of ["codearts-local", "codearts"]) {\n    const config = providers?.[id];\n    if (config?.api !== "openai-completions" || !config.baseUrl) continue;\n    const url = new URL(config.baseUrl);\n    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) continue;\n    const base = url.href.replace(/\\/+$/, "");\n    const local = new Map<string, any>((config.models ?? []).map((m: any) => [m.id, m]));\n    const defaults = { provider: id, api: config.api, baseUrl: config.baseUrl, cost: zeroCost,\n      input: ["text"], reasoning: false };\n    let latest = [...local.values()].map(m => ({ ...defaults, name: m.id, ...m,\n      compat: { ...config.compat, ...m.compat } }));\n\n    pi.registerProvider(id, {\n      refreshModels: async ctx => {\n        if (!ctx.allowNetwork) return latest;\n        if (ctx.baseUrl?.replace(/\\/+$/, "") !== base || ctx.credential?.type !== "api_key" || !ctx.credential.key)\n          throw new Error("CodeArts model discovery requires this provider\'s configured URL and API key");\n        const response = await fetch(base + "/models", {\n          headers: { Authorization: "Bearer " + ctx.credential.key }, redirect: "error",\n          signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(15000)]),\n        });\n        if (!response.ok) throw new Error("CodeArts model discovery HTTP " + response.status);\n        const { data } = await response.json();\n        if (!Array.isArray(data)) throw new Error("Invalid CodeArts catalog");\n        const next = [];\n        const seen = new Set();\n        for (const row of data) {\n          if (typeof row?.id !== "string" || !row.id || seen.has(row.id)) throw new Error("Invalid CodeArts model ID");\n          seen.add(row.id);\n          const old = local.get(row.id);\n          const profile = row.client_profile ?? {};\n          const compatibility = row.client_compatibility ?? profile.client_compatibility;\n          if (compatibility?.exportable === false && compatibility.status !== "missing_limits") continue;\n          const contextWindow = old?.contextWindow ?? profile.context_window;\n          const maxTokens = old?.maxTokens ?? profile.max_output_tokens;\n          if (!Number.isInteger(contextWindow) || !Number.isInteger(maxTokens) || maxTokens <= 0 || contextWindow <= maxTokens) continue;\n          const m = { ...defaults, id: row.id, name: row.id, ...old, contextWindow, maxTokens,\n            input: row.input_modalities ?? profile.input_modalities ?? old?.input ?? ["text"],\n            compat: { ...config.compat, ...old?.compat } };\n          const policy = row.reasoning_control ?? profile.reasoning_control;\n          const control = policy?.capability?.controls?.chat_completions;\n          const generated = old?._codeartsReasoning;\n          const manual = old && (old.reasoning !== generated?.reasoning ||\n            JSON.stringify(old.thinkingLevelMap) !== JSON.stringify(generated?.thinkingLevelMap) ||\n            old.compat?.supportsReasoningEffort !== generated?.supportsReasoningEffort);\n          if (!manual) {\n            m.reasoning = policy?.version === 1 && policy.mode === "validated" && control?.status === "supported" && !!control.effort_levels?.length;\n            delete m.thinkingLevelMap;\n            delete m.compat.supportsReasoningEffort;\n            if (m.reasoning) {\n              m.compat.supportsReasoningEffort = true;\n              m.thinkingLevelMap = Object.fromEntries(levels.map(level => [level, level === "off" && control.disable_effort === "none"\n                ? "none" : control.effort_levels.includes(level) ? level : null]));\n            }\n          }\n          next.push(m);\n        }\n        ctx.signal.throwIfAborted();\n        latest = next;\n        return latest;\n      },\n    });\n  }\n}\n'
+
 
 def normalize_url(raw):
     parsed = urllib.parse.urlsplit(raw)
@@ -103,7 +107,65 @@ def apply_pi_reasoning(model, metadata):
     return 'legacy'
 
 
-def build_launch(client, base, profile, config_dir, env):
+def build_codex_catalog(rows, instructions):
+    models, skipped = [], []
+    for row in rows:
+        model = row['id']
+        p = row.get('client_profile') or {}
+        compatibility = row.get('client_compatibility') or p.get('client_compatibility') or {}
+        if compatibility.get('exportable') is False or not p.get('context_window'):
+            skipped.append({'model': model, 'reason': '缺少客户端参数或不适合对话客户端'})
+            continue
+        reasoning = p.get('reasoning_control') or {}
+        control = ((reasoning.get('capability') or {}).get('controls') or {}).get('responses') or {}
+        levels = control.get('effort_levels', []) if reasoning.get('mode') == 'validated' and control.get('status') == 'supported' else []
+        if any(level not in {"minimal", "low", "medium", "high", "xhigh", "max"} for level in levels):
+            raise ValueError('Unknown effort metadata for ' + model)
+        default = reasoning.get('default_effort')
+        if default not in levels:
+            default = 'medium' if 'medium' in levels else (levels[0] if levels else None)
+        context = p['context_window']
+        models.append({
+            'slug': model, 'display_name': model,
+            'description': '',
+            'default_reasoning_level': default,
+            'supported_reasoning_levels': [{'effort': x, 'description': '使用网关 ' + x + ' 档位'} for x in levels],
+            'shell_type': 'unified_exec', 'visibility': 'list', 'supported_in_api': True,
+            'priority': 0 if model == 'kimi-k3' else 1,
+            'base_instructions': instructions,
+            'support_verbosity': False, 'supports_reasoning_summaries': bool(levels),
+            'supports_reasoning_summary_parameter': bool(levels),
+            'default_reasoning_summary': 'auto' if levels else 'none',
+            'apply_patch_tool_type': 'freeform',
+            'truncation_policy': {'mode': 'bytes', 'limit': 10000},
+            'context_window': context, 'max_context_window': context,
+            'auto_compact_token_limit': min(45000, int(context * 0.7)),
+            'effective_context_window_percent': 95,
+            'input_modalities': p.get('input_modalities') or ['text'],
+            'experimental_supported_tools': [],
+            'supports_search_tool': bool(p.get('codex', {}).get('standalone_web_search')),
+        })
+    if not models:
+        raise ValueError('No authorized models have usable client profiles')
+    return {'models': models}, skipped
+
+
+def remote_codex_settings(provider, base):
+    return {'features.api_key_model_discovery': True,
+            f'model_providers.{provider}.model_catalog_url': base + '/v1/models'}
+
+
+def fetch_catalog(base, key):
+    request = urllib.request.Request(base + '/v1/models', headers={'Authorization': 'Bearer ' + key})
+    with urllib.request.build_opener(NoRedirect()).open(request, timeout=20) as response:
+        rows = json.load(response).get('data')
+    if not isinstance(rows, list) or any(not isinstance(row, dict) or not isinstance(row.get('id'), str)
+                                         or not row['id'] for row in rows):
+        raise ValueError('Invalid gateway model catalog')
+    return rows
+
+
+def build_launch(client, base, profile, config_dir, env, rows=None, catalog_file=None):
     compatibility = profile.get('client_compatibility') or {}
     if compatibility.get('exportable') is False:
         raise ValueError(compatibility.get('reason') or 'This model cannot be exported to a chat client')
@@ -127,6 +189,7 @@ def build_launch(client, base, profile, config_dir, env):
             'compat': {'maxTokensField': 'max_tokens', 'supportsDeveloperRole': False, 'supportsStore': False},
             'models': [{**configured, 'name': model, 'input': model_input}]
         }}})
+        configure_pi_discovery(agent_dir / 'models.json')
         adapter_target = agent_dir / 'extensions' / 'codearts-compaction.ts'
         if profile.get('pi_summary_adapter', True):
             adapter_target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -164,6 +227,16 @@ def build_launch(client, base, profile, config_dir, env):
         if (reasoning.get('mode') == 'validated' and control.get('status') == 'supported'
                 and default_effort in (control.get('effort_levels') or [])):
             overrides['model_reasoning_effort'] = default_effort
+        remote = rows is None and profile.get('codex', {}).get('remote_model_catalog')
+        if remote:
+            overrides.update(remote_codex_settings('codearts_gateway', base))
+        if rows is not None:
+            catalog, _ = build_codex_catalog(rows, "You are a coding assistant. Follow the user's instructions and the workspace guidance.")
+            private_json(catalog_file, catalog)
+            overrides['model_catalog_json'] = str(catalog_file)
+        if remote or rows is not None:
+            for setting in ('model_context_window', 'model_auto_compact_token_limit', 'model_reasoning_effort'):
+                overrides.pop(setting, None)
         args = ['codex']
         for name, value in overrides.items():
             args += ['-c', name + '=' + json.dumps(value)]
@@ -202,7 +275,15 @@ def build_launch(client, base, profile, config_dir, env):
         env['MAX_THINKING_TOKENS'] = '0'
     env['CODEARTS_BASE_URL'] = base
     mcp = {'mcpServers': {'codearts-search': {'command': sys.executable, 'args': ['-c', CLAUDE_SEARCH_ADAPTER]}}}
-    return ['claude', '--setting-sources', '', '--model', model, '--mcp-config', json.dumps(mcp)]
+    command = ['claude', '--setting-sources', '', '--model', model, '--mcp-config', json.dumps(mcp)]
+    if rows is not None:
+        options = [{'model': row['id']} for row in rows if row.get('client_profile')
+                   and (row.get('client_compatibility') or {}).get('exportable') is not False]
+        if not options:
+            raise ValueError('No authorized models have usable client profiles')
+        private_json(catalog_file, {'modelPicker': {'replaceBuiltInOptions': True, 'options': options}})
+        command += ['--settings', str(catalog_file)]
+    return command
 
 def check_codex_sandbox():
     if not sys.platform.startswith('linux'):
@@ -358,6 +439,17 @@ def sync_pi_models(base, model_file, key_override=None):
             'compaction_updated': sorted(compaction_updates),
             'settings_backup': str(settings_backup) if settings_backup else None}
 
+def configure_pi_discovery(model_file):
+    target = model_file.expanduser().parent / 'extensions' / 'codearts-models.ts'
+    if target.is_symlink() or (target.exists() and target.read_text() != PI_MODELS_EXTENSION):
+        raise ValueError(f'Existing extension differs from project source: {target}')
+    if not target.exists():
+        target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        with target.open('x') as stream:
+            stream.write(PI_MODELS_EXTENSION)
+    return target
+
+
 def configure_pi_search(model_file, install):
     """Install only the opt-in extension. Provider keys stay in Pi's registry."""
     source = Path(__file__).with_name('pi') / 'codearts-web-search.ts'
@@ -398,11 +490,18 @@ def main():
     search = parser.add_mutually_exclusive_group()
     search.add_argument('--install-web-search', action='store_true')
     search.add_argument('--remove-web-search', action='store_true')
+    parser.add_argument('--install-model-sync', action='store_true', help='Pi: enable live catalog refresh in the existing provider')
     parser.add_argument('--sync-models', action='store_true', help='Pi: back up and sync the active catalog and per-model compaction without launching')
     parser.add_argument('--pi-models-file', type=Path, default=Path.home()/'.pi/agent/models.json')
+    parser.add_argument('--codex-catalog', choices=['remote', 'file'], default='remote',
+                        help='Codex model discovery mode (older gateways use file mode)')
     parser.add_argument('--check-sandbox', action='store_true', help='Also validate the native Codex sandbox without a model request')
     parser.add_argument('--check', action='store_true', help='Validate connectivity and write client profile without launching a model request')
     args = parser.parse_args(argv[:split])
+    if args.install_model_sync:
+        if args.client != 'pi': raise ValueError('--install-model-sync is only for Pi')
+        print(configure_pi_discovery(args.pi_models_file))
+        return 0
     if args.install_web_search or args.remove_web_search:
         if args.client != 'pi': raise ValueError('Web search extension requires Pi')
         print(configure_pi_search(args.pi_models_file, args.install_web_search))
@@ -456,7 +555,23 @@ def main():
         raise ValueError('Unsupported client profile')
     suffix = hashlib.sha256(base.encode()).hexdigest()[:12]
     config_dir = (args.config_dir or (Path.home() / '.config' / 'codearts2api' / 'clients' / suffix)).resolve()
-    command = build_launch(args.client, base, profile, config_dir, env)
+    rows = None
+    if args.client == 'claude' or (args.client == 'codex' and
+            (args.codex_catalog == 'file' or not profile.get('codex', {}).get('remote_model_catalog'))):
+        try:
+            rows = fetch_catalog(base, key)
+        except (OSError, ValueError) as exc:
+            if args.client == 'codex' and args.codex_catalog == 'file':
+                raise
+            # Older gateways can still launch the explicitly authorized startup model.
+            status = exc.code if isinstance(exc, urllib.error.HTTPError) else type(exc).__name__
+            print(f'Model catalog unavailable ({status}). Using the startup profile only.', file=sys.stderr)
+    with tempfile.TemporaryDirectory(prefix='codearts-client-') as temp:
+        command = build_launch(args.client, base, profile, config_dir, env, rows, Path(temp) / 'models.json')
+        return run_client(args, command, extra, env, key, profile)
+
+
+def run_client(args, command, extra, env, key, profile):
     if args.client == 'claude' and '--bare' in extra:
         env['ANTHROPIC_API_KEY'] = key
         env.pop('ANTHROPIC_AUTH_TOKEN', None)

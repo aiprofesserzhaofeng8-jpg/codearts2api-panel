@@ -4267,6 +4267,15 @@
                     },
                     "message": {
                       "type": "string"
+                    },
+                    "instance": {
+                      "type": "string"
+                    },
+                    "maintenance": {
+                      "$ref": "#/components/schemas/MaintenanceState"
+                    },
+                    "root": {
+                      "type": "string"
                     }
                   }
                 }
@@ -5338,6 +5347,783 @@
           }
         }
       }
+    },
+    "/admin/api/proxies": {
+      "get": {
+        "operationId": "listEgressProxies",
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProxyCatalog"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createEgressProxy",
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "id"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProxyWrite"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/api/proxies/{id}": {
+      "put": {
+        "operationId": "updateEgressProxy",
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "id"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProxyWrite"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteEgressProxy",
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "id"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "expected_revision",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/admin/api/proxies/{id}/test": {
+      "post": {
+        "operationId": "testEgressProxy",
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProxyTest"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/admin/api/proxies/{id}/accounts": {
+      "get": {
+        "operationId": "listProxyAccounts",
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accounts": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ProxyAccount"
+                      }
+                    }
+                  },
+                  "required": [
+                    "accounts"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/admin/api/proxies/binding": {
+      "put": {
+        "operationId": "bindAccountProxy",
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "id"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProxyBinding"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/api/proxies/{id}/credentials": {
+      "get": {
+        "operationId": "egressCredentials",
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "password": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "password"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/admin/api/proxies/{id}/quality-check": {
+      "post": {
+        "operationId": "egressQualitycheck",
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProxyTest"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/admin/api/proxies/import": {
+      "post": {
+        "operationId": "egressImport",
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "created": {
+                      "type": "integer"
+                    },
+                    "skipped": {
+                      "type": "integer"
+                    },
+                    "failed": {
+                      "type": "integer"
+                    },
+                    "warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "created",
+                    "skipped"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expected_revision": {
+                    "type": "integer"
+                  },
+                  "proxies": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/TransferProxy"
+                    }
+                  }
+                },
+                "required": [
+                  "expected_revision",
+                  "proxies"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/api/proxies/export": {
+      "post": {
+        "operationId": "egressExport",
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProxyBundle"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expected_revision": {
+                    "type": "integer"
+                  },
+                  "ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "expected_revision",
+                  "ids"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/api/version/update": {
+      "post": {
+        "operationId": "webMaintenanceUpdate",
+        "security": [
+          {
+            "adminCookie": []
+          },
+          {
+            "localPanelSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login required"
+          },
+          "403": {
+            "description": "Administrator required"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "target": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/api/version/restart": {
+      "post": {
+        "operationId": "webMaintenanceRestart",
+        "security": [
+          {
+            "adminCookie": []
+          },
+          {
+            "localPanelSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login required"
+          },
+          "403": {
+            "description": "Administrator required"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "target": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/api/version/rollback": {
+      "post": {
+        "operationId": "prepareRollback",
+        "security": [
+          {
+            "adminCookie": []
+          },
+          {
+            "localPanelSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login required"
+          },
+          "403": {
+            "description": "Administrator required"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "target": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/api/version/rollback-versions": {
+      "get": {
+        "operationId": "listRollbackVersions",
+        "security": [
+          {
+            "adminCookie": []
+          },
+          {
+            "localPanelSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Runtime version and optional stable update status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "versions"
+                  ],
+                  "properties": {
+                    "versions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "version",
+                          "published_at"
+                        ],
+                        "properties": {
+                          "version": {
+                            "type": "string"
+                          },
+                          "published_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login required"
+          },
+          "403": {
+            "description": "Administrator required"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5588,7 +6374,7 @@
             "items": {
               "$ref": "#/components/schemas/UnifiedGrant"
             },
-            "maxItems": 128
+            "maxItems": 1000
           },
           "raw_model_mode": {
             "enum": [
@@ -7529,7 +8315,7 @@
             "items": {
               "$ref": "#/components/schemas/UnifiedGrant"
             },
-            "maxItems": 128
+            "maxItems": 1000
           },
           "raw_model_mode": {
             "enum": [
@@ -7553,7 +8339,7 @@
           "model_ids"
         ],
         "additionalProperties": false,
-        "description": "256 KiB maximum. Existing ID requires expected_revision (428 if absent, 409 if stale). Omitted grants/raw compatibility fields preserve existing values; null rejected. Legacy model_mappings writes rejected."
+        "description": "8 MiB maximum. Existing ID requires expected_revision (428 if absent, 409 if stale). Omitted grants/raw compatibility fields preserve existing values; null rejected. Legacy model_mappings writes rejected."
       },
       "ClientProfile": {
         "type": "object",
@@ -8491,6 +9277,407 @@
           "output",
           "controls"
         ]
+      },
+      "ProxyTest": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer"
+          },
+          "at": {
+            "type": "integer"
+          },
+          "latency_ms": {
+            "type": "integer"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/ProxyQuality"
+          },
+          "country": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "at",
+          "latency_ms"
+        ]
+      },
+      "EgressProxy": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "protocol": {
+            "type": "string",
+            "enum": [
+              "http",
+              "https",
+              "socks5",
+              "socks5h"
+            ]
+          },
+          "host": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "password_set": {
+            "type": "boolean"
+          },
+          "account_count": {
+            "type": "integer"
+          },
+          "last_test": {
+            "$ref": "#/components/schemas/ProxyTest"
+          },
+          "expires_at": {
+            "type": "integer"
+          },
+          "fallback_mode": {
+            "type": "string"
+          },
+          "backup_proxy_id": {
+            "type": "string"
+          },
+          "expired": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "integer"
+          },
+          "expiry_warn_days": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "protocol",
+          "host",
+          "port",
+          "username",
+          "enabled",
+          "id",
+          "password_set",
+          "account_count",
+          "expires_at",
+          "fallback_mode",
+          "backup_proxy_id",
+          "created_at",
+          "expired"
+        ]
+      },
+      "ProxyAccount": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "proxy_id": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "direct": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "proxy_id"
+        ]
+      },
+      "ProxyCatalog": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer"
+          },
+          "proxies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EgressProxy"
+            }
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProxyAccount"
+            }
+          }
+        },
+        "required": [
+          "revision",
+          "proxies",
+          "accounts"
+        ]
+      },
+      "ProxyWrite": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "protocol": {
+            "type": "string",
+            "enum": [
+              "http",
+              "https",
+              "socks5",
+              "socks5h"
+            ]
+          },
+          "host": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "expected_revision": {
+            "type": "integer"
+          },
+          "password": {
+            "type": "string",
+            "writeOnly": true,
+            "description": "Omit to keep. Empty string clears."
+          },
+          "expires_at": {
+            "type": "integer"
+          },
+          "fallback_mode": {
+            "type": "string"
+          },
+          "backup_proxy_id": {
+            "type": "string"
+          },
+          "expiry_warn_days": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "protocol",
+          "host",
+          "port",
+          "enabled",
+          "expected_revision"
+        ]
+      },
+      "ProxyBinding": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string"
+          },
+          "proxy_id": {
+            "type": "string"
+          },
+          "expected_revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "account_id",
+          "proxy_id",
+          "expected_revision"
+        ]
+      },
+      "ProxyQualityItem": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "http_status": {
+            "type": "integer"
+          },
+          "latency_ms": {
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "status",
+          "latency_ms"
+        ]
+      },
+      "ProxyQuality": {
+        "type": "object",
+        "properties": {
+          "score": {
+            "type": "integer"
+          },
+          "grade": {
+            "type": "string"
+          },
+          "checked_at": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProxyQualityItem"
+            }
+          }
+        },
+        "required": [
+          "score",
+          "grade",
+          "checked_at",
+          "items"
+        ]
+      },
+      "TransferProxy": {
+        "type": "object",
+        "properties": {
+          "proxy_key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "protocol": {
+            "type": "string",
+            "enum": [
+              "http",
+              "https",
+              "socks5",
+              "socks5h"
+            ]
+          },
+          "host": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "integer"
+          },
+          "fallback_mode": {
+            "type": "string"
+          },
+          "backup_proxy_name": {
+            "type": "string"
+          },
+          "expiry_warn_days": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "protocol",
+          "host",
+          "port",
+          "status"
+        ]
+      },
+      "ProxyBundle": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "exported_at": {
+            "type": "string"
+          },
+          "accounts": {
+            "type": "array",
+            "items": {}
+          },
+          "proxies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransferProxy"
+            }
+          }
+        },
+        "required": [
+          "type",
+          "version",
+          "exported_at",
+          "accounts",
+          "proxies"
+        ]
+      },
+      "MaintenanceState": {
+        "type": "object",
+        "required": [
+          "phase"
+        ],
+        "properties": {
+          "phase": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "unavailable",
+              "idle",
+              "preparing",
+              "ready",
+              "restarting",
+              "done",
+              "failed"
+            ]
+          },
+          "target": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
       }
     },
     "securitySchemes": {

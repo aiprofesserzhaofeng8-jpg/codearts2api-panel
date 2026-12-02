@@ -1,6 +1,7 @@
 package teleagent
 
 import (
+	"codearts2api/internal/testproxy"
 	"context"
 	"fmt"
 	"io"
@@ -60,7 +61,7 @@ func TestDailyRewardStatusAndConfirmedClaim(t *testing.T) {
 			if err != nil || status.State != "claimable" || status.Credits == nil || *status.Credits != 100 || len(status.Notices) != 1 || claims != 0 {
 				t.Fatal("bad status", status, err)
 			}
-			result, err := c.ClaimDaily(context.Background(), raw(a))
+			result, err := c.ClaimDaily(testproxy.Via(t), raw(a))
 			if err != nil || result.State != "claimed" || result.Credits == nil || *result.Credits != 100 || claims != 1 || statuses != 3 {
 				t.Fatal("claim not verified", result, err, claims, statuses)
 			}

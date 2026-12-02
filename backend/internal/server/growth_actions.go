@@ -64,6 +64,7 @@ func (s *Server) handleGrowthAccept(w http.ResponseWriter, r *http.Request) {
 	if a == nil {
 		return
 	}
+	ctx = s.accountContext(ctx, a)
 	adapter, raw, err := s.providerCredentials(ctx, a)
 	if err != nil {
 		writeErr(w, 502, err.Error(), "upstream_error")
@@ -106,6 +107,7 @@ func (s *Server) handleGrowthRun(w http.ResponseWriter, r *http.Request) {
 	if a == nil {
 		return
 	}
+	ctx = s.accountContext(ctx, a)
 	adapter, raw, err := s.providerCredentials(ctx, a)
 	if err != nil {
 		writeErr(w, 502, err.Error(), "upstream_error")

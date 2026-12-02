@@ -47,7 +47,7 @@ schema 11 加载缺少这两个新字段、组 revision 或组兼容字段均视
 
 ### 1.3 分组授权
 
-`AccountGroup` 新增 `revision`（正整数，初始 1）和 `unified_models: UnifiedGrant[]`（最多 128，model_id 不重复）。`AccessScope` 投影这些纯值，不能导入 config/catalog 类型。
+`AccountGroup` 新增 `revision`（正整数，初始 1）和 `unified_models: UnifiedGrant[]`（最多 1000，model_id 不重复）。`AccessScope` 投影这些纯值，不能导入 config/catalog 类型。
 
 另有两个原始调用兼容字段：`raw_model_mode: legacy|qualified_only` 和 `raw_models_visible_default: bool`。前者决定裸名称是否可以进入旧 Registry 路径，后者决定未设 visible 的原始型号是否列出。新建组默认 `qualified_only`/false；迁移有映射组用 `qualified_only`/false，无映射组用 `legacy`/true。更新省略保留，null 拒绝；管理员可显式调整，但仍受原始白名单和账号约束。不分组密钥按 legacy/true 处理。这两个字段不授予任何新来源权限。
 
@@ -130,7 +130,7 @@ schema 11 加载缺少这两个新字段、组 revision 或组兼容字段均视
 
 ## 3. 管理 API（v1，U4 已实现）
 
-以下新路径使用现有 `withAdminAuth`、同源写校验和审计，普通用户不得调用。新 CRUD 的 JSON 请求上限 32 KiB，拒绝尾随 JSON/未知字段；模型列表分页默认 100、上限 200，按稳定 ID 升序，`after` 为上页最后 ID，新增模型可能在下一次完整刷新才显示。既有分组端点保持 256 KiB 上限，其他原有端点沿用原 body 上限，不用新 CRUD 上限截断已有设置。
+以下新路径使用现有 `withAdminAuth`、同源写校验和审计，普通用户不得调用。新 CRUD 的 JSON 请求上限 32 KiB，拒绝尾随 JSON/未知字段；模型列表分页默认 100、上限 200，按稳定 ID 升序，`after` 为上页最后 ID，新增模型可能在下一次完整刷新才显示。分组保存请求上限为 8 MiB，可容纳 1000 条授权及其来源列表，其他原有端点沿用原 body 上限，不用新 CRUD 上限截断已有设置。
 
 管理读写响应均 `Cache-Control: no-store`；非法 after/limit 返回 400，列表每页为单次配置快照。分页期间 routing_revision 改变时客户端重新加载，不假装多页是同一事务。
 

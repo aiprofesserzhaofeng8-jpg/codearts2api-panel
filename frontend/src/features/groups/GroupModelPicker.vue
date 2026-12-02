@@ -19,7 +19,7 @@ const rows = computed(() => {
 const selectedInView = computed(() => rows.value.filter(row => row.grant).length);
 const allSelected = computed(() => rows.value.length > 0 && selectedInView.value === rows.value.length);
 // Matches validateUnifiedGroup in backend/internal/storage/unified_models.go.
-const maxGroupModels = 128;
+const maxGroupModels = 1000;
 const exceedsLimit = computed(() => grants.value.length + rows.value.length - selectedInView.value > maxGroupModels);
 const bulkLabel = computed(() => allSelected.value ? tr('取消全选当前列表') : tr('全选当前列表'));
 
@@ -51,7 +51,7 @@ function setSelection(models: UnifiedModel[], checked: boolean) {
         <button type="button" :aria-pressed="selectedOnly" @click="selectedOnly = true">{{ tr('仅看已选') }}</button>
       </div>
     </div>
-    <p v-if="exceedsLimit" class="hint" role="status">{{ tr('每组最多可选 128 个模型，请缩小搜索范围或减少已选模型。') }}</p>
+    <p v-if="exceedsLimit" class="hint" role="status">{{ tr('每组最多可选 1000 个模型，请缩小搜索范围或减少已选模型。') }}</p>
     <div class="grant-scroll">
       <table class="grants" aria-labelledby="grantPickerTitle">
         <thead><tr>

@@ -19,7 +19,6 @@ INSTRUCTIONS = ('You are a coding assistant working in an isolated test workspac
                 'verify changes, and report results accurately. Preserve existing files. '
                 'Use the built-in web tool for web searches when needed. '
                 'Do not modify other Codex installations, configurations, credentials, or sessions.')
-LEVELS = {'minimal', 'low', 'medium', 'high', 'xhigh', 'max'}
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
@@ -38,56 +37,36 @@ def write_private(path, value):
             os.unlink(temp)
 
 
+spec = importlib.util.spec_from_file_location('connect', Path(__file__).with_name('connect-client.py'))
+connect = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(connect)
+
+
 def build_catalog(rows):
-    models, skipped = [], []
-    for row in rows:
-        model = row['id']
-        p = row.get('client_profile') or {}
-        if p.get('client_compatibility', {}).get('exportable') is False or not p.get('context_window'):
-            skipped.append({'model': model, 'reason': '缺少客户端参数或不适合对话客户端'})
-            continue
-        reasoning = p.get('reasoning_control') or {}
-        control = ((reasoning.get('capability') or {}).get('controls') or {}).get('responses') or {}
-        levels = control.get('effort_levels', []) if reasoning.get('mode') == 'validated' and control.get('status') == 'supported' else []
-        if any(level not in LEVELS for level in levels):
-            raise ValueError('Unknown effort metadata for ' + model)
-        default = reasoning.get('default_effort')
-        if default not in levels:
-            default = 'medium' if 'medium' in levels else (levels[0] if levels else None)
-        context = p['context_window']
-        models.append({
-            'slug': model, 'display_name': model,
-            'description': '',
-            'default_reasoning_level': default,
-            'supported_reasoning_levels': [{'effort': x, 'description': '使用网关 ' + x + ' 档位'} for x in levels],
-            'shell_type': 'unified_exec', 'visibility': 'list', 'supported_in_api': True,
-            'priority': 0 if model == 'kimi-k3' else 1,
-            'base_instructions': INSTRUCTIONS,
-            'support_verbosity': False, 'supports_reasoning_summaries': bool(levels),
-            'supports_reasoning_summary_parameter': bool(levels),
-            'default_reasoning_summary': 'auto' if levels else 'none',
-            'apply_patch_tool_type': 'freeform',
-            'truncation_policy': {'mode': 'bytes', 'limit': 10000},
-            'context_window': context, 'max_context_window': context,
-            'auto_compact_token_limit': min(45000, int(context * 0.7)),
-            'effective_context_window_percent': 95,
-            'input_modalities': p.get('input_modalities') or ['text'],
-            'experimental_supported_tools': [],
-            'supports_search_tool': bool(p.get('codex', {}).get('standalone_web_search')),
-        })
-    if not models:
-        raise ValueError('No authorized models have usable client profiles')
-    return {'models': models}, skipped
+    return connect.build_codex_catalog(rows, INSTRUCTIONS)
 
 
-def prepare(root, base, key):
-    req = urllib.request.Request(base + '/v1/models', headers={'Authorization': 'Bearer ' + key})
+def prepare(root, base, key, mode="remote"):
+    req = urllib.request.Request(base + '/v1/models?client_version=0.172.0', headers={'Authorization': 'Bearer ' + key})
     with urllib.request.build_opener(NoRedirect()).open(req, timeout=30) as response:
-        catalog, skipped = build_catalog(json.load(response)['data'])
+        body = response.read()
+    manifest = json.loads(body)
+    if 'models' in manifest:
+        catalog = {'models': manifest['models']}
+        skipped = manifest.get('codearts_skipped', [])
+        if not catalog['models']:
+            raise ValueError('No authorized models have usable client profiles')
+        if mode == 'remote' and len(body) > 1024 * 1024:
+            print('Catalog exceeds 1 MiB; using the local file.', file=sys.stderr)
+            mode = 'file'
+    else:
+        catalog, skipped = build_catalog(manifest['data'])
+        mode = 'file'
     home, workspace = root / 'home', root / 'workspace'
     for path in (root, home, workspace):
         path.mkdir(parents=True, mode=0o700, exist_ok=True)
-    write_private(home / 'models.json', json.dumps(catalog, ensure_ascii=False, indent=2))
+    if mode == 'file':
+        write_private(home / 'models.json', json.dumps(catalog, ensure_ascii=False, indent=2))
     write_private(root / 'catalog-report.json', json.dumps({'included': len(catalog['models']), 'skipped': skipped}, ensure_ascii=False, indent=2))
     config = home / 'config.toml'
     if not config.exists():
@@ -105,7 +84,7 @@ def prepare(root, base, key):
     for name in ('OPENAI_API_KEY', 'OPENAI_BASE_URL', 'CODEX_THREAD_ID'):
         env.pop(name, None)
     settings = {
-        'model_provider': 'codearts_lab', 'model_catalog_json': str(home / 'models.json'),
+        'model_provider': 'codearts_lab',
         'model_providers.codearts_lab.name': 'CodeArts Lab',
         'model_providers.codearts_lab.base_url': base + '/v1',
         'model_providers.codearts_lab.env_key': 'CODEARTS_API_KEY',
@@ -120,6 +99,11 @@ def prepare(root, base, key):
         'sandbox_workspace_write.exclude_tmpdir_env_var': True,
         'sandbox_workspace_write.exclude_slash_tmp': True,
     }
+    if mode == 'remote':
+        settings.update(connect.remote_codex_settings('codearts_lab', base))
+        settings['developer_instructions'] = INSTRUCTIONS
+    else:
+        settings['model_catalog_json'] = str(home / 'models.json')
     command = ['codex']
     for name, value in settings.items():
         command += ['-c', name + '=' + json.dumps(value)]
@@ -129,6 +113,7 @@ def prepare(root, base, key):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true', help='Refresh model catalog and check sandbox without calling a model')
+    parser.add_argument('--codex-catalog', choices=['remote', 'file'], default='remote')
     parser.add_argument('--url', default=BASE)
     args, extra = parser.parse_known_args()
     if extra[:1] == ['--']:
@@ -140,11 +125,8 @@ def main():
         key = getpass.getpass('CodeArts API key (not saved): ').strip()
     if not key:
         raise ValueError('API key is required')
-    spec = importlib.util.spec_from_file_location('connect', Path(__file__).with_name('connect-client.py'))
-    connect = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(connect)
     base = connect.normalize_url(args.url)
-    cmd, env, workspace, count, skipped = prepare(ROOT, base, key)
+    cmd, env, workspace, count, skipped = prepare(ROOT, base, key, args.codex_catalog)
     # Check under the same isolated state directory, not the existing Codex home.
     probe = subprocess.run(['codex', 'sandbox', '-c', 'sandbox_mode="read-only"', '--', '/bin/true'],
                            env=env, cwd=workspace, capture_output=True, timeout=15)

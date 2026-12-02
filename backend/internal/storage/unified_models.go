@@ -296,8 +296,8 @@ func validateUnifiedGroup(g AccountGroup, models []config.UnifiedModel) error {
 	if !config.ValidModelRevision(g.Revision) || (g.RawModelMode != "legacy" && g.RawModelMode != "qualified_only") || g.UnifiedModels == nil {
 		return config.ModelFailure(400, "invalid_model_definition", "分组统一模型字段无效")
 	}
-	if len(g.UnifiedModels) > 128 {
-		return config.ModelFailure(400, "invalid_model_definition", "分组统一模型过多")
+	if len(g.UnifiedModels) > 1000 {
+		return config.ModelFailure(400, "invalid_model_definition", "每组最多可选 1000 个统一模型")
 	}
 	byID := map[string]config.UnifiedModel{}
 	for _, m := range models {

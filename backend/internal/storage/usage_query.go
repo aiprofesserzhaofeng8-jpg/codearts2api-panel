@@ -29,7 +29,6 @@ func (s *Store) UsageSnapshot() []LogEntry {
 	return append([]LogEntry(nil), s.st.UsageRecords...)
 }
 func (s *Store) QueryUsage(q UsageQuery) UsagePage { return usage.Query(s, q) }
-func sumUsageRecord(s *Stats, e LogEntry)          { usage.SumRecord(s, e) }
 
 // Filter before every aggregate, retention count and pagination operation.
 // Neither current key names nor masked-key equality establishes ownership.

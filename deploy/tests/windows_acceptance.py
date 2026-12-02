@@ -71,6 +71,7 @@ def check_package(package):
         'SUB2API-GOOGLEWIRE.md',
         'SUB2API-GROK.json',
         'SUB2API-GROK.md',
+        'SUB2API-EGRESS.md', 'LICENSE.egress', 'COPYING.egress',
         'SUB2API-METADATA.json',
         'SUB2API-METADATA.md',
         'SUB2API-OPENCODE.json',

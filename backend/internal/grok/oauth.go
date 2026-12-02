@@ -3,6 +3,7 @@
 package grok
 
 import (
+	"codearts2api/internal/egress"
 	"codearts2api/internal/provider"
 	"codearts2api/internal/providerhttp"
 	"context"
@@ -149,7 +150,7 @@ func (c *Client) exchange(ctx context.Context, form url.Values, previous *creden
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("User-Agent", "codearts2api-grok-oauth/1.0")
-	resp, err := c.HTTP.Do(req)
+	resp, err := egress.Do(c.HTTP, req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
