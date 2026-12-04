@@ -21,6 +21,20 @@ import (
 	"codearts2api/internal/workbuddy"
 )
 
+// Provider fixtures share one test credential while keeping independent stores.
+var providerFixtureHash = sync.OnceValues(func() (string, error) {
+	return storage.HashAdminPassword("admin-fixture")
+})
+
+func providerAdminHash(t *testing.T) string {
+	t.Helper()
+	hash, err := providerFixtureHash()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return hash
+}
+
 func nativeWBServer(t *testing.T, fn http.HandlerFunc) (*Server, string, *workbuddy.Client) {
 	t.Helper()
 	st, err := openTestState(t, filepath.Join(t.TempDir(), "state.json"), "client")
@@ -28,7 +42,7 @@ func nativeWBServer(t *testing.T, fn http.HandlerFunc) (*Server, string, *workbu
 		t.Fatal(err)
 	}
 	st.UpdateSettings(func(c *storage.Settings) {
-		c.AdminPassword = "admin-fixture"
+		c.AdminPassword = providerAdminHash(t)
 		c.RateLimitEnabled = false
 		c.MaxRetries = 1
 	})

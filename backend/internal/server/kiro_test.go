@@ -28,7 +28,7 @@ func nativeKiroServer(t *testing.T, handler http.HandlerFunc) (*Server, string, 
 		t.Fatal(e)
 	}
 	st.UpdateSettings(func(c *storage.Settings) {
-		c.AdminPassword = "admin-fixture"
+		c.AdminPassword = providerAdminHash(t)
 		c.RateLimitEnabled = false
 		c.MaxRetries = 1
 	})

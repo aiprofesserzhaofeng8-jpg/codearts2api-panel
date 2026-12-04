@@ -15,7 +15,7 @@ jobs:
 
   test:
     name: test (linux)
-    timeout-minutes: 30
+    timeout-minutes: 55
     # Pin a Playwright-supported distribution instead of a moving runner image.
     runs-on: ubuntu-24.04
     steps:
@@ -71,7 +71,7 @@ jobs:
         working-directory: backend
         # The complete server suite can exceed Go's default 10m package limit
         # under race instrumentation on hosted runners.
-        run: go test -race -timeout=20m ./...
+        run: go test -race -timeout=30m ./...
 
       - name: 控制台 JS/CSS 检查
         run: python tools/check_html_js.py
