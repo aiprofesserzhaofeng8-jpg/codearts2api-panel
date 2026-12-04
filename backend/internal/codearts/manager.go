@@ -1,6 +1,7 @@
 package codearts
 
 import (
+	"codearts2api/internal/egress"
 	"context"
 	"fmt"
 	"time"
@@ -38,6 +39,7 @@ func DefaultResolveOptions() ResolveOptions {
 //  2. 网关本地缓存的会话（IDE 关闭后仍可继续用）
 //  3. 用 refresh_token 自行续期（DPoP + PKCE verifier）
 type Manager struct {
+	Egress *egress.Pool
 	Client *Client
 	// One business runtime owns the existing mutexes, cache and publication hooks.
 	// Native credentials, IDE access, refresh and comparison remain in this package.
@@ -81,6 +83,7 @@ func (m *Manager) Session(ctx context.Context, acct *Account, opt ResolveOptions
 	}
 
 	return m.CredentialRuntime.Resolve(ctx, acct, func(ctx context.Context, latest *Account) (*Session, error) {
+		ctx = m.Egress.BindRoute(ctx, latest.ID, latest.ProxyID, latest.Egress, latest.ProxyFallbackOrigin != "")
 		return m.resolve(ctx, latest, opt)
 	})
 }
@@ -132,6 +135,9 @@ func (m *Manager) resolve(ctx context.Context, acct *Account, opt ResolveOptions
 	m.logf("账号 %s 凭据已过期，尝试用 refresh_token 续期", acct.DisplayName())
 	res, err := m.Client.Refresh(ctx, fresh)
 	if err != nil {
+		if failure := egress.Failure(err); failure != nil {
+			return nil, failure
+		}
 		return nil, &CredentialsError{
 			Account: acct.DisplayName(),
 			Reason:  "自动续期失败：" + DescribeRefreshError(err),

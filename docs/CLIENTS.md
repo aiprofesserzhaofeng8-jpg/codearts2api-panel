@@ -44,7 +44,17 @@ python3 connect-client.py codex -- exec '你好'
 python3 connect-client.py claude -- --print '你好'
 ```
 
-每次用此启动器打开客户端，推荐参数会自动更新。直接运行原来的 `pi/codex/claude` 不会自动使用这套配置。
+### 自动更新模型菜单
+
+三个客户端都按调用密钥的分组读取 `/v1/models`。把新型号设为分组可见，配置好客户端参数，就可以从对应客户端的 `/model` 选择。模型调用仍由服务端检查分组的调用权限。
+
+| 客户端 | 何时显示新模型 |
+| --- | --- |
+| Pi | 启动时和每次打开 `/model` 时联网刷新。在已有 `codearts-local` 配置的机器上运行一次 `python3 scripts/connect-client.py pi --install-model-sync`，然后重启 Pi 或执行 `/reload`。通过启动器新建的 `codearts` 环境会自动安装扩展。离线启动使用本地配置中的模型。 |
+| Codex | 面板接入命令和两个启动器默认启用原生远程发现。Codex 用当前密钥请求 `/v1/models?client_version=…`，自行缓存目录。`/model` 显示最近取回的模型及思考档位，刷新时机由 Codex 决定。启动器也支持 `--codex-catalog file`，从旧版网关接入时自动使用文件模式。 |
+| Claude Code | 每次通过 `connect-client.py claude` 启动时生成 `modelPicker`。使用 Claude Code 2.1.242 或更新版本。要单独保存 CodeArts 会话，可从仓库运行 `scripts/claude-codearts`，再次启动可加 `--resume`。切换菜单模型后，上下文、输出和思考的进程级设置仍取自启动型号；需要某个型号的精确配置时用 `connect-client.py claude --model 型号` 启动。 |
+
+Pi 的动态扩展只管理 `codearts-local` 和启动器的 `codearts`。已有配置可以为缺少网关参数的型号补充上下文和输出上限。手动同步仍适用于持久化离线配置及每模型压缩参数。
 
 同步现用 Pi 的 codearts-local 目录：
 
@@ -183,7 +193,7 @@ Linux Codex 在正常启动前会先做免费原生沙箱检查。Ubuntu 缺失 
 
 数值取自 [models.dev](https://models.dev/api.json)，由已有的目录刷新流程更新。测试使用[本次提取的规格记录](../backend/internal/catalog/testdata/client-reference-limits-20261123.json)。豆包未带日期的公开名按表中快照推荐；此表定义客户端默认值，不要求先验证渠道能接收最大长度。管理员手动策略仍优先。统一模型的多个授权来源取公共值。
 
-Turbo 的目录输出等于整个窗口，既有客户端压缩策略需留出 4,096 Token 预留和至少 1,024 Token 输入，因此当前导出输出为 250,880，窗口仍为 256,000；其他八项导出输出与表中一致。
+Turbo 的目录窗口与输出规格均为 256,000。通用客户端日常输出预算现为 65,536，预留 69,632，自动压缩门槛为 186,368。表中记录的是来源规格。
 
 本次查找的 12 项中，`codearts-speed`、`openpangu-2.1-pro`、`glm-5.2-sft-harmony` 在 models.dev 没有对应条目，继续沿用既有配置。三个缺项不影响上表九项应用。部署新版本并成功刷新模型目录后，再运行 `python3 scripts/connect-client.py pi --sync-models` 更新现用 Pi；仅修改源码不会改变正在运行的服务或客户端。
 
@@ -246,7 +256,15 @@ Turbo 的目录输出等于整个窗口，既有客户端压缩策略需留出 4
 
 仓库内启动器读取 `scripts/pi/model-settings.json`：上下文最低 131,072 Token，默认最大输出 65,536 Token，`maxOutputTokens` 可按精确名称覆盖（`glm-5.3` 为 131,072）。精确名称的窗口覆盖放在同一文件。它们是管理员选择的客户端工作参数，平台实际限制仍由上游决定。
 
-同步时取已有窗口、网关窗口、项目最低值和精确覆盖值中的最大值；旧网关的 32K/64K 建议不会缩小已有长窗口。已有压缩预留及近期历史配置保留；缺失时才从网关补充。只有复制单文件启动器而未带此 JSON 时，沿用网关参数。要主动调小窗口，需要同时调整本机配置与该文件的覆盖值。
+Pi 采用已有窗口、网关窗口、项目最低值和精确覆盖值中的最大值。自动策略按最终窗口与单次输出预留空间。查看当前项目的实际门槛或预览同步差异：
+
+```sh
+python3 scripts/connect-client.py pi --compaction-report --project "$PWD"
+python3 scripts/connect-client.py pi --preview-sync
+python3 scripts/connect-client.py pi --sync-models
+```
+
+同步后在 Pi 空闲会话执行 `/reload`。旧版留下的整组 1,024 门槛可自动迁移。遇到手工值或缺少归属信息的旧设置时，预览列出 `conflict`。要让某个模型采用推荐值，可执行 `python3 scripts/connect-client.py pi --sync-models --adopt-compaction 精确模型ID`。未启用自动压缩时，报告仍显示预算，启用状态为“关”。
 
 DeepSeek 无后缀 V4.1 Flash 的 1M 是此次管理员窗口配置，与 WorkBuddy 同名入口已有配置一致；它不表示所有同名来源都经过 1M 实测。TeleAgent 原始名称与统一名称使用相同工作窗口。自定义槽位不会按名字中的 1M 自动推断底层模型。
 

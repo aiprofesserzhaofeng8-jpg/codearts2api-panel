@@ -1,3 +1,4 @@
+const {selectUpstream}=require('./account-onboarding-helpers.cjs');
 // Browser fixtures only. Every API is intercepted; no real accounts or credits.
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -32,7 +33,7 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   }
   return route.fulfill({json:out});
  });
- await page.goto((process.env.CODEARTS_TEST_BASE||'http://127.0.0.1:19092')+'/#accounts');await page.locator('#accounts tr').first().waitFor();await page.locator('#accountProvider').selectOption('workbuddy');
+ await page.goto((process.env.CODEARTS_TEST_BASE||'http://127.0.0.1:19092')+'/#accounts');await page.locator('#accounts tr').first().waitFor();await selectUpstream(page, 'accountProvider', 'workbuddy');
  const idle=()=>page.waitForFunction(()=>!document.querySelector('#growthRefresh').disabled);
  const open=async()=>{await page.locator('#accountGrowth').click();await idle();};
  await open();assert.match(await page.locator('#growthRunAll').getAttribute('title'),/先执行不调用模型的事件任务/);assert.equal(posts.length,0);assert.equal(await page.locator('#growthBuddyAgree').isChecked(),false);assert.equal(await page.locator('#growthBuddyConsent').isVisible(),true);

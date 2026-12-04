@@ -2,10 +2,12 @@
 package server
 
 import (
+	"codearts2api/internal/egress"
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"log"
 	"math"
 	"net/http"
@@ -34,6 +36,8 @@ import (
 
 // Server 是网关 HTTP 服务。
 type Server struct {
+	Egress              *egress.Pool
+	proxyTests          proxyTestResults
 	modelSyncLocks      accounts.OperationLocks
 	UnifiedModels       *catalog.Management
 	ReleaseInfo         *releaseinfo.Checker
@@ -73,6 +77,7 @@ type Server struct {
 
 // Dependencies contains upstream services assembled by internal/app.
 type Dependencies struct {
+	Egress              *egress.Pool
 	UnifiedModels       *catalog.Management
 	Identity            *access.Identity
 	Users               *access.Users
@@ -104,7 +109,7 @@ type Dependencies struct {
 
 // New constructs HTTP runtime state using the supplied application services.
 func New(st *storage.Store, deps Dependencies) *Server {
-	s := &Server{Admission: deps.Admission, Pricing: deps.Pricing, Welfare: deps.Welfare, Growth: deps.Growth, Credits: deps.Credits, Rewards: deps.Rewards, Catalog: deps.Catalog, Configuration: deps.Configuration, AccessManagement: deps.AccessManagement, AccountManagement: deps.AccountManagement, AccountProbes: deps.AccountProbes, ModelPolicies: deps.ModelPolicies, Routing: deps.Routing, BrowserLogins: deps.BrowserLogins, ProviderLogins: deps.ProviderLogins, ProviderCredentials: deps.ProviderCredentials, Store: st, Up: deps.Up, Cred: deps.Cred, Logins: deps.Logins,
+	s := &Server{Egress: deps.Egress, Admission: deps.Admission, Pricing: deps.Pricing, Welfare: deps.Welfare, Growth: deps.Growth, Credits: deps.Credits, Rewards: deps.Rewards, Catalog: deps.Catalog, Configuration: deps.Configuration, AccessManagement: deps.AccessManagement, AccountManagement: deps.AccountManagement, AccountProbes: deps.AccountProbes, ModelPolicies: deps.ModelPolicies, Routing: deps.Routing, BrowserLogins: deps.BrowserLogins, ProviderLogins: deps.ProviderLogins, ProviderCredentials: deps.ProviderCredentials, Store: st, Up: deps.Up, Cred: deps.Cred, Logins: deps.Logins,
 		Users: deps.Users, Identity: deps.Identity, UnifiedModels: deps.UnifiedModels,
 		CodeArts: deps.CodeArts, Completions: deps.Completions,
 		Providers: deps.Providers, Reg: deps.Reg, Search: deps.Search}
@@ -175,6 +180,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/admin/api/accounts", s.withAdminAuth(s.handleAdminAccounts))
 	mux.HandleFunc("/admin/api/keys/budget", s.withAdminAuth(s.handleKeyBudget))
 	mux.HandleFunc("/admin/api/groups/presets", s.withAdminAuth(s.handleMappingPresets))
+	mux.HandleFunc(proxiesPath, s.withAdminAuth(s.handleProxies))
+	mux.HandleFunc(proxiesPath+"/", s.withAdminAuth(s.handleProxies))
 	mux.HandleFunc(searchServicesPath, s.withAdminAuth(s.handleSearchServices))
 	mux.HandleFunc(searchServicesPath+"/", s.withAdminAuth(s.handleSearchServices))
 	mux.HandleFunc("/admin/api/groups", s.withAdminAuth(s.handleAdminGroups))
@@ -187,6 +194,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/admin/api/pricing", s.withAdminAuth(s.handleAdminPricing))
 	mux.HandleFunc("/admin/api/pricing/default", s.withAdminAuth(s.handleAdminDefaultPricing))
 	mux.HandleFunc("/admin/api/stats", s.withAdminAuth(s.handleAdminStats))
+	mux.HandleFunc("/admin/api/version/rollback-versions", s.withAdminAuth(s.handleRollbackVersions))
+	mux.HandleFunc("/admin/api/version/rollback", s.withAdminAuth(s.handleMaintenance))
+	mux.HandleFunc("/admin/api/version/update", s.withAdminAuth(s.handleMaintenance))
+	mux.HandleFunc("/admin/api/version/restart", s.withAdminAuth(s.handleMaintenance))
 	mux.HandleFunc("/admin/api/version", s.withAdminAuth(s.handleVersion))
 	mux.HandleFunc("/admin/api/prompts", s.withAdminAuth(s.handlePrompts))
 	mux.HandleFunc("/admin/api/prompts/preview", s.withAdminAuth(s.handlePromptPreview))
@@ -393,6 +404,20 @@ func retryAfterSeconds(d time.Duration) int {
 // 状态码与两套 error.type 一律由 apierr.From 决定 —— 这里只选形状，不选语义。
 func writeAPIErr(w http.ResponseWriter, style errStyle, err error) {
 	e := apierr.From(err)
+	if e.Status == http.StatusTooManyRequests {
+		var until int64
+		var model *config.ModelError
+		var upstream *provider.Error
+		switch {
+		case errors.As(err, &model):
+			until = model.RetryAt
+		case errors.As(err, &upstream):
+			until = upstream.RetryAt
+		}
+		if remaining := until - time.Now().Unix(); remaining > 0 {
+			w.Header().Set("Retry-After", strconv.FormatInt(remaining, 10))
+		}
+	}
 	if style == errAnthropic {
 		writeAnthropicErr(w, e.Status, e.Anthropic, err.Error(), apierr.Reason(err))
 		return
@@ -555,6 +580,11 @@ func extractKey(r *http.Request) string {
 // --- 基础端点 ---
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Panel-Instance", bootID)
+	if s.ReleaseInfo != nil {
+		w.Header().Set("X-Panel-Version", s.ReleaseInfo.Current)
+	}
 	accts := s.Store.Accounts()
 	ok := 0
 	for _, a := range s.Store.PoolSnapshot() {

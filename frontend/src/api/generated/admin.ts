@@ -1057,10 +1057,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Administrator only. Writes accept a single strict JSON object up to 32 KiB; all client_policy fields use full replacement; null clears policy. Source identity is never inferred. */
+        /** @description Administrator only. Writes accept a single strict JSON object up to 32 KiB; client_policy replaces the whole override: null inherits, inherit_limits retains source limits with verified reasoning, or a full policy overrides limits. Source identity is never inferred. */
         get: operations["listUnifiedModels"];
         put?: never;
-        /** @description Administrator only. Writes accept a single strict JSON object up to 32 KiB; all client_policy fields use full replacement; null clears policy. Source identity is never inferred. */
+        /** @description Administrator only. Writes accept a single strict JSON object up to 32 KiB; client_policy replaces the whole override: null inherits, inherit_limits retains source limits with verified reasoning, or a full policy overrides limits. Source identity is never inferred. */
         post: operations["createUnifiedModel"];
         delete?: never;
         options?: never;
@@ -1260,6 +1260,214 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["externalWebSearch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/api/proxies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listEgressProxies"];
+        put?: never;
+        post: operations["createEgressProxy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/api/proxies/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateEgressProxy"];
+        post?: never;
+        delete: operations["deleteEgressProxy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/api/proxies/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["testEgressProxy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/api/proxies/{id}/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listProxyAccounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/api/proxies/binding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["bindAccountProxy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/api/proxies/{id}/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["egressCredentials"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/api/proxies/{id}/quality-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["egressQualitycheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/api/proxies/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["egressImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/api/proxies/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["egressExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/api/version/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["webMaintenanceUpdate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/api/version/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["webMaintenanceRestart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/api/version/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["prepareRollback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/api/version/rollback-versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRollbackVersions"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1807,7 +2015,7 @@ export interface components {
         };
         UnifiedDetail: {
             model: components["schemas"]["UnifiedModel"];
-            client_policy: components["schemas"]["ModelPolicy"] | null;
+            client_policy: components["schemas"]["ModelPolicy"] | components["schemas"]["InheritedUnifiedPolicy"] | null;
             policy_key: string;
             routing_revision: number;
             references: components["schemas"]["UnifiedReference"][];
@@ -1817,14 +2025,14 @@ export interface components {
             name: string;
             enabled: boolean;
             sources: components["schemas"]["UnifiedSource"][];
-            client_policy: components["schemas"]["ModelPolicy"] | null;
+            client_policy: components["schemas"]["ModelPolicy"] | components["schemas"]["InheritedUnifiedPolicy"] | null;
             expected_routing_revision: number;
         };
         UnifiedUpdate: {
             name: string;
             enabled: boolean;
             sources: components["schemas"]["UnifiedSource"][];
-            client_policy: components["schemas"]["ModelPolicy"] | null;
+            client_policy: components["schemas"]["ModelPolicy"] | components["schemas"]["InheritedUnifiedPolicy"] | null;
             expected_routing_revision: number;
             expected_revision: number;
         };
@@ -1846,7 +2054,7 @@ export interface components {
             ok: true;
             routing_revision: number;
         };
-        /** @description 256 KiB maximum. Existing ID requires expected_revision (428 if absent, 409 if stale). Omitted grants/raw compatibility fields preserve existing values; null rejected. Legacy model_mappings writes rejected. */
+        /** @description 8 MiB maximum. Existing ID requires expected_revision (428 if absent, 409 if stale). Omitted grants/raw compatibility fields preserve existing values; null rejected. Legacy model_mappings writes rejected. */
         GroupWrite: {
             id?: string;
             name: string;
@@ -1900,6 +2108,8 @@ export interface components {
             responses_compact?: boolean;
             /** @enum {string} */
             client_profile_status?: "ready";
+            /** @description The adapter accepts images for an upstream capability decision. */
+            image_passthrough?: boolean;
             /** @enum {string} */
             capability_basis?: "provider_catalog" | "authorized_sources" | "native_and_authorized_sources";
             native_model?: components["schemas"]["NativeModelContract"];
@@ -1929,6 +2139,8 @@ export interface components {
             };
             supports_images?: boolean;
             supports_tools?: boolean;
+            /** @description The adapter accepts images for an upstream capability decision. */
+            image_passthrough?: boolean;
             /** @enum {string} */
             capability_basis?: "provider_catalog" | "authorized_sources" | "native_and_authorized_sources";
             native_model?: components["schemas"]["NativeModelContract"];
@@ -1973,6 +2185,8 @@ export interface components {
             input_modalities?: string[];
             supports_images?: boolean;
             supports_tools?: boolean;
+            /** @description The adapter accepts images for an upstream capability decision. */
+            image_passthrough?: boolean;
             /** @enum {string} */
             capability_basis?: "provider_catalog" | "authorized_sources" | "native_and_authorized_sources";
             native_model?: components["schemas"]["NativeModelContract"];
@@ -2078,10 +2292,14 @@ export interface components {
             id: string;
             name: string;
             /** @enum {string} */
-            provider: "deepseek" | "searxng";
+            provider: "deepseek" | "searxng" | "brave" | "tavily" | "exa";
             enabled: boolean;
             endpoint: string;
             api_key_set: boolean;
+            monthly_quota: number;
+            expires_at: number;
+            proxy_id: string;
+            quota_used: number;
         };
         SearchCatalog: {
             revision: number;
@@ -2120,6 +2338,119 @@ export interface components {
             output: string;
             controls: {
                 [key: string]: components["schemas"]["ReasoningControl"];
+            };
+        };
+        ProxyTest: {
+            revision: number;
+            at: number;
+            latency_ms: number;
+            ip?: string;
+            error?: string;
+            quality?: components["schemas"]["ProxyQuality"];
+            country?: string;
+            city?: string;
+        };
+        EgressProxy: {
+            name: string;
+            /** @enum {string} */
+            protocol: "http" | "https" | "socks5" | "socks5h";
+            host: string;
+            port: number;
+            username: string;
+            enabled: boolean;
+            id: string;
+            password_set: boolean;
+            account_count: number;
+            last_test?: components["schemas"]["ProxyTest"];
+            expires_at: number;
+            fallback_mode: string;
+            backup_proxy_id: string;
+            expired: boolean;
+            created_at: number;
+            expiry_warn_days?: number;
+        };
+        ProxyAccount: {
+            id: string;
+            name: string;
+            proxy_id: string;
+            platform?: string;
+            notes?: string;
+            direct?: boolean;
+        };
+        ProxyCatalog: {
+            revision: number;
+            proxies: components["schemas"]["EgressProxy"][];
+            accounts: components["schemas"]["ProxyAccount"][];
+        };
+        ProxyWrite: {
+            name: string;
+            /** @enum {string} */
+            protocol: "http" | "https" | "socks5" | "socks5h";
+            host: string;
+            port: number;
+            username?: string;
+            enabled: boolean;
+            expected_revision: number;
+            /** @description Omit to keep. Empty string clears. */
+            password?: string;
+            expires_at?: number;
+            fallback_mode?: string;
+            backup_proxy_id?: string;
+            expiry_warn_days?: number;
+        };
+        ProxyBinding: {
+            account_id: string;
+            proxy_id: string;
+            expected_revision: number;
+        };
+        ProxyQualityItem: {
+            target: string;
+            status: string;
+            http_status?: number;
+            latency_ms: number;
+            message?: string;
+        };
+        ProxyQuality: {
+            score: number;
+            grade: string;
+            checked_at: number;
+            items: components["schemas"]["ProxyQualityItem"][];
+        };
+        TransferProxy: {
+            proxy_key?: string;
+            name: string;
+            /** @enum {string} */
+            protocol: "http" | "https" | "socks5" | "socks5h";
+            host: string;
+            port: number;
+            username?: string;
+            password?: string;
+            status: string;
+            expires_at?: number;
+            fallback_mode?: string;
+            backup_proxy_name?: string;
+            expiry_warn_days?: number;
+        };
+        ProxyBundle: {
+            type: string;
+            version: number;
+            exported_at: string;
+            accounts: unknown[];
+            proxies: components["schemas"]["TransferProxy"][];
+        };
+        MaintenanceState: {
+            /** @enum {string} */
+            phase: "disabled" | "unavailable" | "idle" | "preparing" | "ready" | "restarting" | "done" | "failed";
+            target?: string;
+            message?: string;
+        };
+        InheritedUnifiedPolicy: {
+            /** @enum {boolean} */
+            inherit_limits: true;
+            reasoning_policy: {
+                /** @enum {string} */
+                mode: "validated";
+                default_effort?: string;
             };
         };
     };
@@ -2444,7 +2775,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         policies: {
-                            [key: string]: components["schemas"]["ModelPolicy"];
+                            [key: string]: components["schemas"]["ModelPolicy"] | components["schemas"]["InheritedUnifiedPolicy"];
                         };
                         capabilities: {
                             [key: string]: unknown;
@@ -5118,6 +5449,9 @@ export interface operations {
                         url: string;
                         checked_at?: string;
                         message: string;
+                        instance?: string;
+                        maintenance?: components["schemas"]["MaintenanceState"];
+                        root?: string;
                     };
                 };
             };
@@ -5637,6 +5971,9 @@ export interface operations {
                     api_key?: string;
                     clear_api_key?: boolean;
                     expected_revision: number;
+                    monthly_quota?: number;
+                    expires_at?: number;
+                    proxy_id?: string;
                 };
             };
         };
@@ -5701,6 +6038,9 @@ export interface operations {
                     api_key?: string;
                     clear_api_key?: boolean;
                     expected_revision: number;
+                    monthly_quota?: number;
+                    expires_at?: number;
+                    proxy_id?: string;
                 };
             };
         };
@@ -5729,6 +6069,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description Service ID, auto for quota-weighted selection, or empty to clear. */
                     service_id: string;
                     expected_revision: number;
                 };
@@ -5806,6 +6147,546 @@ export interface operations {
                         results: components["schemas"]["ExternalSearchResult"][];
                     };
                 };
+            };
+        };
+    };
+    listEgressProxies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProxyCatalog"];
+                };
+            };
+            /** @description Request failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createEgressProxy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProxyWrite"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ok: boolean;
+                        id: string;
+                    };
+                };
+            };
+            /** @description Request failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateEgressProxy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProxyWrite"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ok: boolean;
+                        id: string;
+                    };
+                };
+            };
+            /** @description Request failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteEgressProxy: {
+        parameters: {
+            query: {
+                expected_revision: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ok: boolean;
+                        id: string;
+                    };
+                };
+            };
+            /** @description Request failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    testEgressProxy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProxyTest"];
+                };
+            };
+            /** @description Request failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listProxyAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        accounts: components["schemas"]["ProxyAccount"][];
+                    };
+                };
+            };
+            /** @description Request failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    bindAccountProxy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProxyBinding"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ok: boolean;
+                        id: string;
+                    };
+                };
+            };
+            /** @description Request failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    egressCredentials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        password: string;
+                    };
+                };
+            };
+            /** @description Request failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    egressQualitycheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProxyTest"];
+                };
+            };
+            /** @description Request failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    egressImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expected_revision: number;
+                    proxies: components["schemas"]["TransferProxy"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        created: number;
+                        skipped: number;
+                        failed?: number;
+                        warnings?: string[];
+                    };
+                };
+            };
+            /** @description Request failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    egressExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expected_revision: number;
+                    ids: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProxyBundle"];
+                };
+            };
+            /** @description Request failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    webMaintenanceUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    target?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Operation accepted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceState"];
+                };
+            };
+            /** @description Login required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Administrator required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    webMaintenanceRestart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    target?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Operation accepted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceState"];
+                };
+            };
+            /** @description Login required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Administrator required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    prepareRollback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    target?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Operation accepted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceState"];
+                };
+            };
+            /** @description Login required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Administrator required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listRollbackVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Runtime version and optional stable update status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        versions: {
+                            version: string;
+                            /** Format: date-time */
+                            published_at: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Login required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Administrator required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

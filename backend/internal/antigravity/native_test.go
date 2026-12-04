@@ -1,6 +1,7 @@
 package antigravity
 
 import (
+	"codearts2api/internal/testproxy"
 	"context"
 	"encoding/json"
 	"errors"
@@ -66,7 +67,7 @@ func TestCLINativeStreamAndHistory(t *testing.T) {
 	c.BaseURL = up.URL
 	var chunks [][]byte
 	emit := func(b []byte) error { chunks = append(chunks, append([]byte(nil), b...)); return nil }
-	if err := c.Stream(context.Background(), credential(t), provider.Request{Model: "gemini-3-flash", Body: []byte(`{"messages":[{"role":"user","content":"lookup"}]}`)}, emit); err != nil {
+	if err := c.Stream(testproxy.Via(t), credential(t), provider.Request{Model: "gemini-3-flash", Body: []byte(`{"messages":[{"role":"user","content":"lookup"}]}`)}, emit); err != nil {
 		t.Fatal(err)
 	}
 	b, err := protocol.AggregateSSE(chunks)

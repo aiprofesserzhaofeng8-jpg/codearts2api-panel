@@ -16,7 +16,7 @@ const assert = require('node:assert/strict');
     const login=await context.request.post(base+'/auth/login',{data:{username:'admin',password:access.admin_password}});
     assert.ok(login.ok(),'fixture administrator login');
     await page.goto(base);
-    await page.locator('#forgetPw').waitFor({state:'visible'});
+    await page.locator('#accountMenuToggle').waitFor({state:'visible'});
     assert.equal(await page.locator('#adminLoginDialog').isVisible(), false);
     await page.locator('#nav-settings').click();
     await page.locator('#sPoolStrategy').waitFor({ state: 'visible' });

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CloseButton from '../../components/CloseButton.vue';
 import { t as tr } from '../../i18n';
 import UnifiedModelsPanel from './UnifiedModelsPanel.vue';
 </script>
@@ -43,7 +44,7 @@ import UnifiedModelsPanel from './UnifiedModelsPanel.vue';
         </div>
       </section>
 <dialog v-once id="priceEditDialog" class="modal" aria-labelledby="priceEditTitle">
-      <div v-once class="card-head"><div><h2 id="priceEditTitle">{{tr('编辑模型价格')}}</h2><p class="card-sub" id="priceEditModel"></p></div><button class="btn xs" id="priceEditClose" :aria-label="tr('关闭价格编辑')">{{tr('关闭')}}</button></div>
+      <div v-once class="card-head"><div><h2 id="priceEditTitle">{{tr('编辑模型价格')}}</h2><p class="card-sub" id="priceEditModel"></p></div><CloseButton id="priceEditClose" :label="tr('关闭价格编辑')" /></div>
       <p class="hint">{{tr('USD / 百万 Token。保存后只对新请求生效，历史费用不会变化。')}}</p>
       <div v-once class="field-grid">
         <div v-once class="field"><label for="priceEditInput">{{tr('输入（未缓存）')}}</label><input id="priceEditInput" type="number" min="0" max="1000000" step="any" :placeholder="tr('未配置')" required></div>
@@ -54,7 +55,7 @@ import UnifiedModelsPanel from './UnifiedModelsPanel.vue';
       <div v-once class="row"><button class="btn" id="priceEditClear" hidden>{{tr('清除默认价')}}</button><button class="btn" id="priceEditCancel">{{tr('取消')}}</button><button class="btn primary" id="priceEditSave">{{tr('保存价格')}}</button></div>
     </dialog>
 <dialog v-once id="policyDialog" class="modal" aria-labelledby="policyTitle">
-      <div v-once class="card-head"><div><h2 id="policyTitle">{{tr('模型兼容策略')}}</h2><p class="card-sub" id="policyModel"></p></div><button class="btn xs" id="policyClose">{{tr('关闭')}}</button></div>
+      <div v-once class="card-head"><div><h2 id="policyTitle">{{tr('模型兼容策略')}}</h2><p class="card-sub" id="policyModel"></p></div><CloseButton id="policyClose" /></div>
       <div v-once class="field-grid">
         <div v-once class="field"><label for="policyContext">{{tr('推荐上下文')}}</label><input id="policyContext" type="number" min="8192" max="2097152" required></div>
         <div v-once class="field"><label for="policyOutput">{{tr('最大输出')}}</label><input id="policyOutput" type="number" min="256" required></div>

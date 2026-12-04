@@ -29,3 +29,20 @@ func TestVersionAdminOnlyAndActualBuild(t *testing.T) {
 		t.Fatal(w.Code)
 	}
 }
+
+func TestMaintenanceActionsRequireAdministrator(t *testing.T) {
+	s, _, group := mappedFixture(t, nil)
+	createTestUser(t, s, "ordinary", group.ID)
+	user := loginTestUser(t, s, "ordinary")
+	for _, action := range []string{"update", "restart"} {
+		path := "/admin/api/version/" + action
+		for _, tc := range []struct {
+			cookie *http.Cookie
+			code   int
+		}{{nil, 401}, {user, 403}, {fixtureAdminCookie(s), 503}} {
+			if w := userHTTP(s, tc.cookie, "POST", path, `{}`); w.Code != tc.code {
+				t.Fatalf("%s got %d want %d", action, w.Code, tc.code)
+			}
+		}
+	}
+}

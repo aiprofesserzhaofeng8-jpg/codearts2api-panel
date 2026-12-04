@@ -110,10 +110,14 @@ func (s *Server) providerAccountError(ctx context.Context, acct *accounts.Accoun
 		if explicitRetry {
 			cooldown = int(min(p.RetryAt-now, 7*86400))
 		}
-		if !explicitRetry && acct.ProviderID() == provider.WorkBuddy && workBuddyTransientStatus(p.Status) {
+		if !explicitRetry && (p.Status == 502 || acct.ProviderID() == provider.WorkBuddy && workBuddyTransientStatus(p.Status)) {
 			cooldown = min(cooldown, 5)
 		}
-		s.Store.MarkModelResult(acct.ID, model, false, p.Error(), cooldown)
+		if p.Status == 429 {
+			s.Store.MarkModelRateLimited(acct.ID, model, p.Error(), cooldown)
+		} else {
+			s.Store.MarkModelResult(acct.ID, model, false, p.Error(), cooldown)
+		}
 	}
 
 	return true

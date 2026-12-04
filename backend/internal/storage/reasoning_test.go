@@ -22,14 +22,14 @@ func TestReasoningPolicyMigrationAndPersistence(t *testing.T) {
 		t.Fatal(err)
 	}
 	report, err := CheckStateMigration(path)
-	if err != nil || !report.Ready || report.FromSchema != 12 || report.ToSchema != 13 {
+	if err != nil || !report.Ready || report.FromSchema != 12 || report.ToSchema != StateVersion {
 		t.Fatal(report, err)
 	}
 	loaded, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loaded.st.Version != 13 {
+	if loaded.st.Version != StateVersion {
 		t.Fatal(loaded.st.Version)
 	}
 	for _, p := range loaded.ModelPolicies() {
@@ -59,5 +59,45 @@ func TestReasoningPolicyMigrationAndPersistence(t *testing.T) {
 	got, _ = reopened.ModelPolicy("mobileclaw/cn/glm-5.3")
 	if got.ReasoningPolicy.DefaultEffort != "high" {
 		t.Fatal("failed write changed state")
+	}
+}
+
+func TestSchema15MigrationPreservesFullAndAbsentPolicies(t *testing.T) {
+	s := testPool(t, 1)
+	src := config.ModelSource{ID: "awsquick/global/fast", Enabled: true}
+	full := config.DefaultModelPolicies()["trae/cn/deepseek-v4.1-flash"]
+	full.ReasoningPolicy = config.ReasoningPolicy{Mode: "validated", DefaultEffort: "low"}
+	var models []config.UnifiedModel
+	for i, policy := range []*config.ModelPolicy{&full, nil} {
+		m, err := s.SaveUnifiedModel(config.UnifiedModel{Name: []string{"complete", "inherited"}[i], Enabled: true, Sources: []config.ModelSource{src}}, policy, 0, s.UnifiedSnapshot().Revision, map[string]config.ModelPolicy{src.ID: full})
+		if err != nil {
+			t.Fatal(err)
+		}
+		models = append(models, m)
+	}
+	s.st.Version = 15
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := Open(s.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, ok := loaded.ModelPolicy(config.UnifiedPolicyKey(models[0].ID)); !ok || p != full {
+		t.Fatal("full policy changed", p)
+	}
+	if _, ok := loaded.ModelPolicy(config.UnifiedPolicyKey(models[1].ID)); ok {
+		t.Fatal("absent policy became explicit")
+	}
+	short := config.ModelPolicy{InheritLimits: true, ReasoningPolicy: config.ReasoningPolicy{Mode: "validated", DefaultEffort: "medium"}}
+	if _, err := loaded.SaveUnifiedModel(models[1], &short, models[1].Revision, loaded.UnifiedSnapshot().Revision, nil); err != nil {
+		t.Fatal(err)
+	}
+	again, err := Open(loaded.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, ok := again.ModelPolicy(config.UnifiedPolicyKey(models[1].ID)); !ok || p != short || again.st.Version != StateVersion {
+		t.Fatal("short policy lost on restart", p)
 	}
 }

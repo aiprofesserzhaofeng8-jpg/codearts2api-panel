@@ -12,6 +12,7 @@ import (
 )
 
 func (s *Server) accountCatalogModels(ctx context.Context, a *accounts.Account) ([]provider.Model, error) {
+	ctx = s.accountContext(ctx, a)
 	if a.ProviderID() == provider.CodeArts {
 		return s.catalogRefreshOperations().Native(ctx, a)
 	}

@@ -2,6 +2,7 @@ package workbuddy
 
 import (
 	"codearts2api/internal/provider"
+	"codearts2api/internal/testproxy"
 	"context"
 	"encoding/json"
 	"io"
@@ -42,7 +43,7 @@ func TestSearchWireContract(t *testing.T) {
 			c := New()
 			c.CNBase = up.URL
 			c.GlobalBase = up.URL
-			out, err := c.Search(context.Background(), fixtureAuth(scope), provider.SearchRequest{Query: " 测试搜索 ", MaxResults: 99, SessionID: "conversation", ConversationRequestID: "conversation-request", TraceID: "trace"})
+			out, err := c.Search(testproxy.Via(t), fixtureAuth(scope), provider.SearchRequest{Query: " 测试搜索 ", MaxResults: 99, SessionID: "conversation", ConversationRequestID: "conversation-request", TraceID: "trace"})
 			if err != nil {
 				t.Fatal(err)
 			}

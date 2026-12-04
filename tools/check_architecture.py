@@ -16,7 +16,6 @@ NEUTRAL = {
     "access", "accounts", "catalog", "config", "gateway", "jobs", "protocol",
     "provider", "scheduler", "ratelimit", "requestpolicy", "responsescompat", "upstream", "usage",
 }
-PLATFORMS = {"codearts", "workbuddy", "trae", "qoder", "kiro", "chatgpt", "claude", "teleagent", "mobileclaw", "deepseek", "zhipu", "kimi", "minimax", "gemini", "antigravity", "grok", "opencode", "commandcode", "cline", "typesafe", "bedrock", "vertex", "officeace"}
 PURE = {"access", "protocol", "ratelimit", "responsescompat", "scheduler", "usage"}
 
 
@@ -25,7 +24,17 @@ def neutral(relative):
     return top in NEUTRAL and (top != "upstream" or relative == "upstream")
 
 
-def violations(packages):
+def platform_owner(relative):
+    return relative.removeprefix("upstream/").split("/", 1)[0]
+
+
+def adapter_platforms(packages):
+    assembly = next(pkg for pkg in packages if pkg["ImportPath"] == PREFIX + "app/platforms")
+    return {"codearts", *(platform_owner(dep.removeprefix(PREFIX)) for dep in assembly["Imports"]
+                           if dep.startswith(PREFIX) and dep != PREFIX + "provider")}
+
+
+def violations(packages, platforms):
     errors = []
     for pkg in packages:
         name = pkg["ImportPath"]
@@ -38,7 +47,7 @@ def violations(packages):
             top = local.split("/", 1)[0] if local else None
             reason = None
             if neutral(relative):
-                if top in {"server", "httpapi", "app", "store", "storage", *PLATFORMS} or (local and local.startswith("upstream/")):
+                if top in {"server", "httpapi", "app", "store", "storage", *platforms} or (local and local.startswith("upstream/")):
                     reason = "neutral business module must use an injected interface"
                 elif dep == "net/http" or dep.startswith("net/http/"):
                     reason = "HTTP belongs to transport or platform adapters"
@@ -49,10 +58,10 @@ def violations(packages):
             pure_conversion = relative == "protocol" and local == "responsescompat"
             if owner in PURE and local and not pure_conversion:
                 reason = "value/algorithm module must remain independent of other internal modules"
-            platform = relative.split("/")[-1] if relative.startswith("upstream/") else relative
-            if platform in PLATFORMS and (top in PLATFORMS or (local and local.startswith("upstream/"))):
-                target = local.split("/")[-1]
-                if target in PLATFORMS and target != platform:
+            platform = platform_owner(relative)
+            if platform in platforms and (top in platforms or (local and local.startswith("upstream/"))):
+                target = platform_owner(local)
+                if target in platforms and target != platform:
                     reason = "platforms must not import each other"
             if relative != "app" and top in {"app", "server", "httpapi"} and relative not in {"server", "httpapi"}:
                 reason = "lower modules must not import application or HTTP assembly"
@@ -81,7 +90,7 @@ def violations(packages):
                 seen.add(dep)
                 local = dep.removeprefix(PREFIX) if dep.startswith(PREFIX) else None
                 top = local.split("/", 1)[0] if local else None
-                forbidden = top in {"server", "httpapi", "app", "store", "storage", *PLATFORMS} or (local and local.startswith("upstream/"))
+                forbidden = top in {"server", "httpapi", "app", "store", "storage", *platforms} or (local and local.startswith("upstream/"))
                 forbidden = forbidden or dep == "net/http" or dep.startswith("net/http/")
                 forbidden = forbidden or (top == "gateway" and root.removeprefix(PREFIX).split("/", 1)[0] != "gateway")
                 if forbidden and len(path) > 1:
@@ -109,7 +118,8 @@ def main():
     if result.returncode:
         sys.stderr.write(result.stderr)
         return result.returncode
-    errors = violations(decode_packages(result.stdout))
+    packages = decode_packages(result.stdout)
+    errors = violations(packages, adapter_platforms(packages))
     if errors:
         print("\n".join(errors), file=sys.stderr)
         return 1

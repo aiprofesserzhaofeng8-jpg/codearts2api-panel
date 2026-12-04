@@ -2,6 +2,7 @@ package workbuddy
 
 import (
 	"bytes"
+	"codearts2api/internal/egress"
 	"codearts2api/internal/provider"
 	"context"
 	"encoding/json"
@@ -45,7 +46,7 @@ func (c *Client) ClaimDaily(ctx context.Context, raw json.RawMessage) (provider.
 			return provider.RewardResult{}, fmt.Errorf("WorkBuddy 签到请求无效")
 		}
 		c.headers(req, a)
-		resp, err := c.HTTP.Do(req)
+		resp, err := egress.Do(c.HTTP, req)
 		if err != nil {
 			return provider.RewardResult{}, fmt.Errorf("WorkBuddy 签到结果未确认，请稍后检查（%T）", err)
 		}

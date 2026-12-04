@@ -296,8 +296,8 @@ func validateUnifiedGroup(g AccountGroup, models []config.UnifiedModel) error {
 	if !config.ValidModelRevision(g.Revision) || (g.RawModelMode != "legacy" && g.RawModelMode != "qualified_only") || g.UnifiedModels == nil {
 		return config.ModelFailure(400, "invalid_model_definition", "分组统一模型字段无效")
 	}
-	if len(g.UnifiedModels) > 128 {
-		return config.ModelFailure(400, "invalid_model_definition", "分组统一模型过多")
+	if len(g.UnifiedModels) > 1000 {
+		return config.ModelFailure(400, "invalid_model_definition", "每组最多可选 1000 个统一模型")
 	}
 	byID := map[string]config.UnifiedModel{}
 	for _, m := range models {
@@ -415,10 +415,13 @@ func validateUnifiedState(st *State) error {
 	}
 	for key, p := range st.ModelPolicies {
 		if !strings.HasPrefix(key, "unified/") {
+			if p.InheritLimits {
+				return config.ModelFailure(400, "invalid_model_definition", "仅统一模型可以继承来源限额")
+			}
 			continue
 		}
 		id := strings.TrimPrefix(key, "unified/")
-		if !ids[id] || p.Validate() != nil || p.SummaryEnabled || p.SummaryRetry || p.SummaryFallbackModel != "" || p.DisableSummaryThinking {
+		if !ids[id] || p.ValidateUnifiedFields() != nil {
 			return config.ModelFailure(400, "invalid_model_definition", "统一策略引用或字段无效")
 		}
 	}

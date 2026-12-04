@@ -2,6 +2,7 @@ package commandcode
 
 import (
 	"codearts2api/internal/provider"
+	"codearts2api/internal/testproxy"
 	"context"
 	"encoding/json"
 	"errors"
@@ -47,7 +48,7 @@ func TestNativeProtocolsPreserveQualifiedModel(t *testing.T) {
 			c.Origin = s.URL
 			for i := 0; i < 2; i++ {
 				var out strings.Builder
-				err := c.Stream(context.Background(), rawKey(), provider.Request{Model: tc.model, SessionID: "conversation-1", Body: []byte(`{"messages":[{"role":"user","content":[{"type":"text","text":"hi"},{"type":"image_url","image_url":{"url":"data:image/png;base64,aGVsbG8="}}]}],"tools":[{"type":"function","function":{"name":"inspect_file","parameters":{"type":"object","properties":{}}}}]}`)}, func(b []byte) error { out.Write(b); return nil })
+				err := c.Stream(testproxy.Via(t), rawKey(), provider.Request{Model: tc.model, SessionID: "conversation-1", Body: []byte(`{"messages":[{"role":"user","content":[{"type":"text","text":"hi"},{"type":"image_url","image_url":{"url":"data:image/png;base64,aGVsbG8="}}]}],"tools":[{"type":"function","function":{"name":"inspect_file","parameters":{"type":"object","properties":{}}}}]}`)}, func(b []byte) error { out.Write(b); return nil })
 				if err != nil || !strings.Contains(out.String(), "OK") {
 					t.Fatal(err, out.String())
 				}

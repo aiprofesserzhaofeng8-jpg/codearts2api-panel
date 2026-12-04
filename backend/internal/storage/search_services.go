@@ -11,13 +11,21 @@ import (
 	"codearts2api/internal/config"
 )
 
+const AutomaticSearch = "auto"
+
 type SearchService struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Provider string `json:"provider"`
-	Enabled  bool   `json:"enabled"`
-	Endpoint string `json:"endpoint,omitempty"`
-	APIKey   string `json:"api_key,omitempty"`
+	Automatic bool   `json:"-"`
+	Quota     int64  `json:"monthly_quota,omitempty"`
+	Used      int64  `json:"quota_used,omitempty"`
+	Month     string `json:"quota_month,omitempty"`
+	Expires   int64  `json:"expires_at,omitempty"`
+	ProxyID   string `json:"proxy_id,omitempty"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Provider  string `json:"provider"`
+	Enabled   bool   `json:"enabled"`
+	Endpoint  string `json:"endpoint,omitempty"`
+	APIKey    string `json:"api_key,omitempty"`
 }
 type SearchCatalog struct {
 	Revision  uint64          `json:"revision"`
@@ -42,10 +50,13 @@ func (s SearchService) validate() error {
 	if strings.TrimSpace(s.Name) == "" || utf8.RuneCountInString(s.Name) > 80 {
 		return fmt.Errorf("搜索服务名称须为 1–80 个字符")
 	}
+	if s.Quota < 0 || s.Expires < 0 || s.Expires > 253402300799 || s.Quota > 9007199254740991 {
+		return fmt.Errorf("搜索额度或到期时间无效")
+	}
 	switch s.Provider {
-	case "deepseek":
+	case "deepseek", "brave", "tavily", "exa":
 		if s.Endpoint != "" || len(s.APIKey) > 4096 || strings.ContainsAny(s.APIKey, " \t\r\n") || (s.Enabled && s.APIKey == "") {
-			return fmt.Errorf("DeepSeek 搜索凭据或地址无效")
+			return fmt.Errorf("搜索凭据或地址无效")
 		}
 	case "searxng":
 		if s.APIKey != "" {
@@ -73,7 +84,7 @@ func (c SearchCatalog) validate(groups []AccountGroup) error {
 			return err
 		}
 	}
-	if c.DefaultID != "" {
+	if c.DefaultID != "" && c.DefaultID != AutomaticSearch {
 		i := c.index(c.DefaultID)
 		if i < 0 || !c.Services[i].Enabled {
 			return fmt.Errorf("默认搜索服务必须已启用")
@@ -95,6 +106,9 @@ func (s *Store) SearchCatalog() SearchCatalog {
 }
 
 type SearchServicePatch struct {
+	Quota    *int64  `json:"monthly_quota"`
+	Expires  *int64  `json:"expires_at"`
+	ProxyID  *string `json:"proxy_id"`
 	Name     *string `json:"name"`
 	Provider *string `json:"provider"`
 	Endpoint *string `json:"endpoint"`
@@ -154,6 +168,18 @@ func (s *Store) SaveSearchService(id string, patch SearchServicePatch, expected 
 				return fmt.Errorf("无法更改已有搜索配置的服务商")
 			}
 			v.Provider = *patch.Provider
+		}
+		if patch.Quota != nil {
+			v.Quota = *patch.Quota
+		}
+		if patch.Expires != nil {
+			v.Expires = *patch.Expires
+		}
+		if patch.ProxyID != nil {
+			v.ProxyID = *patch.ProxyID
+			if v.ProxyID != "" && s.st.Egress.index(v.ProxyID) < 0 {
+				return fmt.Errorf("出站代理不存在")
+			}
 		}
 		if patch.Name != nil {
 			v.Name = strings.TrimSpace(*patch.Name)
@@ -220,46 +246,11 @@ func (s *Store) DeleteSearchService(id string, expected uint64) error {
 func (s *Store) BeginExternalSearch(key, id string) (SearchService, func(), error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	denied := config.ModelFailure(403, "search_not_allowed", "分组未获准使用此搜索服务")
-	var zero SearchService
-	if s.journalErr != nil {
-		return zero, nil, ErrUsagePersistence
+	v, _, err := s.chooseSearchLocked(key, id, nil, false)
+	if err != nil {
+		return SearchService{}, nil, err
 	}
-	for _, k := range s.st.Keys {
-		if k.Key != key {
-			continue
-		}
-		if !k.Enabled {
-			return zero, nil, config.ModelFailure(401, "invalid_key", "API 密钥已停用")
-		}
-		if err := s.keyOwnerLocked(k); err != nil {
-			return zero, nil, denied
-		}
-		if id == "" {
-			id = s.st.ExternalSearch.DefaultID
-			if id == "" {
-				return zero, nil, config.ModelFailure(503, "search_default_missing", "未配置默认搜索服务")
-			}
-		}
-		for _, g := range s.st.Groups {
-			if g.ID != k.GroupID {
-				continue
-			}
-			if !slices.Contains(g.SearchServiceIDs, id) {
-				return zero, nil, denied
-			}
-			i := s.st.ExternalSearch.index(id)
-			if i < 0 {
-				return zero, nil, denied
-			}
-			v := s.st.ExternalSearch.Services[i]
-			if !v.Enabled {
-				return zero, nil, config.ModelFailure(503, "search_disabled", "搜索服务已停用")
-			}
-			release, err := s.reserveBudgetLocked(key, nil, true)
-			return v, release, err
-		}
-		return zero, nil, denied
-	}
-	return zero, nil, config.ModelFailure(401, "invalid_key", "API 密钥无效")
+	v.Automatic = id == "" && s.st.ExternalSearch.DefaultID == AutomaticSearch
+	release, err := s.reserveBudgetLocked(key, nil, true)
+	return v, release, err
 }

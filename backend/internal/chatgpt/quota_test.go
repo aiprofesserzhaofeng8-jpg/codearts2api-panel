@@ -1,6 +1,7 @@
 package chatgpt
 
 import (
+	"codearts2api/internal/testproxy"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -62,7 +63,7 @@ func TestQuotaUsesOAuthWorkspaceAndNeverAPIKey(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if _, e = c.Credit(context.Background(), b); e != nil {
+	if _, e = c.Credit(testproxy.Via(t), b); e != nil {
 		t.Fatal(e)
 	}
 	key, _, _ := c.Normalize([]byte(`{"api_key":"sk-fixture"}`))

@@ -4,13 +4,17 @@
 
 ## 原生型号与平台能力
 
-统一模型的能力以原生规格为上限，同时受授权来源与适配器能力限制。原生支持图片，不代表每个来源均可传图；平台某入口实测能识图，也不能证明同名底模原生支持图片。能力计算和实际请求过滤使用同一份约束。
+统一模型按授权来源、适配器和原生规格筛选。图片能力允许使用经精确来源实测的增强服务。原生支持图片，不代表每个来源均可传图；平台某入口实测能识图，也不能证明同名底模原生支持图片。能力计算和实际请求过滤使用同一份约束。
+
+已授权的新聊天型号未声明图片能力时，支持图片转发的适配器允许客户端先提交图片，再由上游判定。目录为此类统一入口返回 `input_modalities: ["text","image"]` 和 `image_passthrough: true`，`supports_images` 留空。明确禁用图片的来源、缺失的目录项和仅支持文本的适配器仍由路由过滤。思考档位继续按来源声明。
 
 已核实的精确型号规格保存在现有版本化目录 `backend/internal/catalog/default_models.json` 的 `native_models` 中，每项记录官方参考链接与核实日期。没有新增模型注册中心、状态 schema、管理员逐项配置或请求时网络探测。后缀、Flash/Pro 等变体不能按家族前缀套用。未核实型号保留来源声明，不能标为已核实的原生能力；官方支持也不能补造未知的来源能力或上下文数值。
 
-`/v1/models` 与 `/v1/client-profile` 同时返回 `capability_basis`：`native_and_authorized_sources` 表示已核实的原生上限与授权来源共同约束，`authorized_sources` 表示仅来源证据，`provider_catalog` 表示直接平台入口。可用时附带 `native_model` 供核对；它是官方规格参考，不是该次底模身份认证。
+`/v1/models` 与 `/v1/client-profile` 同时返回 `capability_basis`：`native_and_authorized_sources` 表示已核实的原生规格与授权来源共同决定能力，`authorized_sources` 表示仅来源证据，`provider_catalog` 表示直接平台入口。可用时附带 `native_model` 供核对；它是官方规格参考，不是该次底模身份认证。
 
-例如共享 `glm-5.3` 按官方纯文本规格声明，不接受图片，返回 HTTP 400 / `native_model_capability_unsupported`；独立的 `glm-5.3-flash` 可在来源支持时传图。完整平台入口 `workbuddy/cn/glm-5.3` 保留其平台服务能力，同时附带原生纯文本规格。用户主动选择平台入口时允许使用平台增强服务，不能把它提升为共享原生能力。自定义统一别名若所有来源指向同一已核实型号，同样继承该上限。
+例如共享 `glm-5.3` 的 `native_model.image_input` 表示底模的纯文本规格。分组授权给已实测识图的 WorkBuddy 或 Qoder 来源时，统一入口可声明图片支持，图片请求只发给满足全部要求的来源。动态槽位的显示名必须与证据匹配。上游明确不支持图片时优先采用该声明。
+
+统一入口在 `/v1/models` 的 `codearts.max_output` 返回授权来源中已知输出上限的最小值，0 表示缺少上限。客户端用它约束自动预算。手动请求仍按逐个来源的上限筛选。
 
 原生文件、视频等能力不因此自动开放。Files API、协议转换、上传与权限隔离仍须独立实现和验证。验证记录见 [原生能力对齐验收](../acceptance/NATIVE-MODEL-ALIGNMENT-2026-11-06.md)。
 

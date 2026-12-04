@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -333,11 +334,7 @@ func (c *Client) Stream(ctx context.Context, raw json.RawMessage, r provider.Req
 		return e
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return providerhttp.FailureResponse("ChatGPT", resp)
-	}
-	if !strings.Contains(resp.Header.Get("Content-Type"), "text/event-stream") {
-		return providerhttp.Broken("ChatGPT")
-	}
-	return responsesStream(ctx, resp.Body, provider.ModelID(provider.ChatGPT, "global", r.Model), emit)
+	return readReply(ctx, resp, func(body io.Reader) error {
+		return responsesStream(ctx, body, provider.ModelID(provider.ChatGPT, "global", r.Model), emit)
+	})
 }

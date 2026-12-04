@@ -188,6 +188,7 @@ func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request) {
 		nativeFinal = nil
 		outLen = 0
 		totalBytes := 0
+		var prelude []byte
 		emitNative := func(raw []byte) error {
 			totalBytes += len(raw)
 			if totalBytes > 32<<20 {
@@ -213,12 +214,22 @@ func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request) {
 			if !req.Stream {
 				return nil
 			}
+			if !started && (event.Type == "response.created" || event.Type == "response.in_progress") && len(prelude)+len(raw)+64 <= 64<<10 {
+				prelude = fmt.Appendf(prelude, "event: %s\ndata: %s\n\n", event.Type, raw)
+				return nil
+			}
 			if !started {
 				w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
 				w.Header().Set("Cache-Control", "no-cache")
 				w.Header().Set("X-Accel-Buffering", "no")
 				w.WriteHeader(200)
 				started = true
+				if len(prelude) > 0 {
+					if _, err := w.Write(prelude); err != nil {
+						return err
+					}
+					prelude = nil
+				}
 			}
 			if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event.Type, raw); err != nil {
 				return err
@@ -280,7 +291,7 @@ func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request) {
 		e := apierr.From(err)
 		s.record(r.Context(), key, acct, model.ID, req.Stream, e.Status, start, promptLen, outLen, err)
 		if !started {
-			writeErr(w, e.Status, err.Error(), e.OpenAI, apierr.Reason(err))
+			writeAPIErr(w, errOpenAI, err)
 			return
 		}
 		// Do not manufacture a successful terminal event or replay partial tool calls.

@@ -17,11 +17,11 @@ type sourceCapabilityEvidence struct {
 	Basis       string `json:"basis"`
 }
 
-func reviewedSourceCapabilities(model provider.Model) provider.Model {
+func exactSourceEvidence(model provider.Model) sourceCapabilityEvidence {
 	// Listing/profile placeholders for a missing source have no catalog metadata.
 	// Reviewed observations must not turn them into available/verified sources.
 	if model.Name == "" && model.Source == "" && model.UpstreamID == "" {
-		return model
+		return sourceCapabilityEvidence{}
 	}
 	id := config.CanonicalSource(model.ID)
 	if model.UpstreamID != "" {
@@ -31,13 +31,17 @@ func reviewedSourceCapabilities(model provider.Model) provider.Model {
 		if evidence.ID != id || (evidence.Name != "" && evidence.Name != model.Name) {
 			continue
 		}
-		if model.ImageInput == "" {
-			model.ImageInput = evidence.ImageInput
-		}
-		if model.ToolCalling == "" {
-			model.ToolCalling = evidence.ToolCalling
-		}
-		break
+		return evidence
+	}
+	return sourceCapabilityEvidence{}
+}
+func reviewedSourceCapabilities(model provider.Model) provider.Model {
+	evidence := exactSourceEvidence(model)
+	if model.ImageInput == "" {
+		model.ImageInput = evidence.ImageInput
+	}
+	if model.ToolCalling == "" {
+		model.ToolCalling = evidence.ToolCalling
 	}
 	return model
 }

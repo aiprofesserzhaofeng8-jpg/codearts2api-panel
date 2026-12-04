@@ -11,6 +11,7 @@ import ModelsPage from './features/models/ModelsPage.vue';
 import LogsPage from './features/logs/LogsPage.vue';
 import AuditPage from './features/logs/AuditPage.vue';
 import PromptsPage from './features/prompts/PromptsPage.vue';
+import ProxiesPage from './features/proxies/ProxiesPage.vue';
 import SettingsPage from './features/settings/SettingsPage.vue';
 import UsersPage from './features/users/UsersPage.vue';
 import GrowthDialog from './features/jobs/GrowthDialog.vue';
@@ -25,6 +26,7 @@ onUnmounted(() => dispose?.());
     <UsagePage />
     <ModelsPage />
     <AccountsPage />
+    <ProxiesPage />
     <GroupsPage />
     <UsersPage />
     <KeysPage />

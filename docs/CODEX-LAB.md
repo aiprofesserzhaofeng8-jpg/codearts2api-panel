@@ -25,7 +25,7 @@ python3 scripts/codex-lab.py
 python3 scripts/codex-lab.py resume
 ```
 
-模型目录在每次启动时从面板刷新；当前密钥的权限决定可见模型。只有有完整
+启动时按当前密钥检查目录。Codex 通过 `model_catalog_url` 拉取分组可见模型，并自行缓存刷新结果。只有有完整
 客户端参数的模型进入菜单；未加入的模型见
 `~/.local/share/codex-codearts-lab/catalog-report.json`。目录不保证每个模型当前
 都有可用账号；调用错误仍由网关如实返回。
@@ -37,7 +37,7 @@ python3 scripts/codex-lab.py resume
 ## 原来的 Codex 保持原样
 
 - `codex`：原来的配置、登录与历史。
-- `codex-codearts`：之前的独立单模型入口。
+- `codex-codearts`：独立的只读工作区入口。
 - `codex-codearts-lab`：新的模型菜单测试环境，状态保存在独立 `home` 目录。
 
 测试入口不复制会员登录、不修改 `~/.codex`，密钥只放在本次进程环境。
@@ -54,5 +54,5 @@ python3 scripts/codex-lab.py resume
 刷新目录并检查沙箱、但不调用模型：`python3 scripts/codex-lab.py --check`。
 每次启动保留 Codex 菜单写入的测试环境偏好。
 
-使用 Codex 官方 `model_catalog_json` 原生模型目录：
+需要文件模式时，运行 `python3 scripts/codex-lab.py --codex-catalog file`。旧版面板或超过 1 MiB 的目录也使用文件模式。详见
 [网关目录格式](https://learn.chatgpt.com/docs/enterprise/roll-out-a-gateway)。

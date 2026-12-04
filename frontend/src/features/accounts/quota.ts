@@ -34,6 +34,12 @@ function resetText(timestamp: number, now: number): string {
   return tr('重置 ') + absolute + ' · ' + duration + (locale === 'en' ? ' ' : '') + tr('后');
 }
 function unitLabel(unit?: string): string { return unit === 'credits' ? 'Credits' : unit === 'usd' ? 'USD' : unit || ''; }
+export function balanceLine(value: string, suffix: string): HTMLElement {
+  const line = node('div', 'quota-balance-line');
+  line.append(node('span', 'quota-balance-label', tr('剩余 ')), node('strong', 'quota-balance-number', value));
+  if (suffix) line.append(node('span', 'quota-balance-unit', ' ' + suffix));
+  return line;
+}
 function renderWindow(w: Window, now: number, hideUsedDetail: boolean): HTMLElement {
   const row = node('div', 'account-quota-window'); row.dataset.quotaWindow = w.id;
   row.append(node('span', 'quota-window-name', windowName(w)));
@@ -85,7 +91,18 @@ export function appendQuota(parent: HTMLElement, info: Snapshot, now = Date.now(
   if (!windows.length && !info.balance) return false;
   parent.classList.add('account-quota');
   if (info.reason) parent.append(node('span', 'sub quota-query-error', tr(info.reason)));
-  if (info.package_name && provider !== 'qoder') parent.append(node('span', 'sub quota-plan-name', info.package_name));
+  const w = windows[0];
+  if (windows.length === 1 && !info.balance && !w.unlimited && known(w.remaining) && !known(w.utilization) && !known(w.used) && !known(w.total) && !w.resets_at && !w.expires_at && !w.window_seconds) {
+    const row = node('div', 'account-quota-window');
+    row.dataset.quotaWindow = w.id;
+    row.append(balanceLine(amount(w.remaining), unitLabel(w.unit)));
+    const labels: string[] = [];
+    if (provider === 'qoder' || w.name !== info.package_name) labels.push(windowName(w));
+    if (known(info.updated_at) && info.updated_at > 0) labels.push(tr('更新于 ') + timeText(info.updated_at));
+    if (labels.length) row.append(node('span', 'sub', labels.join(' · ')));
+    parent.append(row);
+    return true;
+  }
   windows.forEach(w => parent.append(renderWindow(w, now, provider === 'qoder')));
   if (info.balance) {
     const balance = node('div', 'account-quota-window quota-balance'); balance.append(node('span', 'quota-window-name', tr('额外 Credits')));

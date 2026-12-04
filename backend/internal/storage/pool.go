@@ -172,6 +172,8 @@ func (s *Store) acquireReasoningAccount(session string, models []string, exclude
 		}
 		s.pool.gcAt = now.Add(time.Minute)
 	}
+	var firstRetry int64
+	var otherBlock bool
 	eligible := func(a *accounts.Account) bool {
 		if access.Restricted && !access.AccountIDs[a.ID] {
 			return false
@@ -180,7 +182,20 @@ func (s *Store) acquireReasoningAccount(session string, models []string, exclude
 		if model == "" && !(public == "" && len(models) == 1 && models[0] == "" && a.ProviderID() == provider.CodeArts) {
 			return false
 		}
-		return a.Enabled && !a.Paused && !exclude[a.ID] && a.CooldownUntil <= now.Unix() && s.st.ModelHealth[a.ID][model].CooldownUntil <= now.Unix() && s.pool.inFlight[a.ID] < accountMaxInFlight(a, cfg)
+		if !a.Enabled || a.Paused || exclude[a.ID] || a.CooldownUntil > now.Unix() || s.pool.inFlight[a.ID] >= accountMaxInFlight(a, cfg) {
+			otherBlock = true
+			return false
+		}
+		h := s.st.ModelHealth[a.ID][model]
+		if h.CooldownUntil > now.Unix() {
+			if !h.RateLimited {
+				otherBlock = true
+			} else if firstRetry == 0 || h.CooldownUntil < firstRetry {
+				firstRetry = h.CooldownUntil
+			}
+			return false
+		}
+		return true
 	}
 	var selected *accounts.Account
 	if session != "" && cfg.StickyTTLSec > 0 {
@@ -199,6 +214,9 @@ func (s *Store) acquireReasoningAccount(session string, models []string, exclude
 			return eligible(a), s.pool.inFlight[a.ID]
 		})
 		if chosen < 0 {
+			if len(selections) > 0 && len(exclude) == 0 && !otherBlock && firstRetry > 0 {
+				return nil, "", func() {}, &config.ModelError{Status: 429, Reason: "model_sources_rate_limited", Message: "当前分组可用模型来源均在限流冷却中，请稍后重试", RetryAt: firstRetry}
+			}
 			return nil, "", func() {}, nil
 		}
 		selected = s.st.Accounts[chosen]

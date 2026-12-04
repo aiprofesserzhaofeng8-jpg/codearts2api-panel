@@ -6,10 +6,19 @@ type ModelHealth struct {
 	Failures      int    `json:"failures"`
 	CooldownUntil int64  `json:"cooldown_until"`
 	UpdatedAt     int64  `json:"updated_at"`
+	RateLimited   bool   `json:"rate_limited,omitempty"`
 	LastError     string `json:"last_error,omitempty"`
 }
 
 func (s *Store) MarkModelResult(id, model string, ok bool, reason string, cooldown int) {
+	s.markModelResult(id, model, ok, reason, cooldown, false)
+}
+
+func (s *Store) MarkModelRateLimited(id, model, reason string, cooldown int) {
+	s.markModelResult(id, model, false, reason, cooldown, true)
+}
+
+func (s *Store) markModelResult(id, model string, ok bool, reason string, cooldown int, limited bool) {
 	if model == "" {
 		return
 	}
@@ -38,10 +47,13 @@ func (s *Store) MarkModelResult(id, model string, ok bool, reason string, cooldo
 	v := models[model]
 	v.UpdatedAt = s.poolNow().Unix()
 	if ok {
+		v.RateLimited = false
 		v.Failures = 0
 		v.CooldownUntil = 0
 		v.LastError = ""
 	} else {
+		// Overlapping cooldowns with different causes are not a pure rate limit.
+		v.RateLimited = limited && (v.CooldownUntil <= v.UpdatedAt || v.RateLimited)
 		v.Failures++
 		v.LastError = reason
 		if cooldown > 0 {

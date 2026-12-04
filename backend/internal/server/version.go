@@ -4,6 +4,7 @@ import (
 	"codearts2api/internal/releaseinfo"
 	"encoding/json"
 	"net/http"
+	"path/filepath"
 )
 
 func (s *Server) handleVersion(w http.ResponseWriter, r *http.Request) {
@@ -22,5 +23,20 @@ func (s *Server) handleVersion(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	_ = json.NewEncoder(w).Encode(result)
+	root := ""
+	state := maintenanceState{Phase: "disabled"}
+	if path := maintenanceSocket(); path != "" {
+		root = filepath.Dir(path)
+		var err error
+		state, err = maintenanceCall(r.Context(), path, "status", "")
+		if err != nil {
+			state = maintenanceState{Phase: "unavailable"}
+		}
+	}
+	_ = json.NewEncoder(w).Encode(struct {
+		releaseinfo.Status
+		Maintenance maintenanceState `json:"maintenance"`
+		Root        string           `json:"root,omitempty"`
+		Instance    string           `json:"instance"`
+	}{result, state, root, bootID})
 }

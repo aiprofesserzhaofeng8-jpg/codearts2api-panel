@@ -1,6 +1,7 @@
 package codearts
 
 import (
+	"codearts2api/internal/egress"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -499,7 +500,7 @@ func (f *LoginFlow) chaseCallback(ctx context.Context, raw string) (string, erro
 			return "", err
 		}
 		req.Header.Set("User-Agent", "codearts2api/"+PluginVersion)
-		resp, err := client.Do(req)
+		resp, err := egress.Do(client, req)
 		if err != nil {
 			return "", fmt.Errorf("第 %d 跳请求失败: %w", hop, err)
 		}
@@ -681,7 +682,7 @@ func (c *Client) ExchangeAuthorizationCode(ctx context.Context, code string, pkc
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("DPoP", proof)
 
-	resp, err := c.HTTP.Do(req)
+	resp, err := egress.Do(c.HTTP, req)
 	if err != nil {
 		return nil, fmt.Errorf("换取凭据请求失败: %w", err)
 	}

@@ -115,6 +115,11 @@ func recommendClientPolicy(model provider.Model) (config.ModelPolicy, bool, stri
 		merged = modelmeta.Merge(modelmeta.UpstreamModelMetadata{ContextWindow: int64(ref.ContextWindow), MaxOutputTokens: int64(ref.MaxOutputTokens)}, merged)
 		basis, reference, verified = "public_registry", ref.Reference, ""
 	}
+	// Kiro supplies a hard per-route tokenLimits.maxOutputTokens in ListAvailableModels.
+	// Generic model specifications can exceed the limit enforced at admission.
+	if ModelProvider(model) == provider.Kiro && model.MaxOutput > 0 {
+		merged.MaxOutputTokens = min(merged.MaxOutputTokens, int64(model.MaxOutput))
+	}
 	p, ok := config.RecommendModelPolicy(provider.Model{Provider: "client_template", Context: int(min(merged.ContextWindow, 2097152)), MaxOutput: int(min(merged.MaxOutputTokens, 2097152))})
 	switch basis {
 	case "provider_catalog":
@@ -137,6 +142,7 @@ func sourceClientPolicy(model provider.Model, configured map[string]config.Model
 	}
 	p, ok := configured[id]
 	if ok {
+		p = p.EffectiveClientBudget()
 		evidence.Basis = "administrator_config"
 	} else if p, ok = config.DefaultModelPolicies()[id]; ok {
 		evidence.Basis = "tested_recommendation"

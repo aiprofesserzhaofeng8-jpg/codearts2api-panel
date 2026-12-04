@@ -43,6 +43,12 @@ func NewTransportError(service string, cause error) *TransportError {
 	return &TransportError{service: service, kind: kind, cause: cause}
 }
 
-func (e *TransportError) Error() string       { return e.service + " 网络请求失败（" + e.kind + "）" }
+func (e *TransportError) Error() string {
+	var route interface{ EgressFailure() string }
+	if errors.As(e.cause, &route) {
+		return route.EgressFailure()
+	}
+	return e.service + " 网络请求失败（" + e.kind + "）"
+}
 func (e *TransportError) Unwrap() error       { return e.cause }
 func (e *TransportError) FailureKind() string { return e.kind }

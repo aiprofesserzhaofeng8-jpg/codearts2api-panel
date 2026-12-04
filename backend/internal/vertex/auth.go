@@ -3,6 +3,7 @@
 package vertex
 
 import (
+	"codearts2api/internal/egress"
 	"context"
 	"crypto"
 	"crypto/rand"
@@ -143,7 +144,7 @@ func (a *Auth) Refresh(ctx context.Context, raw json.RawMessage) (json.RawMessag
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	resp, err := a.HTTP.Do(req)
+	resp, err := egress.Do(a.HTTP, req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()

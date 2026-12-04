@@ -16,12 +16,13 @@ const MaxUnifiedModels = 16384
 type ModelError struct {
 	Status          int
 	Reason, Message string
+	RetryAt         int64 // Earliest local scheduling time, when known.
 }
 
 func (e *ModelError) Error() string             { return e.Message }
 func (e *ModelError) NonRetryableRequest() bool { return true }
 func ModelFailure(status int, reason, message string) error {
-	return &ModelError{status, reason, message}
+	return &ModelError{Status: status, Reason: reason, Message: message}
 }
 
 type ModelSource struct {
@@ -66,7 +67,7 @@ func SourcePartition(id string) (string, error) {
 		return "", fmt.Errorf("来源须为完整平台型号")
 	}
 	switch p[0] {
-	case "workbuddy", "trae", "qoder", "kiro", "chatgpt", "claude", "teleagent", "mobileclaw", "officeace", "deepseek", "zhipu", "kimi", "minimax", "gemini", "antigravity", "grok", "opencode", "commandcode", "cline", "bedrock", "vertex":
+	case "workbuddy", "trae", "qoder", "kiro", "chatgpt", "claude", "teleagent", "mobileclaw", "awsquick", "officeace", "deepseek", "zhipu", "kimi", "minimax", "gemini", "antigravity", "grok", "opencode", "commandcode", "cline", "bedrock", "vertex":
 		return p[0] + "/" + p[1], nil
 	}
 	return "", fmt.Errorf("未知来源平台")
@@ -143,12 +144,25 @@ func (s *ModelSource) UnmarshalJSON(raw []byte) error {
 	return StrictModelJSON(raw, (*plain)(s), "id", "enabled")
 }
 
-func ValidateUnifiedPolicy(p ModelPolicy, sources []ModelSource, lookup func(string) (ModelPolicy, bool)) error {
-	if err := p.Validate(); err != nil {
-		return ModelFailure(409, "model_policy_conflict", err.Error())
+func (p ModelPolicy) ValidateUnifiedFields() error {
+	if p.InheritLimits {
+		if p != (ModelPolicy{InheritLimits: true, ReasoningPolicy: p.ReasoningPolicy}) || p.ReasoningPolicy.Mode != "validated" {
+			return fmt.Errorf("继承来源限额时仅可设置已验证思考控制")
+		}
+		return p.ReasoningPolicy.Validate()
 	}
 	if p.SummaryEnabled || p.SummaryRetry || p.SummaryFallbackModel != "" || p.DisableSummaryThinking {
-		return ModelFailure(409, "model_policy_conflict", "统一模型不启用平台专用摘要处理")
+		return fmt.Errorf("统一模型不启用平台专用摘要处理")
+	}
+	return p.Validate()
+}
+
+func ValidateUnifiedPolicy(p ModelPolicy, sources []ModelSource, lookup func(string) (ModelPolicy, bool)) error {
+	if err := p.ValidateUnifiedFields(); err != nil {
+		return ModelFailure(409, "model_policy_conflict", err.Error())
+	}
+	if p.InheritLimits {
+		return nil
 	}
 	count := 0
 	for _, src := range sources {
@@ -157,7 +171,7 @@ func ValidateUnifiedPolicy(p ModelPolicy, sources []ModelSource, lookup func(str
 		}
 		count++
 		q, ok := lookup(RawSource(src.ID))
-		if !ok || p.ContextWindow > q.ContextWindow || p.MaxOutputTokens > q.MaxOutputTokens {
+		if !ok || p.ContextWindow > q.ContextWindow || p.MaxOutputTokens > max(q.MaxOutputTokens, min(q.DirectoryOutputLimit, q.ContextWindow-5120)) {
 			return ModelFailure(409, "model_policy_conflict", "统一策略缺少来源依据或超过来源限制")
 		}
 	}

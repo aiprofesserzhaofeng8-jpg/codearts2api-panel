@@ -104,7 +104,7 @@ func (s Settings) ConfiguredProvider(name string) ProviderSettings {
 		return s.ChatGPT
 	case "mobileclaw":
 		return s.MobileClaw
-	case "officeace", "deepseek", "zhipu", "kimi", "minimax", "gemini", "antigravity", "grok", "opencode", "commandcode", "cline", "bedrock", "vertex":
+	case "awsquick", "officeace", "deepseek", "zhipu", "kimi", "minimax", "gemini", "antigravity", "grok", "opencode", "commandcode", "cline", "bedrock", "vertex":
 		return DefaultProviderSettings(name)
 	case "teleagent":
 		return s.TeleAgent

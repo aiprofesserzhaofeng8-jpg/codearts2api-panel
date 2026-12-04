@@ -11,7 +11,7 @@ import tarfile
 import tempfile
 
 from build_source import prepare_source
-from panelctl import inventory, release_version, require, sha256, sync_dir
+from panelctl import inventory, release_version, require, sha256, sync_dir, SUPPORTED_SCHEMA_UPGRADES
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -33,14 +33,18 @@ def build(version, arch, output, go):
         subprocess.run([go, 'build', '-trimpath', '-ldflags', f'-s -w -X main.version={version}',
                         '-o', str(staging / 'codearts2api-panel'), './cmd/panel'], cwd=ROOT / 'backend',
                        env={**os.environ, 'CGO_ENABLED': '0', 'GOOS': 'linux', 'GOARCH': arch}, check=True)
-        for name in ('panelctl.py', 'install.sh', 'healthcheck.sh', 'Caddyfile', 'compose.production.yml', '.env.example', 'README.md', 'UNIFIED-MODELS.md'):
+        for name in ('panelctl.py', 'web_maintenance.py', 'docker_rollback.py', 'install.sh', 'healthcheck.sh', 'Caddyfile', 'compose.production.yml', '.env.example', 'README.md', 'UNIFIED-MODELS.md'):
             (staging / name).write_bytes((ROOT / 'deploy' / name).read_bytes())
         for name in ('LICENSE', 'NOTICE'):
             (staging / name).write_bytes((ROOT / name).read_bytes())
         for name, source in (
             ('THIRD-PARTY-MIT.txt', 'licenses/THIRD-PARTY-MIT.txt'),
+            ('SUB2API-SEARCH.md', 'backend/internal/websearch/UPSTREAM.md'),
             ('LICENSE.sub2api', 'backend/internal/catalog/modelmeta/LICENSE'),
             ('COPYING.sub2api', 'backend/internal/catalog/modelmeta/COPYING'),
+            ('SUB2API-EGRESS.md', 'backend/internal/egress/UPSTREAM.md'),
+            ('LICENSE.egress', 'backend/internal/egress/LICENSE'),
+            ('COPYING.egress', 'backend/internal/egress/COPYING'),
             ('SUB2API-METADATA.md', 'backend/internal/catalog/modelmeta/UPSTREAM.md'),
             ('SUB2API-METADATA.json', 'backend/internal/catalog/modelmeta/upstream.json'),
             ('SUB2API-PROTOCOL.md', 'backend/internal/responsescompat/UPSTREAM.md'),
@@ -97,8 +101,8 @@ def build(version, arch, output, go):
         files = inventory(staging)
         meta = {'format': 1, 'kind': 'release', 'version': version, 'os': 'linux', 'arch': arch,
                 'schema': schema, 'files': files, 'source': build_source}
-        if schema in (11, 12, 13):
-            meta['state_migrations'] = [{'from': schema - 1, 'to': schema}]
+        meta['state_migrations'] = [{'from': previous, 'to': target}
+                                    for previous, target in SUPPORTED_SCHEMA_UPGRADES if target == schema]
         packed, summed = Path(temp) / 'package.tar.gz', Path(temp) / 'package.sha256'
         with packed.open('xb') as stream:
             with tarfile.open(fileobj=stream, mode='w:gz') as tar:

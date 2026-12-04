@@ -86,11 +86,32 @@ func (p *ModelPlan) PublicModel() (m provider.Model) {
 	m.Reasoning = p.reasoningCapability()
 	defer func() {
 		m.NativeModel = p.nativeContract()
-		m = constrainNative(m, m.NativeModel)
+		if p.Selection.ID != "" && m.ImageInput == "supported" {
+			// The source filter has already verified any platform vision enhancement.
+			image := m.ImageInput
+			m = constrainNative(m, m.NativeModel)
+			m.ImageInput = image
+		} else {
+			m = constrainNative(m, m.NativeModel)
+		}
 	}()
 	if p.Selection.ID != "" {
 		m.Provider = "unified"
+		// A default budget must fit every authorized source with a known bound.
+		for _, id := range p.IDs {
+			if limit := p.Models[id].MaxOutput; limit > 0 && (m.MaxOutput == 0 || limit < m.MaxOutput) {
+				m.MaxOutput = limit
+			}
+		}
 		m.ImageInput = p.availableCapability(func(model provider.Model) string { return model.ImageInput })
+		if m.ImageInput == "" {
+			for _, id := range p.IDs {
+				if mayForwardImage(p.sourceCapabilities(p.Models[id])) {
+					m.ImagePassthrough = true
+					break
+				}
+			}
+		}
 		m.ToolCalling = p.availableCapability(func(model provider.Model) string { return model.ToolCalling })
 		return m
 	}

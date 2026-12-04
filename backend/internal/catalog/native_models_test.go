@@ -92,3 +92,22 @@ func TestNativeVisionRequiresSourceSupport(t *testing.T) {
 		t.Fatal("invented native identity for a provider service", unknown)
 	}
 }
+
+func TestUnifiedVerifiedServiceVisionAndBudget(t *testing.T) {
+	plan := nativePlan("glm-5.3", "workbuddy/cn/glm-5.3", "supported")
+	id := plan.IDs[0]
+	m := plan.Models[id]
+	m.Name, m.MaxOutput = "GLM-5.3", 32000
+	plan.Models[id] = m
+	projected := plan.PublicModel()
+	if projected.ImageInput != "supported" || projected.NativeModel.ImageInput != "unsupported" {
+		t.Fatal(projected)
+	}
+	p := routedClientBudget(projected, config.ModelPolicy{MaxOutputTokens: 65536, DirectoryOutputLimit: 128000, SummaryMaxTokens: 8192})
+	if p.MaxOutputTokens != 32000 || p.DirectoryOutputLimit != 32000 || p.SummaryMaxTokens != 8192 {
+		t.Fatal(p)
+	}
+	if err := plan.FilterCapabilities([]byte(`{"messages":[{"role":"user","content":[{"type":"image_url"}]}],"max_tokens":32000}`)); err != nil {
+		t.Fatal(err)
+	}
+}

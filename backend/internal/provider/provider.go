@@ -33,6 +33,7 @@ const Cline = "cline"
 const TypeSafe = "typesafe"
 const Bedrock = "bedrock"
 const Vertex = "vertex"
+const AWSQuick = "awsquick"
 const OfficeAce = "officeace"
 
 type Model struct {
@@ -52,8 +53,9 @@ type Model struct {
 	Scope              string               `json:"scope,omitempty"`
 	UpstreamID         string               `json:"upstream_id,omitempty"`
 	// Empty means unknown; never infer image support from a model's name.
-	ImageInput  string `json:"image_input,omitempty"`
-	ToolCalling string `json:"tool_calling,omitempty"`
+	ImagePassthrough bool   `json:"-"` // Client may submit images for an upstream decision.
+	ImageInput       string `json:"image_input,omitempty"`
+	ToolCalling      string `json:"tool_calling,omitempty"`
 	// Projection-only native specification; provider observations stay separate.
 	NativeModel *NativeModelContract `json:"native_model,omitempty"`
 	// Reference limits only supplement client templates, never upstream bounds
@@ -79,7 +81,7 @@ type NativeModelContract struct {
 }
 
 func (m Model) InputModalities() []string {
-	if m.ImageInput == "supported" {
+	if m.ImageInput == "supported" || (m.ImageInput == "" && m.ImagePassthrough) {
 		return []string{"text", "image"}
 	}
 	if m.ImageInput == "unsupported" {

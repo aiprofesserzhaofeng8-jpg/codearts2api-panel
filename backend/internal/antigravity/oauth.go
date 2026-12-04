@@ -3,6 +3,7 @@
 package antigravity
 
 import (
+	"codearts2api/internal/egress"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -96,7 +97,7 @@ func (c *Client) token(ctx context.Context, values url.Values) (TokenResponse, e
 		return TokenResponse{}, providerhttp.Broken("Antigravity")
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	resp, err := c.HTTP.Do(req)
+	resp, err := egress.Do(c.HTTP, req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return TokenResponse{}, ctx.Err()

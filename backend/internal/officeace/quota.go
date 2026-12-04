@@ -1,6 +1,7 @@
 package officeace
 
 import (
+	"codearts2api/internal/egress"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -103,7 +104,7 @@ func (c *Client) fetchSubscription(ctx context.Context, cred Credentials) (subcr
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
-	resp, err := c.HTTP.Do(req)
+	resp, err := egress.Do(c.HTTP, req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return subcriptionDoc{}, ctx.Err()
@@ -582,7 +583,7 @@ func (c *Client) ClaimDaily(ctx context.Context, raw json.RawMessage) (provider.
 		req.Header.Set(k, v)
 	}
 
-	resp, err := c.HTTP.Do(req)
+	resp, err := egress.Do(c.HTTP, req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return provider.RewardResult{}, ctx.Err()

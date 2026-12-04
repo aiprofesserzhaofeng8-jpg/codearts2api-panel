@@ -1,7 +1,8 @@
 package kiro
 
 import (
-	"context"
+	"codearts2api/internal/testproxy"
+
 	"encoding/json"
 	"fmt"
 	"math"
@@ -131,7 +132,7 @@ func TestQuotaBothRegionsAndAuthModesUseReadOnlyGET(t *testing.T) {
 				if e != nil {
 					t.Fatal(e)
 				}
-				result, e := c.Credit(context.Background(), normalized)
+				result, e := c.Credit(testproxy.Via(t), normalized)
 				if e != nil {
 					t.Fatal(e)
 				}

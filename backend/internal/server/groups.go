@@ -17,9 +17,6 @@ func groupKey(ctx context.Context) string {
 	key, _ := ctx.Value(groupKeyContext{}).(string)
 	return key
 }
-func (s *Server) visibleModels(ctx context.Context) ([]registry.Model, error) {
-	return s.Routing.VisibleModels(groupKey(ctx))
-}
 func (s *Server) resolveModelForRequest(r *http.Request, settings storage.Settings, requested string) (registry.Model, error) {
 	if c, ok := r.Context().Value(usageContextKey{}).(*usageCapture); ok {
 		c.requestedModel = requested
@@ -47,7 +44,8 @@ func (s *Server) handleAdminGroups(w http.ResponseWriter, r *http.Request) {
 			access.AccountGroup
 			ExpectedRevision uint64 `json:"expected_revision"`
 		}
-		fields, ok := decodeModelObject(w, r, 256<<10, &body)
+		// A group can grant 1000 models with up to 16 source IDs of 256 bytes each.
+		fields, ok := decodeModelObject(w, r, 8<<20, &body)
 		if !ok {
 			return
 		}

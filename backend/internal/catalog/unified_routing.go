@@ -1,6 +1,8 @@
 package catalog
 
 import (
+	"fmt"
+
 	"codearts2api/internal/protocol"
 	"strings"
 
@@ -26,32 +28,110 @@ func (p *ModelPlan) FilterRequirements(requirements protocol.Requirements) error
 		return nil
 	}
 	image, tool := requirements.Image, requirements.Tools
-	if contract := p.nativeContract(); contract != nil && ((image && contract.ImageInput == "unsupported") || (tool && contract.ToolCalling == "unsupported")) {
-		return config.ModelFailure(400, "native_model_capability_unsupported", "此原生型号不支持请求的图片或工具能力；请选择原生支持该能力的独立型号")
+	if contract := p.nativeContract(); contract != nil {
+		var blocked []string
+		if image && contract.ImageInput == "unsupported" && (p.Selection.ID == "" || p.availableCapability(func(m provider.Model) string { return m.ImageInput }) != "supported") {
+			blocked = append(blocked, "图片")
+		}
+		if tool && contract.ToolCalling == "unsupported" {
+			blocked = append(blocked, "客户端工具")
+		}
+		if len(blocked) > 0 {
+			return config.ModelFailure(400, "native_model_capability_unsupported", "此原生型号不支持"+strings.Join(blocked, "和")+"，请选择支持该能力的型号")
+		}
 	}
 	if p.Selection.ID == "" {
 		return nil // Preserve legacy source filtering; the native upper bound applies.
 	}
 	limit := requirements.MaxOutput
 	ids := make([]string, 0, len(p.IDs))
+	var imageOK, toolOK, limitOK, imageUnknown, toolUnknown bool
 	for _, id := range p.IDs {
 		m := p.sourceCapabilities(p.Models[id])
-		if image && m.ImageInput != "supported" {
-			continue
+		hasImage, hasTools := m.ImageInput == "supported" || mayForwardImage(m), m.ToolCalling == "supported"
+		if tool && requirements.StreamingFunctions && (m.ToolCalling == "" || m.ToolCalling == "unknown") {
+			hasTools = forwardsClientFunctions(m)
 		}
-		if tool && m.ToolCalling != "supported" {
-			continue
+		fits := limit <= 0 || m.MaxOutput <= 0 || limit <= int64(m.MaxOutput)
+		if (!image || hasImage) && (!tool || hasTools) && fits {
+			ids = append(ids, id)
 		}
-		if limit > 0 && m.MaxOutput > 0 && limit > int64(m.MaxOutput) {
-			continue
-		}
-		ids = append(ids, id)
+		imageOK = imageOK || hasImage
+		toolOK = toolOK || hasTools
+		limitOK = limitOK || fits
+		imageUnknown = imageUnknown || m.ImageInput != "supported" && m.ImageInput != "unsupported"
+		toolUnknown = toolUnknown || m.ToolCalling != "supported" && m.ToolCalling != "unsupported"
 	}
+	count := len(p.IDs)
 	p.IDs = ids
+	if count == 0 {
+		return config.ModelFailure(400, "model_capability_unavailable", "当前分组没有符合请求的候选来源")
+	}
 	if len(ids) == 0 {
-		return config.ModelFailure(400, "model_capability_unavailable", "此统一模型没有明确支持所需图片、工具或输出限制的来源")
+		var required, causes []string
+		record := func(name string, supported, unknown bool) {
+			required = append(required, name)
+			if !supported {
+				if unknown {
+					causes = append(causes, "没有来源声明支持"+name)
+				} else {
+					causes = append(causes, "所有候选来源均不支持"+name)
+				}
+			}
+		}
+		if image {
+			record("图片", imageOK, imageUnknown)
+		}
+		if tool {
+			record("客户端工具", toolOK, toolUnknown)
+		}
+		if limit > 0 {
+			required = append(required, fmt.Sprintf("%d 个输出 token", limit))
+			if !limitOK {
+				causes = append(causes, fmt.Sprintf("请求的最大输出 %d token 超过各候选来源的上限", limit))
+			}
+		}
+		if len(causes) == 0 {
+			causes = append(causes, "没有单一来源同时满足"+strings.Join(required, "、"))
+		}
+		return config.ModelFailure(400, "model_capability_unavailable", "当前分组可用来源："+strings.Join(causes, "；"))
 	}
 	return nil
+}
+
+// Use the live catalog identity and the adapter's image transport when the
+// upstream omitted modalities. Missing, text-only and specialized routes stay closed.
+func mayForwardImage(m provider.Model) bool {
+	if (m.ImageInput != "" && m.ImageInput != "unknown") || (m.Name == "" && m.Source == "" && m.UpstreamID == "") {
+		return false
+	}
+	if purpose := sourcePurpose(m); purpose != "chat" && purpose != "auto" {
+		return false
+	}
+	switch ModelProvider(m) {
+	case provider.CodeArts, provider.WorkBuddy, provider.Kiro, provider.Qoder, provider.TeleAgent,
+		provider.MobileClaw, provider.ChatGPT, provider.Claude, provider.Grok, provider.Bedrock,
+		provider.Gemini, provider.Vertex, provider.Antigravity, provider.OpenCode, provider.CommandCode,
+		provider.Cline, provider.Zhipu, provider.MiniMax, provider.Kimi, provider.DeepSeek, provider.OfficeAce:
+		return true
+	}
+	return false
+}
+
+// These streaming transports carry function declarations, structured calls and
+// tool results. This is a routing decision only. Keep catalog evidence intact.
+func forwardsClientFunctions(m provider.Model) bool {
+	switch ModelProvider(m) {
+	case provider.CodeArts, provider.WorkBuddy, provider.Trae, provider.Qoder,
+		provider.Kiro, provider.TeleAgent, provider.MobileClaw, provider.OfficeAce,
+		provider.ChatGPT, provider.Claude, provider.Bedrock, provider.Grok,
+		provider.DeepSeek, provider.Zhipu, provider.Kimi, provider.MiniMax,
+		provider.OpenCode, provider.CommandCode, provider.Cline:
+		return true
+	}
+	// Google signed tool turns require client-side metadata replay. AWS Quick
+	// declares tool support per mode. Decision and unreviewed routes stay closed.
+	return false
 }
 
 type UnifiedRoutingStore interface{ UnifiedSnapshot() config.UnifiedSnapshot }
@@ -61,10 +141,6 @@ func unifiedDenied() error {
 }
 func unifiedUnavailable() error {
 	return config.ModelFailure(503, "model_sources_unavailable", "此统一模型暂无可用来源，请检查来源目录和账号状态")
-}
-
-func (s *Routing) unifiedPlan(snapshot config.UnifiedSnapshot, scope access.AccessScope, m config.UnifiedModel) (*ModelPlan, error) {
-	return s.buildUnifiedPlan(snapshot, scope, m, false)
 }
 
 func (s *Routing) buildUnifiedPlan(snapshot config.UnifiedSnapshot, scope access.AccessScope, m config.UnifiedModel, profile bool) (*ModelPlan, error) {

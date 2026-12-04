@@ -50,6 +50,9 @@ func NativeSSE(ctx context.Context, r io.Reader, p provider.Protocol, name strin
 	return SSE(ctx, r, name, func(event string, b []byte) error {
 		var obj map[string]json.RawMessage
 		if json.Unmarshal(b, &obj) != nil || obj == nil {
+			if p == provider.ResponsesProtocol {
+				return InvalidResponseEvent(name)
+			}
 			return Broken(name)
 		}
 		typ := Field(obj, "type")
@@ -60,6 +63,11 @@ func NativeSSE(ctx context.Context, r io.Reader, p provider.Protocol, name strin
 		}
 		if event != "" && typ != "" && event != typ {
 			return Broken(name)
+		}
+		if p == provider.ResponsesProtocol {
+			if err := ResponsesFailure(name, typ, obj); err != nil {
+				return err
+			}
 		}
 		if typ == "error" || typ == "response.failed" || len(obj["error"]) > 0 && string(obj["error"]) != "null" {
 			return &provider.Error{Status: 502, Message: name + " 返回失败事件"}

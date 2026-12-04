@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CloseButton from '../../components/CloseButton.vue';
 import { computed, ref, onBeforeUnmount } from 'vue';
 import { api } from '../../api/client';
 import { t } from '../../i18n';
@@ -26,7 +27,7 @@ defineExpose({open});
 </script>
 <template>
  <dialog ref="box" class="modal key-use-dialog" :aria-label="t('使用密钥')" @close="pending?.abort()">
-  <form method="dialog" class="modal-head"><div><h2>{{t('使用密钥')}}</h2><small>{{name}}</small></div><button class="btn xs">{{t('关闭')}}</button></form>
+  <form method="dialog" class="modal-head"><div><h2>{{t('使用密钥')}}</h2><small>{{name}}</small></div><CloseButton type="submit" /></form>
   <div class="modal-body">
    <p v-if="loading" role="status">{{t('加载中…')}}</p><p v-else-if="error" role="alert">{{error}}</p>
    <p v-else-if="!model">{{t('这把密钥没有可推荐的模型，请检查分组授权与模型来源。')}}</p>

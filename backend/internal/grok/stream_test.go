@@ -3,6 +3,7 @@ package grok
 import (
 	"codearts2api/internal/protocol"
 	"codearts2api/internal/provider"
+	"codearts2api/internal/testproxy"
 	"context"
 	"encoding/json"
 	"errors"
@@ -58,7 +59,7 @@ func TestBuildNativeImagesToolsAndUsage(t *testing.T) {
 	var chunks [][]byte
 	emit := func(b []byte) error { chunks = append(chunks, append([]byte(nil), b...)); return nil }
 	body := []byte(`{"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,AQID"}}]}],"tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object"}}}]}`)
-	if err := c.Stream(context.Background(), fixture(t), provider.Request{Model: "grok-test", Body: body}, emit); err != nil {
+	if err := c.Stream(testproxy.Via(t), fixture(t), provider.Request{Model: "grok-test", Body: body}, emit); err != nil {
 		t.Fatal(err)
 	}
 	b, err := protocol.AggregateSSE(chunks)

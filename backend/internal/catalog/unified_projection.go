@@ -117,14 +117,16 @@ func (s *Routing) policyForUnified(snapshot config.UnifiedSnapshot, scope access
 	if len(ids) == 0 {
 		return config.ModelPolicy{}, false
 	}
-	if p, ok := snapshot.Policies[config.UnifiedPolicyKey(m.ID)]; ok {
+	override, hasOverride := snapshot.Policies[config.UnifiedPolicyKey(m.ID)]
+	if hasOverride && !override.InheritLimits && !override.LegacyCollapsedRecommendation() {
 		sources := make([]config.ModelSource, len(ids))
 		for i, id := range ids {
 			sources[i] = config.ModelSource{ID: id, Enabled: true}
 		}
-		return p, config.ValidateUnifiedPolicy(p, sources, lookup) == nil
+		return override, config.ValidateUnifiedPolicy(override, sources, lookup) == nil
 	}
 	p, ok := config.CommonModelPolicy(ids, lookup)
+	p.ReasoningPolicy = override.ReasoningPolicy
 	p.Source = "统一模型各授权来源的保守公共建议；实际能力以所选上游为准"
 	return p, ok
 }
@@ -172,6 +174,7 @@ func (s *Routing) ClientModels(key string, policies *config.ModelPolicies) ([]Cl
 			p, ok = s.ModelPolicy(key, model, policies)
 		}
 		if ok {
+			p = routedClientBudget(model, p)
 			row.Policy = &p
 			row.ReasoningPolicy = p.ReasoningPolicy
 		}
@@ -215,7 +218,7 @@ func (s *Routing) Profile(key, requested string, policies *config.ModelPolicies)
 		model, plan, err = s.resolveUnifiedMode(snapshot, scope, s.store.Settings(), requested, true)
 		if err == nil && plan != nil {
 			if p, ok := s.unifiedPolicy(snapshot, scope, model.ID, policies); ok {
-				return model, plan, p, nil
+				return model, plan, routedClientBudget(model, p), nil
 			}
 			return model, plan, config.ModelPolicy{}, config.ModelFailure(422, "client_profile_missing", "此统一模型缺少来源客户端参数，请在模型页补齐")
 		}
@@ -226,7 +229,16 @@ func (s *Routing) Profile(key, requested string, policies *config.ModelPolicies)
 		return model, plan, config.ModelPolicy{}, err
 	}
 	if p, ok := s.ModelPolicy(key, model, policies); ok {
-		return model, plan, p, nil
+		return model, plan, routedClientBudget(model, p), nil
 	}
 	return model, plan, config.ModelPolicy{}, config.ModelFailure(422, "client_profile_missing", "该模型暂无客户端推荐参数，请在模型页配置并验证")
+}
+
+func routedClientBudget(model provider.Model, p config.ModelPolicy) config.ModelPolicy {
+	if model.Provider == "unified" && model.MaxOutput > 0 {
+		p.MaxOutputTokens = min(p.MaxOutputTokens, model.MaxOutput)
+		p.SummaryMaxTokens = min(p.SummaryMaxTokens, p.MaxOutputTokens)
+		p.DirectoryOutputLimit = min(p.DirectoryOutputLimit, model.MaxOutput)
+	}
+	return p
 }

@@ -1,3 +1,4 @@
+import { installSelectMenus } from './components/native-select-menu';
 import { createApp } from 'vue';
 import './i18n';
 import ConsoleApplication from './app/ConsoleApplication.vue';
@@ -7,5 +8,7 @@ import './styles/user.css';
 import './styles/unified-models.css';
 import './styles/typography.css';
 import './styles/row-actions.css';
-createApp(ConsoleApplication).mount('#console-root');
+const root = document.getElementById('console-root')!;
+installSelectMenus(root);
+createApp(ConsoleApplication).mount(root);
 import './styles/record-lists.css';

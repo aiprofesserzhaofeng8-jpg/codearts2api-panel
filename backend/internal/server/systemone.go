@@ -92,6 +92,7 @@ func (s *Server) handleSystemOne(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	acct := selected.Account
+	ctx = s.accountContext(ctx, acct)
 	startAttempt(ctx, acct, modelID)
 	_, raw, err := s.providerCredentials(ctx, acct)
 	var result *provider.DecisionResult

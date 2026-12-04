@@ -99,6 +99,9 @@ func From(err error) Error {
 			kind = "permission_error"
 			anthropic = kind
 		}
+		if model.Status == 429 {
+			return Error{Status: 429, OpenAI: "rate_limit_error", Anthropic: "rate_limit_error"}
+		}
 		if model.Status == 503 {
 			kind = "server_error"
 			anthropic = "overloaded_error"

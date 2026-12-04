@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import SearchableSelect from '../../components/SearchableSelect.vue';
+import CloseButton from '../../components/CloseButton.vue';
 import { onboardingIcons } from './onboarding-icons';
 import { t as tr } from '../../i18n';
 import { brands, commonPlatforms, extraPlatforms, brandIcon, brandIconStyle } from './brands';
 
+import AccountProxyDialog from './AccountProxyDialog.vue';
 import AccountModelDialog from './AccountModelDialog.vue';
 import ProviderAuthorization from './providers/ProviderAuthorization.vue';
 import CodeArtsAuthorization from './providers/CodeArtsAuthorization.vue';
@@ -29,10 +32,19 @@ import CredentialImport from './providers/CredentialImport.vue';
           </div>
 
           <div v-once class="account-toolbar">
-            <label class="account-search"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="accountSearch" :placeholder="tr('搜索账号名称或来源')" :aria-label="tr('搜索账号')"></label>
-            <label><select id="accountProvider" :aria-label="tr('按上游筛选账号')"><option value="">{{tr('全部上游')}}</option><option v-for="brand in brands" :key="brand.id" :value="brand.id">{{brand.name}}</option></select></label>
-            <select id="accountStatusFilter" :aria-label="tr('账号状态筛选')"><option value="all">{{tr('全部状态')}}</option><option value="ready">{{tr('可调度')}}</option><option value="cooling">{{tr('冷却中')}}</option><option value="paused">{{tr('已暂停')}}</option><option value="disabled">{{tr('已停用')}}</option></select>
-            <label>{{tr('排序')}} <select id="accountSort"><option value="default">{{tr('默认顺序')}}</option><option value="name">{{tr('账号名称')}}</option><option value="lastUsed">{{tr('最近使用优先')}}</option><option value="expires">{{tr('即将过期优先')}}</option></select></label>
+            <label class="account-search"><span class="filter-search-icon" aria-hidden="true"></span><input id="accountSearch" :placeholder="tr('搜索账号名称或来源')" :aria-label="tr('搜索账号')"></label>
+            <SearchableSelect id="accountProvider" searchable :options="brands" :label="tr('按上游筛选账号')" :placeholder="tr('全部上游')" />
+            <SearchableSelect id="accountStatusFilter" :label="tr('账号状态筛选')" :placeholder="tr('全部状态')" default-value="all">
+              <option value="ready">{{tr('可调度')}}</option>
+              <option value="cooling">{{tr('冷却中')}}</option>
+              <option value="paused">{{tr('已暂停')}}</option>
+              <option value="disabled">{{tr('已停用')}}</option>
+            </SearchableSelect>
+            <SearchableSelect id="accountSort" :label="tr('排序')" :placeholder="tr('默认顺序')" :caption="tr('排序')" default-value="default">
+              <option value="name">{{tr('账号名称')}}</option>
+              <option value="lastUsed">{{tr('最近使用优先')}}</option>
+              <option value="expires">{{tr('即将过期优先')}}</option>
+            </SearchableSelect>
           </div>
           <label class="account-mobile-select"><input type="checkbox" id="accountSelectAllMobile">{{tr('选择本页账号')}}</label>
           <div class="account-bulk-bar" hidden>
@@ -107,18 +119,19 @@ import CredentialImport from './providers/CredentialImport.vue';
 
       </section>
 <AccountModelDialog />
+<AccountProxyDialog />
 <dialog v-once id="accountBulkDialog" class="modal" aria-labelledby="accountBulkTitle">
-  <div class="modal-head"><h2 id="accountBulkTitle">{{tr('批量操作')}}</h2></div>
+  <div class="modal-head"><h2 id="accountBulkTitle">{{tr('批量操作')}}</h2><CloseButton id="accountBulkClose" /></div>
   <div class="modal-body"><p id="accountBulkSummary"></p><p class="hint">{{tr('仅处理下面列出的账号，逐个执行。关闭或切页不会撤销已提交的操作；失败项不会自动重试。')}}</p><ul id="accountBulkTargets"></ul><div id="accountBulkResults" role="status" aria-live="polite"></div></div>
-  <div class="modal-actions"><button class="btn" id="accountBulkClose">{{tr('关闭')}}</button><button class="btn primary" id="accountBulkConfirm">{{tr('确认执行')}}</button></div>
+  <div class="modal-actions"><button class="btn primary" id="accountBulkConfirm">{{tr('确认执行')}}</button></div>
 </dialog>
 <dialog v-once id="accountProtocolDialog" class="modal modal-small" aria-labelledby="accountProtocolTitle">
-  <div class="modal-head"><h2 id="accountProtocolTitle">{{tr('API 协议')}}</h2></div>
+  <div class="modal-head"><h2 id="accountProtocolTitle">{{tr('API 协议')}}</h2><CloseButton id="accountProtocolClose" /></div>
   <div class="modal-body"><p id="accountProtocolName"></p><div class="field"><label for="accountProtocol">{{tr('上游协议')}}</label><select id="accountProtocol"></select></div><p class="hint">{{tr('使用平台官方地址。自适应优先使用同协议端点，需要时转换。')}}</p><p id="accountProtocolError" class="err-text" role="alert"></p></div>
   <div class="modal-actions"><button class="btn" id="accountProtocolCancel">{{tr('取消')}}</button><button class="btn primary" id="accountProtocolSave">{{tr('保存')}}</button></div>
 </dialog>
 <dialog v-once id="accountConcurrencyDialog" class="modal modal-small" aria-labelledby="accountConcurrencyTitle">
-  <div v-once class="modal-head"><h2 id="accountConcurrencyTitle">{{tr('账号并发设置')}}</h2><button class="btn ghost" id="accountConcurrencyClose">{{tr('关闭')}}</button></div>
+  <div v-once class="modal-head"><h2 id="accountConcurrencyTitle">{{tr('账号并发设置')}}</h2><CloseButton id="accountConcurrencyClose" /></div>
   <div v-once class="modal-body">
     <p id="accountConcurrencyName"></p>
     <label class="check"><input id="accountConcurrencyDefault" type="checkbox">{{tr('使用全局默认值')}}</label>
@@ -130,7 +143,7 @@ import CredentialImport from './providers/CredentialImport.vue';
   <div v-once class="modal-actions"><button class="btn" id="accountConcurrencyCancel">{{tr('取消')}}</button><button class="btn primary" id="accountConcurrencySave">{{tr('保存')}}</button></div>
 </dialog>
 <dialog v-once id="addAccountDialog" class="modal account-create-modal" aria-labelledby="addAccountTitle">
-  <div v-once class="modal-head"><h2 id="addAccountTitle">{{tr('添加账号')}}</h2><button class="btn ghost" id="addAccountClose" :aria-label="tr('关闭添加账号窗口')">{{tr('关闭')}}</button></div>
+  <div v-once class="modal-head"><h2 id="addAccountTitle">{{tr('添加账号')}}</h2><CloseButton id="addAccountClose" :label="tr('关闭添加账号窗口')" /></div>
   <div v-once class="account-create-body">
     <div v-once class="account-create-steps" :aria-label="tr('添加账号步骤')"><span id="accountChooseStep" class="active"><b>1</b>{{tr(' 选择平台与方式')}}</span><i aria-hidden="true"></i><span id="accountAuthorizeStep"><b>2</b> <span id="accountAuthorizeLabel">{{tr('账号授权')}}</span></span></div>
     <div v-once id="accountChoose">
@@ -146,7 +159,11 @@ import CredentialImport from './providers/CredentialImport.vue';
         <button id="accountPlatformsLess" class="account-platform platform-collapse" aria-expanded="true" aria-controls="accountExtraPlatforms">{{tr('收起')}} <span aria-hidden="true">⌃</span></button>
       </div>
       </div>
-      <button id="accountSelectedSummary" class="btn hidden" type="button"></button>
+      <div id="accountFoldedSelection" class="folded-selection hidden">
+        <span>{{tr('已选平台')}}</span>
+        <span class="platform-icon" id="accountFoldedMark"></span>
+        <button type="button" id="accountSelectedSummary" aria-expanded="false" aria-controls="accountExtraPlatforms"></button>
+      </div>
       <p class="account-field-label" id="accountTypeLabel">{{tr('账号类型')}}</p>
       <div id="accountTypes" class="account-types" role="radiogroup" aria-labelledby="accountTypeLabel"></div>
       <p class="account-field-label" id="accountMethodLabel">{{tr('添加方式')}}</p>
@@ -154,32 +171,36 @@ import CredentialImport from './providers/CredentialImport.vue';
         <button id="accountMethodBrowser" class="account-method selected" data-account-method="browser" aria-pressed="true"><span class="method-symbol method-symbol-browser" aria-hidden="true"><img :src="onboardingIcons.browser" alt=""></span><span><strong>{{tr('浏览器授权')}}</strong><small id="accountBrowserHint">{{tr('通过官方页面登录并授权')}}</small></span></button>
         <button id="accountMethodImport" class="account-method" data-account-method="import" aria-pressed="false"><span class="method-symbol method-symbol-import" aria-hidden="true"><img :src="onboardingIcons.import" alt=""></span><span><strong>{{tr('凭据导入')}}</strong><small id="accountImportHint">{{tr('本机客户端、STS / AK/SK 或 session JSON')}}</small></span></button>
       </div>
-      <p class="hint account-choice-hint" id="accountChoiceHint">{{tr('选择平台和添加方式后继续，账号核对完成后再保存。')}}</p>
+      <p class="hint account-choice-hint" id="accountChoiceHint"></p>
     </div>
     <div v-once id="accountAuthorize" class="hidden">
-      <h3 id="accountAuthorizationPath"></h3>
-      <div v-once class="field"><label for="accountCreateName">{{tr('账号名称（可选）')}}</label><input id="accountCreateName" autocomplete="off" :placeholder="tr('输入便于识别的账号名称')"></div>
-<ProviderAuthorization />
-<CodeArtsAuthorization />
-        <CredentialImport />
-
+      <div class="auth-identity">
+        <div class="auth-platform">
+          <span class="platform-icon" id="accountAuthMark"></span>
+          <div><h3 id="accountAuthorizationPath"></h3><span class="auth-account-type" id="accountAuthorizationType"></span></div>
+        </div>
+        <div class="field"><label for="accountCreateName">{{tr('账号名称（可选）')}}</label><input id="accountCreateName" autocomplete="off" :placeholder="tr('输入便于识别的账号名称')"></div>
+      </div>
+      <ProviderAuthorization />
+      <CodeArtsAuthorization />
+      <CredentialImport />
     </div>
     <p id="accountCreateError" class="err-text" role="alert"></p>
   </div>
   <div v-once class="modal-actions account-create-actions"><button class="btn hidden" id="accountCreateBack">{{tr('上一步')}}</button><button class="btn" id="accountCreateCancel">{{tr('取消')}}</button><button class="btn primary" id="accountCreateNext">{{tr('下一步')}}</button></div>
 </dialog>
 <dialog v-once id="accountSwitchDialog" class="modal modal-small" aria-labelledby="accountSwitchTitle">
-  <div class="modal-head"><h2 id="accountSwitchTitle">{{tr('切换账号类型')}}</h2></div>
+  <div class="modal-head"><h2 id="accountSwitchTitle">{{tr('切换账号类型')}}</h2><CloseButton id="accountSwitchClose" /></div>
   <div class="modal-body"><p>{{tr('切换后将清空当前授权信息')}}</p></div>
   <div class="modal-actions"><button id="accountSwitchCancel" class="btn" autofocus>{{tr('取消')}}</button><button id="accountSwitchConfirm" class="btn primary">{{tr('确认切换')}}</button></div>
 </dialog>
 <dialog v-once id="modelHealthDialog" class="modal" aria-labelledby="modelHealthTitle">
-  <div v-once class="card-head"><h2 id="modelHealthTitle">{{tr('账号模型健康')}}</h2><button class="btn xs" id="modelHealthClose">{{tr('关闭')}}</button></div>
+  <div v-once class="card-head"><h2 id="modelHealthTitle">{{tr('账号模型健康')}}</h2><CloseButton id="modelHealthClose" /></div>
   <p class="hint">{{tr('某个模型限流或暂不可用时单独冷却。账号凭据失效仍对整个账号生效。')}}</p>
   <div v-once class="table-wrap"><table><thead><tr><th>{{tr('模型')}}</th><th>{{tr('连续失败')}}</th><th>{{tr('状态')}}</th><th>{{tr('最近检查')}}</th><th>{{tr('原因')}}</th></tr></thead><tbody id="modelHealthRows"></tbody></table></div>
 </dialog>
 <dialog v-once id="deleteAccountDialog" class="modal modal-small" aria-labelledby="deleteAccountTitle">
-  <div v-once class="modal-head"><h2 id="deleteAccountTitle">{{tr('删除账号')}}</h2></div>
+  <div v-once class="modal-head"><h2 id="deleteAccountTitle">{{tr('删除账号')}}</h2><CloseButton id="deleteAccountClose" /></div>
   <div v-once class="modal-body"><p>{{tr('确定从账号池删除 ')}}<strong id="deleteAccountName"></strong>？</p><p class="hint">{{tr('将移除网关保存的登录凭据；上游账号本身不会被注销。需要时可重新添加。')}}</p><p id="deleteAccountError" class="err-text hidden" role="alert"></p></div>
   <div v-once class="modal-actions"><button class="btn" id="deleteAccountCancel" autofocus>{{tr('取消')}}</button><button class="btn danger" id="deleteAccountConfirm">{{tr('确认删除')}}</button></div>
 </dialog>

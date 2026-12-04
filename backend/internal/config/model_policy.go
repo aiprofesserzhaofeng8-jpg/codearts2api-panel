@@ -1,10 +1,16 @@
 package config
 
-import "fmt"
+import (
+	"encoding/json"
+	"fmt"
+)
 
 // Client recommendations and gateway behavior; never infer native capabilities
 // from a model's marketing name or from a user's chosen context value.
 type ModelPolicy struct {
+	// Directory output bound before choosing a daily client budget. Zero on explicit policies.
+	DirectoryOutputLimit   int             `json:"-"`
+	InheritLimits          bool            `json:"inherit_limits,omitempty"`
 	ReasoningPolicy        ReasoningPolicy `json:"reasoning_policy,omitempty"`
 	SummaryFallbackModel   string          `json:"summary_fallback_model,omitempty"`
 	ContextWindow          int             `json:"context_window"`
@@ -19,6 +25,19 @@ type ModelPolicy struct {
 	Source                 string          `json:"source"`
 }
 
+// The short form is a unified-model override. Its absent limits must stay absent
+// on both the admin wire and disk so a GET can be submitted as a replacement.
+func (p ModelPolicy) MarshalJSON() ([]byte, error) {
+	if p.InheritLimits {
+		return json.Marshal(struct {
+			InheritLimits bool            `json:"inherit_limits"`
+			Reasoning     ReasoningPolicy `json:"reasoning_policy"`
+		}{true, p.ReasoningPolicy})
+	}
+	type plain ModelPolicy
+	return json.Marshal(plain(p))
+}
+
 func DefaultModelPolicies() map[string]ModelPolicy {
 	return map[string]ModelPolicy{"deepseek-v4.1-flash": {
 		ContextWindow: 65536, MaxOutputTokens: 8192, ReserveTokens: 16384, KeepRecentTokens: 12000, TriggerTokens: 45000,
@@ -30,6 +49,9 @@ func DefaultModelPolicies() map[string]ModelPolicy {
 	}}
 }
 func (p ModelPolicy) Validate() error {
+	if p.InheritLimits {
+		return fmt.Errorf("仅统一模型可以继承来源限额")
+	}
 	if err := p.ReasoningPolicy.Validate(); err != nil {
 		return err
 	}

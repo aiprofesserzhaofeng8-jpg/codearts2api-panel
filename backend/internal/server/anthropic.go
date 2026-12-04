@@ -163,7 +163,7 @@ func (s *Server) blockingAnthropic(w http.ResponseWriter, r *http.Request, body 
 	if err != nil {
 		e := apierr.From(err)
 		s.record(r.Context(), key, acct, model.ID, false, e.Status, start, promptLen, 0, err)
-		writeAnthropicErr(w, e.Status, e.Anthropic, err.Error(), apierr.Reason(err))
+		writeAPIErr(w, errAnthropic, err)
 		return
 	}
 
@@ -248,12 +248,13 @@ func (s *Server) streamAnthropic(w http.ResponseWriter, r *http.Request, body []
 
 	if !started {
 		e := apierr.From(err)
-		msg := "全部账号均不可用"
-		if err != nil {
-			msg = err.Error()
-		}
+
 		s.record(r.Context(), key, acct, model.ID, true, e.Status, start, promptLen, outLen, err)
-		writeAnthropicErr(w, e.Status, e.Anthropic, msg, apierr.Reason(err))
+		if err == nil {
+			writeAnthropicErr(w, e.Status, e.Anthropic, "全部账号均不可用")
+		} else {
+			writeAPIErr(w, errAnthropic, err)
+		}
 		return
 	}
 	if streamErr != nil {

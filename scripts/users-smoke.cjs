@@ -27,7 +27,31 @@ const fs=require('node:fs');
    assert.equal(await ap.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   }
   await ap.setViewportSize({width:1440,height:1000});
-  await ap.locator('#addUser').click();await ap.locator('#uUsername').fill('browser-alice');await ap.locator('#uPassword').fill('browser-alice-strong-password');await ap.locator('#uGroup').selectOption(group.id);await ap.locator('#uRequests').fill('5');await ap.locator('#uConcurrency').fill('2');await ap.locator('#userSave').click();await ap.locator('#userDialog').waitFor({state:'hidden'});await ap.locator('#users').getByText('browser-alice',{exact:true}).waitFor();
+  await ap.locator('#addUser').click();
+  const dialog=ap.locator('#userDialog'), summary=dialog.locator('summary');
+  assert.match(await summary.innerText(),/并发 5 · 预算不限/);
+  for(const width of [1440,390]){
+    await ap.setViewportSize({width,height:844});
+    const username=await ap.locator('#uUsername').boundingBox(), pwd=await ap.locator('#uPassword').boundingBox();
+    assert.equal(username.y===pwd.y,width===1440);
+    await dialog.screenshot({path:out+'/create-user-'+width+'.png'});
+  }
+  await ap.setViewportSize({width:1440,height:1000});
+  await ap.locator('#uUsername').fill('browser-alice');
+  await ap.locator('#uPassword').fill('browser-alice-strong-password');
+  await ap.locator('#uGroup').selectOption(group.id);
+  await summary.click();
+  await ap.locator('#uRequests').fill('5');
+  await ap.locator('#uConcurrency').fill('2');
+  await summary.click();
+  assert.match(await summary.innerText(),/并发 2 · 请求 5 次/);
+  await ap.locator('#userSave').click();
+  await dialog.waitFor({state:'hidden'});
+  await ap.locator('#users').getByText('browser-alice',{exact:true}).waitFor();
+  await ap.locator('#users tr').filter({hasText:'browser-alice'}).getByRole('button',{name:'编辑'}).click();
+  assert.match(await summary.innerText(),/并发 2 · 请求 5 次/);
+  assert.equal(await ap.locator('#uConcurrency').isVisible(),false);
+  await dialog.getByRole('button',{name:'取消'}).click();
   response=await admin.request.get(base+'/admin/api/users');const alice=(await response.json()).users.find(u=>u.username==='browser-alice');assert.equal(alice.budget.max_requests,5);assert.equal(alice.max_concurrency,2);assert.equal('password_hash' in alice,false);
   response=await admin.request.post(base+'/admin/api/users',{data:{username:'browser-bob',password:'browser-bob-strong-password',group_id:group.id}});assert.equal(response.status(),200);
   const page=await a.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(base+'/user');await page.locator('#loginUsername').fill('browser-alice');await page.locator('#loginPassword').fill('browser-alice-strong-password');await page.locator('#loginForm').getByRole('button',{name:'登录',exact:true}).click();await page.locator('#userDashboard').waitFor();await page.getByRole('button',{name:'我的密钥',exact:true}).click();await page.locator('#userKeys').waitFor();

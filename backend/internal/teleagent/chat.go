@@ -2,6 +2,7 @@ package teleagent
 
 import (
 	"bytes"
+	"codearts2api/internal/egress"
 	"context"
 	"encoding/json"
 	"mime"
@@ -83,7 +84,7 @@ func (c *Client) Stream(ctx context.Context, raw json.RawMessage, r provider.Req
 		return providerhttp.Broken("TeleAgent")
 	}
 	req.Header = h
-	resp, e := c.HTTP.Do(req)
+	resp, e := egress.Do(c.HTTP, req)
 	if e != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiIcon from '../components/UiIcon.vue';
 // Interaction follows Sub2API's LocaleSwitcher; retain our theme and DOM ownership boundaries.
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { locale, localePreference, saveLocalePreference, t, type LocalePreference } from '../i18n';
@@ -52,7 +53,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside));
   <div ref="root" class="locale-switcher" @keydown="keydown" @focusout="event => { if (!root?.contains(event.relatedTarget as Node)) close(); }">
     <button ref="trigger" class="btn ghost locale-trigger" type="button" :title="t('选择语言')" :aria-label="t('选择语言')" aria-haspopup="menu" :aria-expanded="open" :disabled="switching || pendingWrites > 0" @click="toggle" @keydown.down.prevent="!open && toggle()">
       <span aria-hidden="true">{{locale === 'zh' ? '🇨🇳' : '🇺🇸'}}</span><span>{{locale === 'zh' ? 'ZH' : 'EN'}}</span>
-      <svg class="ico locale-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+      <UiIcon name="chevron-down" class="locale-chevron" />
     </button>
     <div v-if="open" class="locale-menu" role="menu" :aria-label="t('选择语言')">
       <button v-for="option in options" :key="option.code" type="button" role="menuitemradio" :aria-checked="localePreference === option.code" :lang="option.code === 'auto' ? undefined : option.code" :disabled="switching || pendingWrites > 0" @click="select(option.code)">

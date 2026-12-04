@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import time
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -27,6 +28,10 @@ PI_COMPACTION_ADAPTER = "// Pi-specific recovery lives before its provider-neutr
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
+
+PI_MODELS_EXTENSION = '// Pi owns credential resolution, cancellation and the model registry.\nimport { readFileSync, existsSync } from "node:fs";\nimport { join } from "node:path";\nimport { getAgentDir, type ExtensionAPI } from "@earendil-works/pi-coding-agent";\n\nconst levels = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];\nconst zeroCost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };\n\nexport default function register(pi: ExtensionAPI) {\n  const path = join(getAgentDir(), "models.json");\n  if (!existsSync(path)) return;\n  const { providers } = JSON.parse(readFileSync(path, "utf8"));\n  for (const id of ["codearts-local", "codearts"]) {\n    const config = providers?.[id];\n    if (config?.api !== "openai-completions" || !config.baseUrl) continue;\n    const url = new URL(config.baseUrl);\n    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) continue;\n    const base = url.href.replace(/\\/+$/, "");\n    const local = new Map<string, any>((config.models ?? []).map((m: any) => [m.id, m]));\n    const defaults = { provider: id, api: config.api, baseUrl: config.baseUrl, cost: zeroCost,\n      input: ["text"], reasoning: false };\n    let latest = [...local.values()].map(m => ({ ...defaults, name: m.id, ...m,\n      compat: { ...config.compat, ...m.compat } }));\n\n    const notified = new Set<string>();\n    pi.on("model_select", (event, ctx) => {\n      if (!ctx.hasUI || event.model.provider !== id || local.has(event.model.id) || notified.has(event.model.id)) return;\n      notified.add(event.model.id);\n      ctx.ui.notify(id === "codearts-local"\n        ? "此模型已在线发现。运行 connect-client.py pi --sync-models，再用 /reload 应用该模型的压缩参数。"\n        : "此模型已在线发现。用隔离启动器选择该模型，可同时加载它的压缩参数。", "info");\n    });\n\n    pi.registerProvider(id, {\n      refreshModels: async ctx => {\n        if (!ctx.allowNetwork) return latest;\n        if (ctx.baseUrl?.replace(/\\/+$/, "") !== base || ctx.credential?.type !== "api_key" || !ctx.credential.key)\n          throw new Error("CodeArts model discovery requires this provider\'s configured URL and API key");\n        const response = await fetch(base + "/models", {\n          headers: { Authorization: "Bearer " + ctx.credential.key }, redirect: "error",\n          signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(15000)]),\n        });\n        if (!response.ok) throw new Error("CodeArts model discovery HTTP " + response.status);\n        const { data } = await response.json();\n        if (!Array.isArray(data)) throw new Error("Invalid CodeArts catalog");\n        const next = [];\n        const seen = new Set();\n        for (const row of data) {\n          if (typeof row?.id !== "string" || !row.id || seen.has(row.id)) throw new Error("Invalid CodeArts model ID");\n          seen.add(row.id);\n          const old = local.get(row.id);\n          const profile = row.client_profile ?? {};\n          const compatibility = row.client_compatibility ?? profile.client_compatibility;\n          if (compatibility?.exportable === false && compatibility.status !== "missing_limits") continue;\n          const contextWindow = old?.contextWindow ?? profile.context_window;\n          const preferred = old?.maxTokens ?? profile.max_output_tokens;\n          const limit = row.codearts?.max_output;\n          const maxTokens = Number.isInteger(limit) && limit > 0 ? Math.min(preferred, limit) : preferred;\n          if (!Number.isInteger(contextWindow) || !Number.isInteger(maxTokens) || maxTokens <= 0 || contextWindow <= maxTokens) continue;\n          const m = { ...defaults, id: row.id, name: row.id, ...old, contextWindow, maxTokens,\n            input: row.input_modalities ?? profile.input_modalities ?? (row.provider === "unified" ? ["text"] : old?.input ?? ["text"]),\n            compat: { ...config.compat, ...old?.compat } };\n          const policy = row.reasoning_control ?? profile.reasoning_control;\n          const control = policy?.capability?.controls?.chat_completions;\n          const generated = old?._codeartsReasoning;\n          const manual = old && (old.reasoning !== generated?.reasoning ||\n            JSON.stringify(old.thinkingLevelMap) !== JSON.stringify(generated?.thinkingLevelMap) ||\n            old.compat?.supportsReasoningEffort !== generated?.supportsReasoningEffort);\n          if (!manual) {\n            m.reasoning = policy?.version === 1 && policy.mode === "validated" && control?.status === "supported" && !!control.effort_levels?.length;\n            delete m.thinkingLevelMap;\n            delete m.compat.supportsReasoningEffort;\n            if (m.reasoning) {\n              m.compat.supportsReasoningEffort = true;\n              m.thinkingLevelMap = Object.fromEntries(levels.map(level => [level, level === "off" && control.disable_effort === "none"\n                ? "none" : control.effort_levels.includes(level) ? level : null]));\n            }\n          }\n          next.push(m);\n        }\n        ctx.signal.throwIfAborted();\n        latest = next;\n        return latest;\n      },\n    });\n  }\n}\n'
+PREVIOUS_PI_DISCOVERY = '9f33e68d3e3a396023a6ce4b2482f768b2f176735eee36ba3e273cb9e0ee5396'
+
 
 def normalize_url(raw):
     parsed = urllib.parse.urlsplit(raw)
@@ -58,6 +63,55 @@ def apply_pi_model_settings(model):
                                  settings['contextWindows'].get(model['id'], 0))
     model['maxTokens'] = settings.get('maxOutputTokens', {}).get(model['id'], settings['maxTokens'])
     return model
+
+def pi_compaction_settings(profile, model):
+    compact = profile['compaction']
+    reserve = compact['reserve_tokens']
+    keep = compact['keep_recent_tokens']
+    settings = {'reserveTokens': reserve, 'keepRecentTokens': keep}
+    window = profile['context_window']
+    legacy = {'reserveTokens': window - 1024, 'keepRecentTokens': 512}
+    auto_limit = profile.get('automatic_output_limit')
+    collapsed = settings == legacy and profile['max_output_tokens'] == window - 5120
+    if not auto_limit and not collapsed:
+        # Explicit and pre-versioned profiles carry their own summary budgets.
+        model['maxTokens'] = min(model['maxTokens'], profile['max_output_tokens'])
+        return settings, None
+    limit = auto_limit or profile['max_output_tokens']
+    ceiling = model['contextWindow'] - model['contextWindow'] // 3
+    model['maxTokens'] = min(model['maxTokens'], limit, ceiling - 4096)
+    reserve = max(min(16384, ceiling), model['maxTokens'] + 4096)
+    threshold = model['contextWindow'] - reserve
+    # Only a source large enough to have generated the obsolete tuple is eligible.
+    obsolete = legacy if limit >= window - 5120 else None
+    return {'reserveTokens': reserve, 'keepRecentTokens': min(12000, threshold // 2)}, obsolete
+
+
+def apply_pi_compaction_override(overrides, model_key, desired, obsolete, model, adopt=False):
+    existing = overrides.setdefault(model_key, {})
+    if not isinstance(existing, dict):
+        raise ValueError('Invalid Pi model override; configuration was preserved')
+    current = {field: existing[field] for field in desired if field in existing}
+    previous = model.get('_codeartsCompaction')
+    if current and current != desired and not (adopt or current == previous or current == obsolete):
+        return 'conflict'
+    existing.update(desired)
+    if not current or previous or current == obsolete or adopt:
+        model['_codeartsCompaction'] = desired
+    return 'repaired' if current and current != desired else 'ready'
+
+
+def codex_threshold(profile):
+    window = profile['context_window']
+    compact = profile.get('compaction') or {}
+    trigger = compact.get('trigger_tokens')
+    if (trigger == 1024 and compact.get('reserve_tokens') == window - 1024
+            and compact.get('keep_recent_tokens') == 512 and profile.get('max_output_tokens') == window - 5120):
+        proposed = {'contextWindow': window, 'maxTokens': min(65536, profile['max_output_tokens'])}
+        generated, _ = pi_compaction_settings(profile, proposed)
+        trigger = window - generated['reserveTokens']
+    return min(trigger or min(45000, window * 7 // 10), window * 95 // 100)
+
 
 def require_pi_thinking_map():
     try:
@@ -103,7 +157,65 @@ def apply_pi_reasoning(model, metadata):
     return 'legacy'
 
 
-def build_launch(client, base, profile, config_dir, env):
+def build_codex_catalog(rows, instructions):
+    models, skipped = [], []
+    for row in rows:
+        model = row['id']
+        p = row.get('client_profile') or {}
+        compatibility = row.get('client_compatibility') or p.get('client_compatibility') or {}
+        if compatibility.get('exportable') is False or not p.get('context_window'):
+            skipped.append({'model': model, 'reason': '缺少客户端参数或不适合对话客户端'})
+            continue
+        reasoning = p.get('reasoning_control') or {}
+        control = ((reasoning.get('capability') or {}).get('controls') or {}).get('responses') or {}
+        levels = control.get('effort_levels', []) if reasoning.get('mode') == 'validated' and control.get('status') == 'supported' else []
+        if any(level not in {"minimal", "low", "medium", "high", "xhigh", "max"} for level in levels):
+            raise ValueError('Unknown effort metadata for ' + model)
+        default = reasoning.get('default_effort')
+        if default not in levels:
+            default = 'medium' if 'medium' in levels else (levels[0] if levels else None)
+        context = p['context_window']
+        models.append({
+            'slug': model, 'display_name': model,
+            'description': '',
+            'default_reasoning_level': default,
+            'supported_reasoning_levels': [{'effort': x, 'description': '使用网关 ' + x + ' 档位'} for x in levels],
+            'shell_type': 'unified_exec', 'visibility': 'list', 'supported_in_api': True,
+            'priority': 0 if model == 'kimi-k3' else 1,
+            'base_instructions': instructions,
+            'support_verbosity': False, 'supports_reasoning_summaries': bool(levels),
+            'supports_reasoning_summary_parameter': bool(levels),
+            'default_reasoning_summary': 'auto' if levels else 'none',
+            'apply_patch_tool_type': 'freeform',
+            'truncation_policy': {'mode': 'bytes', 'limit': 10000},
+            'context_window': context, 'max_context_window': context,
+            'auto_compact_token_limit': codex_threshold(p),
+            'effective_context_window_percent': 95,
+            'input_modalities': p.get('input_modalities') or ['text'],
+            'experimental_supported_tools': [],
+            'supports_search_tool': bool(p.get('codex', {}).get('standalone_web_search')),
+        })
+    if not models:
+        raise ValueError('No authorized models have usable client profiles')
+    return {'models': models}, skipped
+
+
+def remote_codex_settings(provider, base):
+    return {'features.api_key_model_discovery': True,
+            f'model_providers.{provider}.model_catalog_url': base + '/v1/models'}
+
+
+def fetch_catalog(base, key):
+    request = urllib.request.Request(base + '/v1/models', headers={'Authorization': 'Bearer ' + key})
+    with urllib.request.build_opener(NoRedirect()).open(request, timeout=20) as response:
+        rows = json.load(response).get('data')
+    if not isinstance(rows, list) or any(not isinstance(row, dict) or not isinstance(row.get('id'), str)
+                                         or not row['id'] for row in rows):
+        raise ValueError('Invalid gateway model catalog')
+    return rows
+
+
+def build_launch(client, base, profile, config_dir, env, rows=None, catalog_file=None):
     compatibility = profile.get('client_compatibility') or {}
     if compatibility.get('exportable') is False:
         raise ValueError(compatibility.get('reason') or 'This model cannot be exported to a chat client')
@@ -117,16 +229,12 @@ def build_launch(client, base, profile, config_dir, env):
         configured = apply_pi_model_settings({'id': model, 'contextWindow': context, 'maxTokens': output})
         reasoning_status = apply_pi_reasoning(configured, profile.get('reasoning_control'))
         if reasoning_status == 'enabled':
-            configured['maxTokens'] = min(configured['maxTokens'], output)
+            configured['maxTokens'] = min(configured['maxTokens'], profile.get('automatic_output_limit', output))
             require_pi_thinking_map()
+        pi_compact, obsolete = pi_compaction_settings(profile, configured)
         context, output = configured['contextWindow'], configured['maxTokens']
         agent_dir = config_dir / 'pi'
-        private_json(agent_dir / 'models.json', {'providers': {'codearts': {
-            'name': 'CodeArts gateway', 'api': 'openai-completions',
-            'baseUrl': base + '/v1', 'apiKey': '${CODEARTS_API_KEY}', 'authHeader': True,
-            'compat': {'maxTokensField': 'max_tokens', 'supportsDeveloperRole': False, 'supportsStore': False},
-            'models': [{**configured, 'name': model, 'input': model_input}]
-        }}})
+        configure_pi_discovery(agent_dir / 'models.json')
         adapter_target = agent_dir / 'extensions' / 'codearts-compaction.ts'
         if profile.get('pi_summary_adapter', True):
             adapter_target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -138,15 +246,28 @@ def build_launch(client, base, profile, config_dir, env):
             adapter_target.unlink()
         settings_file = agent_dir / 'settings.json'
         settings = json.loads(settings_file.read_text()) if settings_file.exists() else {}
-        settings.setdefault('compaction', {}).setdefault('modelOverrides', {}).setdefault('codearts/' + model, {
-            'reserveTokens': compact['reserve_tokens'], 'keepRecentTokens': compact['keep_recent_tokens']})
+        overrides = settings.setdefault('compaction', {}).setdefault('modelOverrides', {})
+        model_key = 'codearts/' + model
+        prior_path = agent_dir / 'models.json'
+        if prior_path.exists():
+            prior_models = json.loads(prior_path.read_text()).get('providers', {}).get('codearts', {}).get('models', [])
+            prior = next((m for m in prior_models if m.get('id') == model), {})
+            if '_codeartsCompaction' in prior:
+                configured['_codeartsCompaction'] = prior['_codeartsCompaction']
+        apply_pi_compaction_override(overrides, model_key, pi_compact, obsolete, configured)
+        private_json(agent_dir / 'models.json', {'providers': {'codearts': {
+            'name': 'CodeArts gateway', 'api': 'openai-completions',
+            'baseUrl': base + '/v1', 'apiKey': '${CODEARTS_API_KEY}', 'authHeader': True,
+            'compat': {'maxTokensField': 'max_tokens', 'supportsDeveloperRole': False, 'supportsStore': False},
+            'models': [{**configured, 'name': model, 'input': model_input}]
+        }}})
         private_json(settings_file, settings)
         env['PI_CODING_AGENT_DIR'] = str(agent_dir)
         return ['pi', '--provider', 'codearts', '--model', model]
     if client == 'codex':
         overrides = {
             'model_provider': 'codearts_gateway', 'model': model,
-            'model_context_window': context, 'model_auto_compact_token_limit': compact['trigger_tokens'],
+            'model_context_window': context, 'model_auto_compact_token_limit': codex_threshold(profile),
             'web_search': 'live' if profile.get('codex', {}).get('standalone_web_search') else 'disabled',
             'model_providers.codearts_gateway.name': 'CodeArts gateway',
             'model_providers.codearts_gateway.base_url': base + '/v1',
@@ -164,6 +285,16 @@ def build_launch(client, base, profile, config_dir, env):
         if (reasoning.get('mode') == 'validated' and control.get('status') == 'supported'
                 and default_effort in (control.get('effort_levels') or [])):
             overrides['model_reasoning_effort'] = default_effort
+        remote = rows is None and profile.get('codex', {}).get('remote_model_catalog')
+        if remote:
+            overrides.update(remote_codex_settings('codearts_gateway', base))
+        if rows is not None:
+            catalog, _ = build_codex_catalog(rows, "You are a coding assistant. Follow the user's instructions and the workspace guidance.")
+            private_json(catalog_file, catalog)
+            overrides['model_catalog_json'] = str(catalog_file)
+        if remote or rows is not None:
+            for setting in ('model_context_window', 'model_auto_compact_token_limit', 'model_reasoning_effort'):
+                overrides.pop(setting, None)
         args = ['codex']
         for name, value in overrides.items():
             args += ['-c', name + '=' + json.dumps(value)]
@@ -202,7 +333,15 @@ def build_launch(client, base, profile, config_dir, env):
         env['MAX_THINKING_TOKENS'] = '0'
     env['CODEARTS_BASE_URL'] = base
     mcp = {'mcpServers': {'codearts-search': {'command': sys.executable, 'args': ['-c', CLAUDE_SEARCH_ADAPTER]}}}
-    return ['claude', '--setting-sources', '', '--model', model, '--mcp-config', json.dumps(mcp)]
+    command = ['claude', '--setting-sources', '', '--model', model, '--mcp-config', json.dumps(mcp)]
+    if rows is not None:
+        options = [{'model': row['id']} for row in rows if row.get('client_profile')
+                   and (row.get('client_compatibility') or {}).get('exportable') is not False]
+        if not options:
+            raise ValueError('No authorized models have usable client profiles')
+        private_json(catalog_file, {'modelPicker': {'replaceBuiltInOptions': True, 'options': options}})
+        command += ['--settings', str(catalog_file)]
+    return command
 
 def check_codex_sandbox():
     if not sys.platform.startswith('linux'):
@@ -218,7 +357,7 @@ def check_codex_sandbox():
                          'python3 scripts/install-codex-sandbox.py; an administrator can apply it. '
                          'Sandbox permissions were not relaxed.')
 
-def sync_pi_models(base, model_file, key_override=None):
+def sync_pi_models(base, model_file, key_override=None, *, preview=False, project=None, adopt=(), report=False):
     """Sync the Pi catalog and per-model compaction; never invent missing limits."""
     original = model_file.read_bytes()
     document = json.loads(original)
@@ -244,9 +383,16 @@ def sync_pi_models(base, model_file, key_override=None):
     rows = data.get('data')
     if not isinstance(rows, list) or not rows:
         raise ValueError('Gateway returned no model catalog; configuration was preserved')
+    original_models = {m['id']: m for m in provider.get('models', [])}
+    settings_file = model_file.with_name('settings.json')
+    settings_original = settings_file.read_bytes() if settings_file.exists() else None
+    settings = json.loads(settings_original) if settings_original is not None else {}
+    if report:
+        return pi_effective_table(original_models, {r['id']: r for r in rows}, settings, project)
     existing = {m['id']: dict(m) for m in provider.get('models', [])}
     skipped, retained, unknown, incompatible = [], [], [], []
     compaction_updates = {}
+    compaction_repaired = []
     reasoning_updates, reasoning_conflicts = [], []
     catalog_ids = set()
     for row in rows:
@@ -256,6 +402,11 @@ def sync_pi_models(base, model_file, key_override=None):
         if model_id in catalog_ids:
             raise ValueError('Gateway returned duplicate model IDs; configuration was preserved')
         catalog_ids.add(model_id)
+        route_limit = (row.get('codearts') or {}).get('max_output')
+        if type(route_limit) is not int or route_limit <= 0:
+            route_limit = None
+        if route_limit and model_id in existing and existing[model_id].get('maxTokens'):
+            existing[model_id]['maxTokens'] = min(existing[model_id]['maxTokens'], route_limit)
         compatibility = row.get('client_compatibility') or {}
         if not isinstance(compatibility, dict):
             raise ValueError('Invalid client compatibility metadata; configuration was preserved')
@@ -281,9 +432,6 @@ def sync_pi_models(base, model_file, key_override=None):
             model['maxTokens'] = profile['max_output_tokens']
             compact = profile.get('compaction') or {}
             reserve, keep = compact.get('reserve_tokens'), compact.get('keep_recent_tokens')
-            if (type(reserve) is int and type(keep) is int and reserve >= profile['max_output_tokens']
-                    and 0 <= keep < profile['context_window'] - reserve):
-                compaction_updates['codearts-local/' + model_id] = {'reserveTokens': reserve, 'keepRecentTokens': keep}
         else:
             retained.append(model_id)
         modalities = row.get('input_modalities', profile.get('input_modalities'))
@@ -292,15 +440,23 @@ def sync_pi_models(base, model_file, key_override=None):
         else:
             unknown.append(model_id)
             # Unknown is not an affirmative image guarantee. Report it explicitly.
-            model.setdefault('input', ['text'])
+            if row.get('provider') == 'unified':
+                model['input'] = ['text']
+            else:
+                model.setdefault('input', ['text'])
         reasoning_status = apply_pi_reasoning(model, row.get('reasoning_control', profile.get('reasoning_control')))
         if reasoning_status == 'enabled':
             reasoning_updates.append(model_id)
         elif reasoning_status == 'manual_conflict':
             reasoning_conflicts.append(model_id)
         existing[model_id] = apply_pi_model_settings(model)
+        if route_limit:
+            model['maxTokens'] = min(model['maxTokens'], route_limit)
         if reasoning_status == 'enabled' and limits:
-            existing[model_id]['maxTokens'] = min(existing[model_id]['maxTokens'], profile['max_output_tokens'])
+            existing[model_id]['maxTokens'] = min(existing[model_id]['maxTokens'], profile.get('automatic_output_limit', profile['max_output_tokens']))
+        if (limits and type(reserve) is int and type(keep) is int and reserve >= profile['max_output_tokens']
+                and 0 <= keep < profile['context_window'] - reserve):
+            compaction_updates['codearts-local/' + model_id] = pi_compaction_settings(profile, existing[model_id])
     if reasoning_updates:
         require_pi_thinking_map()
     # Withdraw our generated controls for entries no longer in this catalog.
@@ -308,23 +464,40 @@ def sync_pi_models(base, model_file, key_override=None):
         if apply_pi_reasoning(existing[model_id], None) == 'manual_conflict':
             reasoning_conflicts.append(model_id)
     provider['models'] = list(existing.values())
-    settings_file = model_file.with_name('settings.json')
-    settings_original = settings_file.read_bytes() if settings_file.exists() else None
-    settings = json.loads(settings_original) if settings_original is not None else {}
+    conflicts, differences = [], []
     if compaction_updates:
         if not isinstance(settings, dict) or not isinstance(settings.get('compaction', {}), dict):
             raise ValueError('Invalid Pi compaction settings; configuration was preserved')
         overrides = settings.setdefault('compaction', {}).setdefault('modelOverrides', {})
         if not isinstance(overrides, dict):
             raise ValueError('Invalid Pi model overrides; configuration was preserved')
-        for model_id, values in compaction_updates.items():
-            override = overrides.setdefault(model_id, {})
-            if not isinstance(override, dict):
-                raise ValueError('Invalid Pi model override; configuration was preserved')
-            for field, value in values.items():
-                override.setdefault(field, value)
+        for model_id, (values, obsolete) in compaction_updates.items():
+            short_id = model_id.split('/', 1)[1]
+            before = dict(overrides.get(model_id, {}))
+            status = apply_pi_compaction_override(overrides, model_id, values, obsolete, existing[short_id], short_id in adopt)
+            if status == 'repaired':
+                compaction_repaired.append(model_id)
+            if status == 'conflict':
+                conflicts.append(model_id)
+            if any(before.get(k) != v for k, v in values.items()):
+                differences.append({'model': model_id, 'existing': before, 'recommended': values, 'status': status})
+    if preview:
+        budget_changes = [
+            {'model': ident, 'old_window': old.get('contextWindow'), 'window': m.get('contextWindow'),
+             'old_output': old.get('maxTokens'), 'output': m.get('maxTokens')}
+            for ident, m in existing.items() for old in [original_models.get(ident, {})]
+            if (old.get('contextWindow'), old.get('maxTokens')) != (m.get('contextWindow'), m.get('maxTokens'))
+        ]
+        return {'differences': differences, 'budget_changes': budget_changes, 'conflicts': conflicts, 'models': len(existing)}
     if model_file.read_bytes() != original or (settings_file.read_bytes() if settings_file.exists() else None) != settings_original:
         raise ValueError('Pi configuration changed during sync; retry without overwriting it')
+    if document == json.loads(original) and settings == (json.loads(settings_original) if settings_original else {}):
+        return {'config': str(model_file), 'models': len(existing), 'backup': None, 'settings_backup': None,
+                'compaction_repaired': [], 'compaction_updated': [], 'compaction_conflicts': conflicts,
+                'reasoning_updated': reasoning_updates, 'reasoning_manual_conflicts': reasoning_conflicts,
+                'retained_existing_limits': retained, 'skipped_missing_limits': skipped,
+                'unknown_image_capability': unknown, 'skipped_incompatible': incompatible,
+                'retained_not_in_catalog': sorted(set(existing) - catalog_ids), 'thinking_notice': None}
     backup = model_file.with_name(model_file.name + '.before-sync-' + str(time.time_ns()) + '.bak')
     fd = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, 'wb') as stream:
@@ -356,7 +529,70 @@ def sync_pi_models(base, model_file, key_override=None):
             'reasoning_updated': reasoning_updates, 'reasoning_manual_conflicts': reasoning_conflicts,
             'thinking_notice': 'Pi adjusts unavailable saved levels to an available level; check /thinking after switching models' if reasoning_updates else None,
             'compaction_updated': sorted(compaction_updates),
+            'compaction_repaired': sorted(compaction_repaired), 'compaction_conflicts': conflicts,
             'settings_backup': str(settings_backup) if settings_backup else None}
+
+def pi_effective_table(models, rows, settings, project):
+    """Pi resolves each field from the merged global/project settings, then built-ins."""
+    project_path = Path(project or Path.cwd()) / '.pi' / 'settings.json'
+    project_settings = json.loads(project_path.read_text()) if project_path.exists() else {}
+    ids = sorted(models.keys() | rows.keys())
+    table = [f'# Pi 压缩参数 · {time.strftime("%Y-%m-%d %H:%M:%S")} · {len(ids)} 个条目',
+             '', f'项目目录 `{Path(project or Path.cwd()).resolve()}`。数值单位为 token，重载后生效。',
+             '', '| 模型 | 目录 | 规格依据 | 窗口 | 输出 | 预留 | 触发 | 保留历史 | 自动压缩 | 状态 | 网关推荐门槛 |',
+             '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |']
+    for ident in ids:
+        key = 'codearts-local/' + ident
+        model, row = models.get(ident, {}), rows.get(ident, {})
+        profile = row.get('client_profile') or {}
+        ordinary = {'enabled': True, 'reserveTokens': 16384, 'keepRecentTokens': 20000}
+        override = {}
+        for config in (settings, project_settings):
+            compact = config.get('compaction', {})
+            ordinary.update({k: compact[k] for k in ordinary if k in compact})
+            override.update(compact.get('modelOverrides', {}).get(key, {}))
+        reserve = override.get('reserveTokens', ordinary['reserveTokens'])
+        keep = override.get('keepRecentTokens', ordinary['keepRecentTokens'])
+        win = model.get('contextWindow', profile.get('context_window'))
+        output = model.get('maxTokens', profile.get('max_output_tokens'))
+        threshold = win - reserve if win else None
+        state = '仅本地' if not row else ('已同步' if model else '待同步')
+        if (row.get('client_compatibility') or {}).get('exportable') is False:
+            state = '目录受限'
+        status = '参数缺失' if not win or not output else (
+            '检查预留' if reserve < output + 4096 or threshold <= keep else '正常')
+        cells = [ident, state, profile.get('context_basis', '本地配置'), win, output, reserve,
+                 threshold, keep, '开' if ordinary['enabled'] else '关', status, (profile.get('compaction') or {}).get('trigger_tokens')]
+        table.append('| ' + ' | '.join(str(c if c is not None else '—').replace('|', r'\|').replace('\n', ' ') for c in cells) + ' |')
+    return '\n'.join(table)
+
+
+def configure_pi_discovery(model_file):
+    target = model_file.expanduser().parent / 'extensions' / 'codearts-models.ts'
+    if target.is_file() and not target.is_symlink():
+        installed = target.read_bytes()
+        if installed == PI_MODELS_EXTENSION.encode():
+            return target
+        # Upgrade only the unmodified prior release, keeping local edits intact.
+        if hashlib.sha256(installed).hexdigest() in (PREVIOUS_PI_DISCOVERY, '9f631acefd9e753ec46291bb3c6bd3df0ba886e628156235aead4306d4a17b78'):
+            with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as tmp:
+                tmp.write(PI_MODELS_EXTENSION.encode())
+            stage = Path(tmp.name)
+            try:
+                if target.read_bytes() != installed:
+                    raise ValueError(f'Existing extension changed during sync: {target}')
+                stage.replace(target)
+            finally:
+                stage.unlink(missing_ok=True)
+            return target
+    if target.is_symlink() or target.exists():
+        raise ValueError(f'Existing extension differs from project source: {target}')
+    if not target.exists():
+        target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        with target.open('x') as stream:
+            stream.write(PI_MODELS_EXTENSION)
+    return target
+
 
 def configure_pi_search(model_file, install):
     """Install only the opt-in extension. Provider keys stay in Pi's registry."""
@@ -398,20 +634,35 @@ def main():
     search = parser.add_mutually_exclusive_group()
     search.add_argument('--install-web-search', action='store_true')
     search.add_argument('--remove-web-search', action='store_true')
+    parser.add_argument('--install-model-sync', action='store_true', help='Pi: enable live catalog refresh in the existing provider')
     parser.add_argument('--sync-models', action='store_true', help='Pi: back up and sync the active catalog and per-model compaction without launching')
+    parser.add_argument('--preview-sync', action='store_true', help='Pi: show proposed compaction changes without writing')
+    parser.add_argument('--compaction-report', action='store_true', help='Pi: print the current effective parameter table')
+    parser.add_argument('--project', type=Path, default=Path.cwd(), help='Project directory for Pi settings in the report')
+    parser.add_argument('--adopt-compaction', action='append', default=[], metavar='MODEL', help='Apply recommended compaction to this exact model during sync')
     parser.add_argument('--pi-models-file', type=Path, default=Path.home()/'.pi/agent/models.json')
+    parser.add_argument('--codex-catalog', choices=['remote', 'file'], default='remote',
+                        help='Codex model discovery mode (older gateways use file mode)')
     parser.add_argument('--check-sandbox', action='store_true', help='Also validate the native Codex sandbox without a model request')
     parser.add_argument('--check', action='store_true', help='Validate connectivity and write client profile without launching a model request')
     args = parser.parse_args(argv[:split])
+    if args.install_model_sync:
+        if args.client != 'pi': raise ValueError('--install-model-sync is only for Pi')
+        print(configure_pi_discovery(args.pi_models_file))
+        return 0
     if args.install_web_search or args.remove_web_search:
         if args.client != 'pi': raise ValueError('Web search extension requires Pi')
         print(configure_pi_search(args.pi_models_file, args.install_web_search))
         return 0
     base = normalize_url(args.url)
     env = os.environ.copy()
-    if args.sync_models:
+    if args.adopt_compaction and not (args.sync_models or args.preview_sync):
+        raise ValueError('--adopt-compaction requires --sync-models or --preview-sync')
+    if args.sync_models or args.preview_sync or args.compaction_report:
         if args.client != 'pi': raise ValueError('--sync-models is only for Pi')
-        print(json.dumps(sync_pi_models(base, args.pi_models_file.expanduser(), env.get('CODEARTS_API_KEY')), ensure_ascii=False, indent=2))
+        result = sync_pi_models(base, args.pi_models_file.expanduser(), env.get('CODEARTS_API_KEY'),
+                                preview=args.preview_sync, project=args.project, adopt=args.adopt_compaction, report=args.compaction_report)
+        print(result if args.compaction_report else json.dumps(result, ensure_ascii=False, indent=2))
         return 0
     key = env.get('CODEARTS_API_KEY')
     if not key:
@@ -456,7 +707,23 @@ def main():
         raise ValueError('Unsupported client profile')
     suffix = hashlib.sha256(base.encode()).hexdigest()[:12]
     config_dir = (args.config_dir or (Path.home() / '.config' / 'codearts2api' / 'clients' / suffix)).resolve()
-    command = build_launch(args.client, base, profile, config_dir, env)
+    rows = None
+    if args.client == 'claude' or (args.client == 'codex' and
+            (args.codex_catalog == 'file' or not profile.get('codex', {}).get('remote_model_catalog'))):
+        try:
+            rows = fetch_catalog(base, key)
+        except (OSError, ValueError) as exc:
+            if args.client == 'codex' and args.codex_catalog == 'file':
+                raise
+            # Older gateways can still launch the explicitly authorized startup model.
+            status = exc.code if isinstance(exc, urllib.error.HTTPError) else type(exc).__name__
+            print(f'Model catalog unavailable ({status}). Using the startup profile only.', file=sys.stderr)
+    with tempfile.TemporaryDirectory(prefix='codearts-client-') as temp:
+        command = build_launch(args.client, base, profile, config_dir, env, rows, Path(temp) / 'models.json')
+        return run_client(args, command, extra, env, key, profile)
+
+
+def run_client(args, command, extra, env, key, profile):
     if args.client == 'claude' and '--bare' in extra:
         env['ANTHROPIC_API_KEY'] = key
         env.pop('ANTHROPIC_AUTH_TOKEN', None)

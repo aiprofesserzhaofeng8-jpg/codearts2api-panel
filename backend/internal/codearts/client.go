@@ -3,6 +3,7 @@ package codearts
 import (
 	"bufio"
 	"bytes"
+	"codearts2api/internal/egress"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -207,8 +208,11 @@ func (c *Client) do(ctx context.Context, sess *Session, method, host, path strin
 		for k, v := range signed {
 			req.Header.Set(k, v)
 		}
-		resp, err := c.HTTP.Do(req)
+		resp, err := egress.Do(c.HTTP, req)
 		if err != nil {
+			if failure := egress.Failure(err); failure != nil {
+				return nil, failure
+			}
 			lastErr = err
 			continue
 		}

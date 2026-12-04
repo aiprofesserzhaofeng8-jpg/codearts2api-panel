@@ -1,0 +1,6 @@
+#!/bin/sh
+# Keep the CodeArts picker, settings and sessions in their own Claude profile.
+set -eu
+script_dir=$(dirname "$(realpath "$0")")
+export CLAUDE_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/codearts2api/claude"
+exec python3 "$script_dir/connect-client.py" claude -- "$@"

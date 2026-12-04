@@ -23,14 +23,17 @@ export function mountProtocolSettings(): void {
   const select = element<HTMLSelectElement>('accountProtocol');
   const save = element<HTMLButtonElement>('accountProtocolSave');
   const cancel = element<HTMLButtonElement>('accountProtocolCancel');
+  const close = element<HTMLButtonElement>('accountProtocolClose');
   const errorNode = element('accountProtocolError');
-  listen(cancel, 'click', () => { if (!busy) dialog.close(); });
+  const dismiss = () => { if (!busy) dialog.close(); };
+  listen(close, 'click', dismiss);
+  listen(cancel, 'click', dismiss);
   listen(dialog, 'cancel', e => { if (busy) e.preventDefault(); });
   listen(save, 'click', async () => {
     if (!account || busy) return;
     if (!select.value) { dialog.close(); return; }
     const id = account.id;
-    busy = true; select.disabled = save.disabled = cancel.disabled = true;
+    busy = true; select.disabled = save.disabled = cancel.disabled = close.disabled = true;
     errorNode.textContent = '';
     try {
       const result = await api('/admin/api/accounts', {method:'POST', body:{action:'protocol',id,api_protocol:select.value}});
@@ -38,7 +41,7 @@ export function mountProtocolSettings(): void {
       dialog.close(); await refresh();
     } catch (error) {
       if (!isAbortError(error)) errorNode.textContent = error instanceof Error ? error.message : String(error);
-    } finally { busy = false; select.disabled = save.disabled = cancel.disabled = false; }
+    } finally { busy = false; select.disabled = save.disabled = cancel.disabled = close.disabled = false; }
   });
   cleanup(() => { account = undefined; dialog.close(); });
 }

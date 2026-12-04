@@ -55,9 +55,8 @@ func TestClientReferenceAliasesReachClientPolicies(t *testing.T) {
 			}
 			m.ID, m.Provider, m.Scope = provider.ModelID(tc.platform, tc.scope, tc.id), tc.platform, tc.scope
 			p, ok, evidence := sourceClientPolicy(m, nil)
-			// The existing summary-policy contract reserves 4096 tokens plus
-			// a 1024-token minimum input when output equals the whole window.
-			if !ok || p.ContextWindow != tc.context || p.MaxOutputTokens != min(tc.output, tc.context-5120) || evidence.Basis != "public_registry" {
+			// The published source limit survives the smaller automatic output budget.
+			if !ok || p.ContextWindow != tc.context || p.DirectoryOutputLimit != tc.output || p.MaxOutputTokens != min(tc.output, 65536, tc.context-tc.context/3-4096) || evidence.Basis != "public_registry" {
 				t.Fatal("client still received compatibility defaults", p, evidence)
 			}
 			if got := SourceClientCompatibility(m, &p, nil); !got.Exportable {
@@ -117,7 +116,7 @@ func TestReferencesEnrichOnlyExistingModelsAndAreCachedOffInferencePath(t *testi
 		t.Fatal("public reference altered raw upstream limits/capabilities", m)
 	}
 	p, ok, evidence := sourceClientPolicy(m, nil)
-	if !ok || p.ContextWindow != 1000000 || p.MaxOutputTokens != 131072 || evidence.Basis != "public_registry" || evidence.ProviderMaxOutput != 0 {
+	if !ok || p.ContextWindow != 1000000 || p.DirectoryOutputLimit != 131072 || p.MaxOutputTokens != 65536 || evidence.Basis != "public_registry" || evidence.ProviderMaxOutput != 0 {
 		t.Fatal("published limits or provenance lost", p, evidence)
 	}
 	if _, ok := directory.ResolveRaw("workbuddy/cn/future-model"); ok {
@@ -309,5 +308,18 @@ func TestBundledReferenceOfflineAndPrecedence(t *testing.T) {
 	unknown := r.withClientReferences(provider.Trae, "cn", []provider.Model{{ID: "custom_model_1M", Name: "custom_model_1M"}})[0]
 	if unknown.ClientReference != nil {
 		t.Fatal("bundled reference guessed an internal model identity")
+	}
+}
+
+func TestKiroPublicReferenceRespectsRegionalOutputLimit(t *testing.T) {
+	for _, tc := range []struct{ regional, reference, want int }{
+		{64000, 128000, 64000}, {128000, 32000, 32000}, {0, 128000, 128000},
+	} {
+		m := provider.Model{ID: "kiro/us-east-1/claude-opus-5", Name: "Opus", Provider: provider.Kiro,
+			Context: 200000, MaxOutput: tc.regional, ClientReference: &provider.ClientReference{ContextWindow: 1000000, MaxOutputTokens: tc.reference}}
+		p, ok := RecommendClientPolicy(m)
+		if !ok || p.DirectoryOutputLimit != tc.want || p.MaxOutputTokens != min(tc.want, 65536) || p.ContextWindow != 1000000 {
+			t.Fatalf("regional=%d reference=%d policy=%+v", tc.regional, tc.reference, p)
+		}
 	}
 }

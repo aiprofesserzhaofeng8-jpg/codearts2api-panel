@@ -1,6 +1,7 @@
 package mobileclaw
 
 import (
+	"codearts2api/internal/testproxy"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -59,7 +60,11 @@ func TestRefreshIndependentSession(t *testing.T) {
 			c := New()
 			c.Origin = srv.URL
 			raw, _ := json.Marshal(a)
-			updated, err := c.Refresh(t.Context(), raw)
+			ctx := t.Context()
+			if mode != "import" {
+				ctx = testproxy.Via(t)
+			}
+			updated, err := c.Refresh(ctx, raw)
 			if mode != "ok" {
 				if err == nil || updated != nil {
 					t.Fatal("invalid refresh accepted")

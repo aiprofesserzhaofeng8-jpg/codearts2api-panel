@@ -11,6 +11,8 @@ export function keyExample(client:Client, origin:string, model:string):string {
     const settings = {model_provider:'codearts_gateway',model,
       'model_providers.codearts_gateway.name':'CodeArts gateway',
       'model_providers.codearts_gateway.base_url':base+'/v1',
+      'model_providers.codearts_gateway.model_catalog_url':base+'/v1/models',
+      'features.api_key_model_discovery':true,
       'model_providers.codearts_gateway.env_key':'CODEARTS_API_KEY',
       'model_providers.codearts_gateway.wire_api':'responses',
       'model_providers.codearts_gateway.requires_openai_auth':false,

@@ -84,7 +84,7 @@ export function loadSettings() {
 }
 function lockSettings(busy) {
     if(!document.querySelector('#tab-settings'))return;
-    document.querySelectorAll('#tab-settings input,#tab-settings select,#tab-settings textarea,#tab-settings button').forEach(el=>el.disabled=busy);
+    document.querySelectorAll('#runtimeSettings :is(input,select,textarea,button)').forEach(el=>el.disabled=busy);
 
 }
 
@@ -155,7 +155,7 @@ on("#saveSettings", function () {
 });
 // 设置表单一旦被编辑就标记为脏，refresh() 不再覆盖它。
 ["input", "change"].forEach(function (evt) {
-    listen(domState.$("#tab-settings"), evt, markSettingsDirty);
+    listen(domState.$("#runtimeSettings"), evt, markSettingsDirty);
 });
 
 }

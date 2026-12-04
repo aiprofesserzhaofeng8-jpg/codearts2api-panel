@@ -7,15 +7,35 @@ import { listen } from '../../shared/lifecycle';
 import { api } from '../../api/client';
 import { fillKeyGroupSelect } from '../groups/controller';
 import { refresh } from '../../shared/refresh';
+import { reactive } from 'vue';
+import { paginateRows } from '../../shared/pagination';
+import { serverState } from '../../shared/read-model';
+export const keyFilters = reactive({ query: '', group: '', ref: '' });
+export const keyPager = reactive({ page: 1, size: 20, total: 0 });
+export function changeKeyPage(page, size) {
+    Object.assign(keyPager, { page, size });
+    if (serverState.data) renderKeys(serverState.data);
+    domState.$('#tab-keys .table-wrap').scrollTo(0, 0);
+}
 const keysState = {};
 keysState.editingKeyGroup = "";
 keysState.keyGroupSaving = false;
 export function renderKeys(d) {
     var tb = domState.$("#keys");
     tb.textContent = "";
-    var keys = d.keys || [];
+    const query = keyFilters.query.trim().toLowerCase();
+    const groupIDs = new Set((d.groups || []).map(group => group.id));
+    const filtered = (d.keys || []).filter(key => {
+        if (keyFilters.group === 'unbound' && groupIDs.has(key.group_id)) return false;
+        if (keyFilters.group && keyFilters.group !== 'unbound' && key.group_id !== keyFilters.group) return false;
+        return !query || (key.name || tr("未命名密钥")).toLowerCase().includes(query)
+            || key.key.toLowerCase().includes(query) || (!!keyFilters.ref && key.ref === keyFilters.ref);
+    });
+    const slice = paginateRows(filtered, keyPager.page, keyPager.size);
+    Object.assign(keyPager, { page: slice.page, total: slice.total });
+    const keys = slice.items;
     if (!keys.length) {
-        tb.appendChild(emptyRow(7, tr("暂无密钥")));
+        tb.appendChild(emptyRow(7, d.keys?.length ? tr("没有匹配的密钥") : tr("暂无密钥")));
         return;
     }
     keys.forEach(function (k) {
@@ -129,6 +149,8 @@ export function openKeyBudget(k) {
 }
 
 export function mountKeys() {
+    Object.assign(keyFilters, { query: '', group: '', ref: '' });
+    Object.assign(keyPager, { page: 1, size: 20, total: 0 });
 on("#keyCreateClose", closeKeyCreate);
 on("#keyCreateCancel", closeKeyCreate);
 listen(domState.$("#keyCreateDialog"), "cancel", function (e) { e.preventDefault(); closeKeyCreate(); });

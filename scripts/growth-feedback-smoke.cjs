@@ -1,3 +1,4 @@
+const {selectUpstream}=require('./account-onboarding-helpers.cjs');
 // Isolated browser regression: no real credentials, models or reward requests.
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -35,7 +36,7 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   });
   await page.goto((process.env.CODEARTS_TEST_BASE||'http://127.0.0.1:19091')+'/#accounts');
   await page.locator('#accounts tr[data-state]').first().waitFor();
-  await page.locator('#accountProvider').selectOption('workbuddy');await page.locator('#accountGrowth').click();
+  await selectUpstream(page, 'accountProvider', 'workbuddy');await page.locator('#accountGrowth').click();
   const idle=()=>page.waitForFunction(()=>!document.querySelector('#growthRefresh').disabled);
   await idle();assert.equal(reads,1);assert.equal(accepts+runs,0);
   await page.locator('[data-task-code="chat_5"]').scrollIntoViewIfNeeded();

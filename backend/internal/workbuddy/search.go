@@ -3,6 +3,7 @@ package workbuddy
 
 import (
 	"bytes"
+	"codearts2api/internal/egress"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -54,7 +55,7 @@ func (c *Client) Search(ctx context.Context, credentials json.RawMessage, input 
 			req.Header.Set(header, value)
 		}
 	}
-	resp, err := c.HTTP.Do(req)
+	resp, err := egress.Do(c.HTTP, req)
 	if err != nil {
 		return nil, fmt.Errorf("WorkBuddy 搜索连接失败：%T", err)
 	}

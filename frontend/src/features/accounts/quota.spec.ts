@@ -45,6 +45,6 @@ describe('provider quota presentation', () => {
   });
   it('treats upstream labels as text', () => {
     const el = render({ available: true, kind: 'credits', package_name: '<img src=x onerror=alert(1)>', windows: [{ id: 'plan', name: '<script>alert(1)</script>', unit: 'credits', used: 1 }] });
-    expect(el.querySelector('img,script')).toBeNull(); expect(el.textContent).toContain('<img');
+    expect(el.querySelector('img,script')).toBeNull(); expect(el.textContent).toContain('<script>alert(1)</script>');
   });
 });

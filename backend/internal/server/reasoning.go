@@ -66,11 +66,16 @@ func unsupportedReasoning(i provider.ReasoningIntent) error {
 }
 
 // Public metadata contains only the model projection already scoped by routing.
-func addReasoningProfile(out map[string]any, model provider.Model, p *config.ModelPolicy) {
+func clientReasoningCapability(model provider.Model) *provider.ReasoningCapability {
 	cap := model.Reasoning
 	if model.Source != "mapping" {
 		cap = provider.VerifiedReasoning(model.ID)
 	}
+	return cap
+}
+
+func addReasoningProfile(out map[string]any, model provider.Model, p *config.ModelPolicy) {
+	cap := clientReasoningCapability(model)
 	mode := "legacy"
 	effort := ""
 	if p != nil && p.ReasoningPolicy.Mode == "validated" {

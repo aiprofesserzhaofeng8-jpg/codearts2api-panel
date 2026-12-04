@@ -136,7 +136,7 @@ func (s *Server) blockingChat(w http.ResponseWriter, r *http.Request, body []byt
 	if err != nil {
 		e := apierr.From(err)
 		s.record(r.Context(), key, acct, model.ID, false, e.Status, start, promptLen, 0, err)
-		writeErr(w, e.Status, err.Error(), e.OpenAI, apierr.Reason(err))
+		writeAPIErr(w, errOpenAI, err)
 		return
 	}
 
@@ -196,12 +196,13 @@ func (s *Server) streamChat(w http.ResponseWriter, r *http.Request, body []byte,
 	if !started {
 		// 上游连一次都没成功：按普通错误返回，客户端能拿到明确的状态码
 		e := apierr.From(err)
-		msg := "全部账号均不可用"
-		if err != nil {
-			msg = err.Error()
-		}
+
 		s.record(r.Context(), key, acct, model.ID, true, e.Status, start, promptLen, outLen, err)
-		writeErr(w, e.Status, msg, e.OpenAI, apierr.Reason(err))
+		if err == nil {
+			writeErr(w, e.Status, "全部账号均不可用", e.OpenAI)
+		} else {
+			writeAPIErr(w, errOpenAI, err)
+		}
 		return
 	}
 
@@ -228,6 +229,7 @@ func (s *Server) streamChat(w http.ResponseWriter, r *http.Request, body []byte,
 // 上游对个别模型（实测 glm-5.3）的非流式接口只回一个空 body 的 400，
 // 这里检测到该特征后自动改用「流式 + 本地聚合」，对客户端保持非流式语义。
 func (s *Server) chatOnce(ctx context.Context, acct *accounts.Account, model registry.Model, body []byte) ([]byte, error) {
+	ctx = s.accountContext(ctx, acct)
 	if mappedPlan(ctx) != nil {
 		var err error
 		model, body, err = s.prepareMappedAttempt(ctx, acct, model, body)

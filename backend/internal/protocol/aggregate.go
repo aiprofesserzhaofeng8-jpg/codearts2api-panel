@@ -37,22 +37,24 @@ func AggregateSSE(chunks [][]byte) ([]byte, error) {
 		order                              []int
 	}
 	var (
-		id          string
-		model       string
-		created     int64
-		usage       json.RawMessage
-		choices     = map[int]*choiceState{}
-		choiceOrder []int
+		id            string
+		model         string
+		resolvedModel string
+		created       int64
+		usage         json.RawMessage
+		choices       = map[int]*choiceState{}
+		choiceOrder   []int
 	)
 
 	for _, raw := range chunks {
 		var c struct {
-			Error   json.RawMessage `json:"error"`
-			ID      string          `json:"id"`
-			Object  string          `json:"object"`
-			Created int64           `json:"created"`
-			Model   string          `json:"model"`
-			Choices []struct {
+			Error         json.RawMessage `json:"error"`
+			ID            string          `json:"id"`
+			Object        string          `json:"object"`
+			Created       int64           `json:"created"`
+			Model         string          `json:"model"`
+			ResolvedModel string          `json:"resolved_model_id"`
+			Choices       []struct {
 				Index int `json:"index"`
 				Delta struct {
 					Refusal            *string           `json:"refusal"`
@@ -87,6 +89,9 @@ func AggregateSSE(chunks [][]byte) ([]byte, error) {
 		}
 		if model == "" {
 			model = c.Model
+		}
+		if c.ResolvedModel != "" {
+			resolvedModel = c.ResolvedModel
 		}
 		if created == 0 {
 			created = c.Created
@@ -209,6 +214,9 @@ func AggregateSSE(chunks [][]byte) ([]byte, error) {
 		"created": created,
 		"model":   model,
 		"choices": outputChoices,
+	}
+	if resolvedModel != "" {
+		resp["resolved_model_id"] = resolvedModel
 	}
 	if len(usage) > 0 {
 		resp["usage"] = usage

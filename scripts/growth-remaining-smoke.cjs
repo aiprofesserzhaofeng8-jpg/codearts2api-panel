@@ -1,3 +1,4 @@
+const {selectUpstream}=require('./account-onboarding-helpers.cjs');
 // All APIs intercepted: verify the remaining-task UI without upstream actions.
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
 (async()=>{const browser=await chromium.launch({channel:'chrome',headless:true});try{
@@ -15,7 +16,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
   if(url.pathname.endsWith('/tasks/run')){const body=route.request().postDataJSON();posts.push(body.task_code);const t=tasks.find(t=>t.task_code===body.task_code);assert.ok(t.auto_supported);t.claimed=true;t.current=t.target;t.accept_status='claimed';result={state:'claimed',tasks};}
   await route.fulfill({json:result});
  });
- await page.goto((process.env.CODEARTS_TEST_BASE||'http://127.0.0.1:19092')+'/#accounts');await page.locator('#accounts tr').first().waitFor();await page.locator('#accountProvider').selectOption('workbuddy');await page.locator('#accountGrowth').click();await page.waitForFunction(()=>!document.querySelector('#growthRefresh').disabled);
+ await page.goto((process.env.CODEARTS_TEST_BASE||'http://127.0.0.1:19092')+'/#accounts');await page.locator('#accounts tr').first().waitFor();await selectUpstream(page, 'accountProvider', 'workbuddy');await page.locator('#accountGrowth').click();await page.waitForFunction(()=>!document.querySelector('#growthRefresh').disabled);
  const manual=page.locator('[data-task-code="wb_wechat_oa_subscribe_task"]');assert.match(await manual.textContent(),/本人关注公众号满 24 小时/);assert.equal(await manual.getByRole('button',{name:'执行任务',exact:true}).count(),0);
  await page.locator('#growthRunAll').click();await page.waitForFunction(()=>!document.querySelector('#growthRefresh').disabled);
  assert.deepEqual(posts,['template_5','Library_read','expert_5']);assert.deepEqual(errors,[]);

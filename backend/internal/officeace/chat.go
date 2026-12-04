@@ -2,6 +2,7 @@ package officeace
 
 import (
 	"bytes"
+	"codearts2api/internal/egress"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -103,7 +104,7 @@ func (c *Client) Stream(ctx context.Context, raw json.RawMessage, r provider.Req
 	req.Header.Set("Accept", "text/event-stream")
 	req.Header.Set("User-Agent", "codearts2api-panel/officeace")
 
-	resp, err := c.HTTP.Do(req)
+	resp, err := egress.Do(c.HTTP, req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()

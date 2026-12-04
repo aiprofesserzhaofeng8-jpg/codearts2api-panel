@@ -17,10 +17,20 @@ const fs = require('node:fs');
       if (width < 640) await page.locator('#consoleMenuToggle').click();
       await page.locator('#adminNavigation button[data-tab="settings"]').click();
       const area=page.locator('#externalSearch'), dialog=area.locator('dialog');
+      const missingClose = await page.locator('dialog').evaluateAll(dialogs => dialogs
+        .filter(el => {
+          const buttons = el.querySelectorAll('button.close-button');
+          return buttons.length !== 1 || buttons[0].textContent.trim() !== '×' || !buttons[0].getAttribute('aria-label');
+        })
+        .map(el => el.id || el.getAttribute('aria-labelledby')));
+      assert.deepEqual(missingClose, []);
       await area.locator('.card-head button').last().click();
       fs.mkdirSync('artifacts/search',{recursive:true});
       await dialog.screenshot({path:'artifacts/search/editor-'+locale+'.png'});
       await dialog.locator('input').first().fill('Research '+locale);
+      await dialog.locator('select').first().selectOption('brave');
+      await dialog.locator('input[type=number]').fill('25');
+      await dialog.locator('input[type=datetime-local]').fill('2036-03-15T10:30');
       await dialog.locator('input[type=password]').fill('fixture-search-secret');
       await dialog.locator('button.primary').click();
       const row=area.locator('tbody tr').filter({hasText:'Research '+locale});
@@ -35,13 +45,23 @@ const fs = require('node:fs');
 
       await row.locator('td').last().locator('button').nth(2).click();
       await row.locator('td').nth(3).locator('button:enabled').click();
+      await row.locator('td').nth(3).getByRole('button',{name:locale.startsWith('en')?'Clear default':'取消默认',exact:true}).waitFor();
       const data=await (await ctx.request.get(base+'/admin/api/search-services')).json();
       const chosen=data.services.find(s=>s.name==='Research '+locale);
       assert.ok(chosen?.enabled && chosen.api_key_set && chosen.id===data.default_service_id);
+      assert.ok(chosen.provider==='brave' && chosen.monthly_quota===25 && chosen.expires_at>0);
+      const autoSaved=page.waitForResponse(r=>r.url().endsWith('/search-services/default') && r.request().method()==='PUT');
+      await area.locator('.pool-mode input').check();
+      assert.equal((await autoSaved).status(),200);
+      assert.equal((await (await ctx.request.get(base+'/admin/api/search-services')).json()).default_service_id,'auto');
       assert.ok(!JSON.stringify(data).includes('fixture-search-secret'));
       await row.locator('td').last().locator('button').nth(1).click();
       assert.equal(await dialog.locator('input[type=password]').inputValue(),'');
-      await dialog.locator('button[type=button]').click();
+      const close = dialog.getByRole('button', {name: locale.startsWith('en') ? 'Close' : '关闭', exact: true});
+      assert.equal(await close.innerText(), '×');
+      await close.focus();
+      await close.press('Enter');
+      await dialog.waitFor({state:'hidden'});
       await area.scrollIntoViewIfNeeded();
       await area.screenshot({path:'artifacts/search/settings-'+locale+'.png'});
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

@@ -21,6 +21,7 @@ type RewardStore interface {
 	SaveDailyReward(string, string, string, string, bool, int64) error
 }
 type RewardOperations struct {
+	Context       func(context.Context, *accounts.Account) context.Context
 	Native        func(context.Context, *accounts.Account) (string, error)
 	Provider      func(context.Context, *accounts.Account) (provider.Adapter, json.RawMessage, error)
 	Registry      *provider.Registry
@@ -68,6 +69,9 @@ func (s *Rewards) Status(ctx context.Context, a *accounts.Account, ops RewardOpe
 	if a.LastClaimDate == today {
 		return provider.RewardResult{State: "already_claimed", Message: "今日签到已在本网关确认"}, nil
 	}
+	if ops.Context != nil {
+		ctx = ops.Context(ctx, a)
+	}
 	adapter, raw, err := ops.Provider(ctx, a)
 	if err != nil {
 		return provider.RewardResult{}, err
@@ -102,6 +106,9 @@ func (s *Rewards) claimProviderDaily(ctx context.Context, a *accounts.Account, t
 	}
 	if latest.NextClaimAt > time.Now().Unix() {
 		return "", fmt.Errorf("该账号签到暂处于等待期，请在 %s 后重试", time.Unix(latest.NextClaimAt, 0).In(rewardLocation).Format("15:04:05"))
+	}
+	if ops.Context != nil {
+		ctx = ops.Context(ctx, latest)
 	}
 	adapter, raw, err := ops.Provider(ctx, latest)
 	result := provider.RewardResult{}

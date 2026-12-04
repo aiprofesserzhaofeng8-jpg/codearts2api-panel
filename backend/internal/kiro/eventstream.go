@@ -27,7 +27,7 @@ func readFrame(r io.Reader) (map[string]string, []byte, error) {
 	}
 	total, hlen := binary.BigEndian.Uint32(pre[:4]), binary.BigEndian.Uint32(pre[4:8])
 	if crc32.ChecksumIEEE(pre[:8]) != binary.BigEndian.Uint32(pre[8:]) || total < 16 || total > 8<<20 || hlen > 128<<10 || hlen > total-16 {
-		return nil, nil, broken()
+		return nil, nil, brokenStream("帧长度或前导校验错误")
 	}
 	data := make([]byte, total-12)
 	if _, e = io.ReadFull(r, data); e != nil {
@@ -37,7 +37,7 @@ func readFrame(r io.Reader) (map[string]string, []byte, error) {
 	_, _ = hash.Write(pre[:])
 	_, _ = hash.Write(data[:len(data)-4])
 	if hash.Sum32() != binary.BigEndian.Uint32(data[len(data)-4:]) {
-		return nil, nil, broken()
+		return nil, nil, brokenStream("帧校验错误")
 	}
 	headers := map[string]string{}
 	b := data[:hlen]
@@ -45,7 +45,7 @@ func readFrame(r io.Reader) (map[string]string, []byte, error) {
 		size := int(b[0])
 		b = b[1:]
 		if size == 0 || len(b) < size+1 {
-			return nil, nil, broken()
+			return nil, nil, brokenStream("头字段长度无效")
 		}
 		name := string(b[:size])
 		typ := b[size]
@@ -66,22 +66,22 @@ func readFrame(r io.Reader) (map[string]string, []byte, error) {
 			length = 16
 		case 6, 7:
 			if len(b) < 2 {
-				return nil, nil, broken()
+				return nil, nil, brokenStream("头字段被截断")
 			}
 			length = int(binary.BigEndian.Uint16(b[:2]))
 			b = b[2:]
 		default:
-			return nil, nil, broken()
+			return nil, nil, brokenStream("头字段类型无效")
 		}
 		if len(b) < length {
-			return nil, nil, broken()
+			return nil, nil, brokenStream("头字段值被截断")
 		}
 		if typ == 7 {
 			if !utf8.Valid(b[:length]) {
-				return nil, nil, broken()
+				return nil, nil, brokenStream("头字段文本无效")
 			}
 			if _, ok := headers[name]; ok {
-				return nil, nil, broken()
+				return nil, nil, brokenStream("重复头字段")
 			}
 			headers[name] = string(b[:length])
 		}
@@ -152,11 +152,11 @@ func convertStream(ctx context.Context, r io.Reader, model string, emit func([]b
 			return upstreamException(code)
 		}
 		if h[":message-type"] != "event" {
-			return broken()
+			return brokenStream("消息类型无效")
 		}
 		var o map[string]json.RawMessage
 		if !utf8.Valid(p) || json.Unmarshal(p, &o) != nil || o == nil {
-			return broken()
+			return brokenStream("事件正文格式无效")
 		}
 		switch h[":event-type"] {
 		case "assistantResponseEvent":
@@ -165,7 +165,7 @@ func convertStream(ctx context.Context, r io.Reader, model string, emit func([]b
 				if b, ok := o[key]; ok {
 					var s string
 					if json.Unmarshal(b, &s) != nil {
-						return broken()
+						return brokenStream("助手内容格式无效")
 					}
 					delta[key] = s
 					if s != "" {
@@ -186,7 +186,7 @@ func convertStream(ctx context.Context, r io.Reader, model string, emit func([]b
 				if b, ok := o[key]; ok {
 					var text string
 					if string(b) == "null" || json.Unmarshal(b, &text) != nil {
-						return broken()
+						return brokenStream("思考内容格式无效")
 					}
 				}
 			}
@@ -203,25 +203,25 @@ func convertStream(ctx context.Context, r io.Reader, model string, emit func([]b
 		case "toolUseEvent":
 			tid, name := field(o, "toolUseId"), field(o, "name")
 			if tid == "" || len(tid) > 256 {
-				return broken()
+				return brokenStream("工具调用 ID 无效")
 			}
 			tool := tools[tid]
 			fresh := tool == nil
 			if fresh {
 				if name == "" || len(name) > 256 || len(tools) >= 128 {
-					return broken()
+					return brokenStream("工具名称或数量无效")
 				}
 				tool = &streamTool{index: len(tools), name: name}
 				tools[tid] = tool
 			} else if tool.stopped || name != "" && name != tool.name {
-				return broken()
+				return brokenStream("工具调用顺序无效")
 			}
 			fragment := ""
 			if b := o["input"]; len(b) > 0 && json.Unmarshal(b, &fragment) != nil {
-				return broken()
+				return brokenStream("工具参数分片格式无效")
 			}
 			if tool.input.Len()+len(fragment) > 4<<20 || toolBytes+len(fragment) > 8<<20 {
-				return broken()
+				return brokenStream("工具参数超过限制")
 			}
 			toolBytes += len(fragment)
 			tool.input.WriteString(fragment)
@@ -234,12 +234,12 @@ func convertStream(ctx context.Context, r io.Reader, model string, emit func([]b
 			}
 			var stopped bool
 			if b := o["stop"]; len(b) > 0 && json.Unmarshal(b, &stopped) != nil {
-				return broken()
+				return brokenStream("工具结束标志无效")
 			}
 			if stopped {
 				var obj map[string]json.RawMessage
 				if json.Unmarshal([]byte(tool.input.String()), &obj) != nil || obj == nil {
-					return broken()
+					return brokenStream("工具参数不完整")
 				}
 				tool.stopped = true
 			}
@@ -266,14 +266,14 @@ func convertStream(ctx context.Context, r io.Reader, model string, emit func([]b
 		}
 	}
 	if !observed {
-		return broken()
+		return brokenStream("响应缺少有效内容")
 	}
 	finish := "stop"
 	if len(tools) > 0 {
 		finish = "tool_calls"
 		for _, tool := range tools {
 			if !tool.stopped {
-				return broken()
+				return brokenStream("工具调用缺少结束事件")
 			}
 		}
 	}
@@ -287,4 +287,8 @@ func convertStream(ctx context.Context, r io.Reader, model string, emit func([]b
 		}
 	}
 	return send(map[string]any{}, finish)
+}
+
+func brokenStream(detail string) error {
+	return &provider.Error{Status: 502, Message: "Kiro 返回了无效或不完整的响应：" + detail}
 }

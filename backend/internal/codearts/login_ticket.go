@@ -1,6 +1,7 @@
 package codearts
 
 import (
+	"codearts2api/internal/egress"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -43,7 +44,7 @@ func (c *Client) ExchangeLoginTicket(ctx context.Context, ticket, secret, versio
 		// Do not follow redirects carrying ticket secrets to another host.
 		client := *c.HTTP
 		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-		resp, err := client.Do(req)
+		resp, err := egress.Do(&client, req)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()

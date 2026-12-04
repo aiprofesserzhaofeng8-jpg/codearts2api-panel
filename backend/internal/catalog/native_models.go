@@ -48,9 +48,14 @@ func constrainNative(model provider.Model, contract *provider.NativeModelContrac
 }
 
 func (p *ModelPlan) sourceCapabilities(model provider.Model) provider.Model {
-	model = reviewedSourceCapabilities(model)
-	model = constrainNative(model, NativeModelContract(model))
-	return constrainNative(model, nativeModelByName(p.Public))
+	source := reviewedSourceCapabilities(model)
+	native, public := NativeModelContract(model), nativeModelByName(p.Public)
+	effective := constrainNative(constrainNative(source, native), public)
+	if p.Selection.ID != "" && effective.ImageInput == "unsupported" && source.ImageInput == "supported" &&
+		(public == nil || native != nil && public.ID == native.ID) && exactSourceEvidence(model).ImageInput == "supported" {
+		effective.ImageInput = "supported"
+	}
+	return effective
 }
 
 // A custom public alias inherits a native specification only when every source

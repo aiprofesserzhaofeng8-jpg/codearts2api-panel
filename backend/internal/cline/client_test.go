@@ -3,6 +3,7 @@ package cline
 import (
 	"codearts2api/internal/accounts"
 	"codearts2api/internal/provider"
+	"codearts2api/internal/testproxy"
 	"context"
 	"encoding/json"
 	"errors"
@@ -128,7 +129,7 @@ func TestStreamUsesChatAndPreservesWalletModel(t *testing.T) {
 			defer s.Close()
 			c := New()
 			c.Origin = s.URL
-			err := c.Stream(context.Background(), rawKey(), provider.Request{Model: model, Body: []byte(`{"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,aGVsbG8="}}]}],"tools":[{"type":"function","function":{"name":"read_file","parameters":{"type":"object"}}}]}`)}, func([]byte) error { return nil })
+			err := c.Stream(testproxy.Via(t), rawKey(), provider.Request{Model: model, Body: []byte(`{"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,aGVsbG8="}}]}],"tools":[{"type":"function","function":{"name":"read_file","parameters":{"type":"object"}}}]}`)}, func([]byte) error { return nil })
 			if err != nil || calls != 1 {
 				t.Fatal(err, calls)
 			}

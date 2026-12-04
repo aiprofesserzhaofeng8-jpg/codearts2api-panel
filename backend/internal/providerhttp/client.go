@@ -5,6 +5,7 @@ package providerhttp
 import (
 	"bufio"
 	"bytes"
+	"codearts2api/internal/egress"
 	"context"
 	"encoding/json"
 	"errors"
@@ -39,16 +40,21 @@ func Failure(name string, status int) error {
 func FailureResponse(name string, resp *http.Response) error {
 	err := Failure(name, resp.StatusCode).(*provider.Error)
 	if resp.StatusCode == 429 || resp.StatusCode == 503 {
-		now := time.Now()
-		value := strings.TrimSpace(resp.Header.Get("Retry-After"))
-		if seconds, e := strconv.ParseInt(value, 10, 64); e == nil && seconds > 0 && seconds <= 7*86400 {
-			err.RetryAt = now.Unix() + seconds
-		} else if at, e := http.ParseTime(value); e == nil && at.After(now) && at.Sub(now) <= 7*24*time.Hour {
-			err.RetryAt = at.Unix()
-		}
+		err.RetryAt = retryTime(resp.Header, time.Now())
 	}
 	return err
 }
+func retryTime(headers http.Header, now time.Time) int64 {
+	value := strings.TrimSpace(headers.Get("Retry-After"))
+	if seconds, err := strconv.ParseInt(value, 10, 64); err == nil && seconds > 0 && seconds <= 7*86400 {
+		return now.Unix() + seconds
+	}
+	if at, err := http.ParseTime(value); err == nil && at.After(now) && at.Sub(now) <= 7*24*time.Hour {
+		return at.Unix()
+	}
+	return 0
+}
+
 func Do(ctx context.Context, client *http.Client, name, method, endpoint string, headers http.Header, body any) (*http.Response, error) {
 	var data []byte
 	var err error
@@ -70,7 +76,7 @@ func Do(ctx context.Context, client *http.Client, name, method, endpoint string,
 	if req.Header.Get("User-Agent") == "" {
 		req.Header.Set("User-Agent", "codearts2api-panel/"+strings.ToLower(name))
 	}
-	resp, err := client.Do(req)
+	resp, err := egress.Do(client, req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()

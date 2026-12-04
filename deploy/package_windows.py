@@ -49,8 +49,12 @@ def build(version, output, go):
             (staging / name).write_bytes((ROOT / name).read_bytes())
         for name, source in (
             ('THIRD-PARTY-MIT.txt', 'licenses/THIRD-PARTY-MIT.txt'),
+            ('SUB2API-SEARCH.md', 'backend/internal/websearch/UPSTREAM.md'),
             ('LICENSE.sub2api', 'backend/internal/catalog/modelmeta/LICENSE'),
             ('COPYING.sub2api', 'backend/internal/catalog/modelmeta/COPYING'),
+            ('SUB2API-EGRESS.md', 'backend/internal/egress/UPSTREAM.md'),
+            ('LICENSE.egress', 'backend/internal/egress/LICENSE'),
+            ('COPYING.egress', 'backend/internal/egress/COPYING'),
             ('SUB2API-METADATA.md', 'backend/internal/catalog/modelmeta/UPSTREAM.md'),
             ('SUB2API-METADATA.json', 'backend/internal/catalog/modelmeta/upstream.json'),
             ('SUB2API-PROTOCOL.md', 'backend/internal/responsescompat/UPSTREAM.md'),

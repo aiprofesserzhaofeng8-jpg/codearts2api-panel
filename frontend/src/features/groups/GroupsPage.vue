@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import CloseButton from '../../components/CloseButton.vue';
 import GroupModelPicker from './GroupModelPicker.vue';
 import RecordToolbar from '../../components/RecordToolbar.vue';
-import { computed, ref } from 'vue';
+import RecordPagination from '../../components/RecordPagination.vue';
+import { paginateRows } from '../../shared/pagination';
+import { computed, ref, watch } from 'vue';
 import { api, isAbortError } from '../../api/client';
 import { serverState } from '../../shared/read-model';
 import { refresh } from '../../shared/refresh';
@@ -16,6 +19,16 @@ const pickerSession = ref(0);
 const query=ref(''), binding=ref('');
 const keyCounts=computed(()=>{const counts=new Map<string,number>();for(const k of serverState.data?.keys??[]){if(k.group_id)counts.set(k.group_id,(counts.get(k.group_id)??0)+1);}return counts;});
 const visibleGroups=computed(()=>groups.value.filter(g=>g.name.toLowerCase().includes(query.value.trim().toLowerCase()) && (!binding.value || (bindingCount(g)>0?'bound':'unbound')===binding.value)));
+const page = ref(1), size = ref(20);
+const groupTable = ref<HTMLElement>();
+const pageRows = computed(() => paginateRows(visibleGroups.value, page.value, size.value));
+watch([query, binding], () => changePage(1, size.value));
+watch(() => pageRows.value.page, current => { page.value = current; });
+function changePage(next: number, count: number) {
+    page.value = next;
+    size.value = count;
+    groupTable.value?.scrollTo(0, 0);
+}
 const selectableModels = computed(() => unifiedModels.value.filter(m => !compatibilityAliases.value[m.id] || draft.value?.unified_models.some(g => g.model_id === m.id)));
 const rawModels = computed(() => (serverState.data?.models ?? []).filter(m => m.source !== 'alias'));
 const rawChoices = computed(() => {
@@ -139,7 +152,7 @@ async function reread() { if (draft.value && confirm(tr('重新读取将丢弃�
 </script>
 <template>
   <section id="tab-groups" role="tabpanel" aria-labelledby="nav-groups">
-    <div class="card">
+    <div class="card record-workspace">
       <div class="card-head">
         <h2>{{tr('账号分组')}}</h2>
       </div>
@@ -148,7 +161,7 @@ async function reread() { if (draft.value && confirm(tr('重新读取将丢弃�
         <template #action><button id="addGroup" class="btn primary" :disabled="busy||opening" @click="open()">{{tr('创建分组')}}</button></template>
       </RecordToolbar>
       <p v-if="listError" class="err-text" role="alert">{{listError}}</p>
-      <div class="table-wrap">
+      <div ref="groupTable" class="table-wrap">
         <table class="admin-record-table">
           <thead>
             <tr>
@@ -159,7 +172,7 @@ async function reread() { if (draft.value && confirm(tr('重新读取将丢弃�
             </tr>
           </thead>
           <tbody id="groups">
-            <tr v-for="g in visibleGroups" :key="g.id">
+            <tr v-for="g in pageRows.items" :key="g.id">
               <td><strong class="record-name">{{g.name}}</strong></td>
               <td>{{g.account_ids?.length??0}}</td>
               <td>{{bindingCount(g)}}</td>
@@ -174,12 +187,13 @@ async function reread() { if (draft.value && confirm(tr('重新读取将丢弃�
           </tbody>
         </table>
       </div>
+      <RecordPagination :label="tr('账号分组')" :total="visibleGroups.length" :page="page" :size="size" @change="changePage" />
     </div>
   </section>
   <dialog ref="dialog" id="groupDialog" class="modal unified-modal" aria-labelledby="groupTitle" @cancel.prevent="close">
     <div class="modal-head">
       <h2 id="groupTitle">{{draft?.id?tr('编辑账号分组'):tr('创建账号分组')}}</h2>
-      <button id="groupClose" class="btn" :disabled="busy" @click="close">{{tr('关闭')}}</button>
+      <CloseButton id="groupClose" :disabled="busy" @click="close" />
     </div>
     <form v-if="draft" @submit.prevent="save">
       <fieldset :disabled="busy" class="unified-fieldset">

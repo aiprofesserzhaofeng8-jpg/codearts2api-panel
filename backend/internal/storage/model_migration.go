@@ -188,6 +188,9 @@ func CheckStateMigration(path string) (ModelMigrationReport, error) {
 	if st.Version >= 12 && st.Version <= StateVersion {
 		r = ModelMigrationReport{FromSchema: st.Version, ToSchema: StateVersion, Definitions: len(st.UnifiedModels), Conflicts: []MigrationIssue{}, Warnings: []MigrationIssue{}}
 		err = validateUnifiedState(&st)
+		if err == nil && st.Version >= 14 {
+			err = st.hydrateProxies()
+		}
 		if err == nil {
 			err = st.ExternalSearch.validate(st.Groups)
 		}

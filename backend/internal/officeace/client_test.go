@@ -1,6 +1,7 @@
 package officeace
 
 import (
+	"codearts2api/internal/testproxy"
 	"context"
 	"encoding/json"
 	"errors"
@@ -225,7 +226,7 @@ func TestStreamChatCompletions(t *testing.T) {
 	}
 
 	var received []string
-	err := c.Stream(context.Background(), credRaw, req, func(chunk []byte) error {
+	err := c.Stream(testproxy.Via(t), credRaw, req, func(chunk []byte) error {
 		received = append(received, string(chunk))
 		return nil
 	})

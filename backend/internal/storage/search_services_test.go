@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"codearts2api/internal/config"
 	"os"
 	"path/filepath"
 	"strings"
@@ -137,8 +138,101 @@ func TestSearchServiceRollbackAndCredentials(t *testing.T) {
 	if s.SearchCatalog().Services[0].APIKey != "" {
 		t.Fatal("secret not erased")
 	}
-	unsupported := "tavily"
+	unsupported := "unknown-provider"
 	if _, err = s.SaveSearchService("", SearchServicePatch{Name: &name, Provider: &unsupported}, rev()); err == nil || strings.Contains(err.Error(), newer) {
 		t.Fatal("invalid provider accepted")
+	}
+}
+
+func TestSearchPoolReservationsAndEligibility(t *testing.T) {
+	s, _, key := userFixture(t, KeyBudget{})
+	rev := func() uint64 { return s.SearchCatalog().Revision }
+	name, secret, on, limit := "exa", "fixture", true, int64(1)
+	id, err := s.SaveSearchService("", SearchServicePatch{Name: &name, Provider: &name, APIKey: &secret, Quota: &limit}, rev())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.SaveSearchService(id, SearchServicePatch{Enabled: &on}, rev()); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.SetDefaultSearchService(AutomaticSearch, rev()); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = s.ReserveSearchAttempt(key.Key, "", nil, false); err == nil {
+		t.Fatal("used unauthorized service")
+	}
+	for _, g := range s.CanonicalGroups() {
+		if g.ID == key.GroupID {
+			g.SearchServiceIDs = []string{id}
+			if _, err = s.SaveUnifiedGroup(g, g.Revision); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	reservations := make(chan SearchService, 2)
+	for range 2 {
+		go func() { v, _, _ := s.ReserveSearchAttempt(key.Key, "", nil, false); reservations <- v }()
+	}
+	a, b := <-reservations, <-reservations
+	if (a.ID == "") == (b.ID == "") {
+		t.Fatal("last slot not reserved exactly once")
+	}
+	if a.ID == "" {
+		a = b
+	}
+	reopened, err := Open(s.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = reopened.ReserveSearchAttempt(key.Key, "", nil, false); err == nil {
+		t.Fatal("quota lost on restart")
+	}
+	if a.UsageAt(time.Now().UTC().AddDate(0, 0, 32)) != 0 {
+		t.Fatal("usage did not roll over")
+	}
+	if err = s.CancelSearchAttempt(a, false); err != nil {
+		t.Fatal(err)
+	}
+	expired := time.Now().Unix() - 1
+	if _, err = s.SaveSearchService(id, SearchServicePatch{Expires: &expired}, rev()); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = s.ReserveSearchAttempt(key.Key, "", nil, false); err == nil {
+		t.Fatal("expired service selected")
+	}
+}
+
+func TestSearchPoolSharedProxyCooldown(t *testing.T) {
+	s, _, _ := userFixture(t, KeyBudget{})
+	c, _ := s.ProxySnapshot()
+	proxy, err := s.PutProxy("", config.EgressProxy{Name: "fixture", Protocol: "http", Host: "127.0.0.1", Port: 17171, Enabled: true}, nil, c.Revision)
+	if err != nil {
+		t.Fatal(err)
+	}
+	add := func(name string) string {
+		id, err := s.SaveSearchService("", SearchServicePatch{Name: &name, Provider: &name, ProxyID: &proxy}, s.SearchCatalog().Revision)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	a, b := add("brave"), add("exa")
+	v, p, err := s.ReserveSearchAttempt("", a, nil, true)
+	if err != nil || p == nil || p.ID != proxy {
+		t.Fatal("missing bound proxy", err)
+	}
+	if err = s.CancelSearchAttempt(v, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = s.ReserveSearchAttempt("", b, nil, true); err == nil {
+		t.Fatal("shared failing proxy was retried")
+	}
+	s.searchProxyCooldown[proxy] = time.Now().Add(-time.Second)
+	if _, _, err = s.ReserveSearchAttempt("", b, nil, true); err != nil {
+		t.Fatal(err)
+	}
+	c, _ = s.ProxySnapshot()
+	if err = s.DeleteProxy(proxy, c.Revision); err == nil {
+		t.Fatal("deleted proxy still bound to search services")
 	}
 }

@@ -2,6 +2,7 @@ package officeace
 
 import (
 	"bytes"
+	"codearts2api/internal/egress"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -91,7 +92,7 @@ func (c *Client) fetchTokenRates(ctx context.Context, cred Credentials) (map[str
 		req.Header.Set(k, v)
 	}
 
-	resp, err := c.HTTP.Do(req)
+	resp, err := egress.Do(c.HTTP, req)
 	if err != nil {
 		if ok && len(entry.data) > 0 {
 			return entry.data, nil
@@ -127,7 +128,7 @@ func (c *Client) fetchTokenRates(ctx context.Context, cred Credentials) (map[str
 			for k, v := range headers {
 				reqRetry.Header.Set(k, v)
 			}
-			if respRetry, errDo := c.HTTP.Do(reqRetry); errDo == nil {
+			if respRetry, errDo := egress.Do(c.HTTP, reqRetry); errDo == nil {
 				defer respRetry.Body.Close()
 				if respRetry.StatusCode == 200 {
 					if retryBytes, errRead := io.ReadAll(io.LimitReader(respRetry.Body, 1<<20)); errRead == nil && len(bytes.TrimSpace(retryBytes)) > 0 {
@@ -263,7 +264,7 @@ func (c *Client) Models(ctx context.Context, raw json.RawMessage) ([]provider.Mo
 	req.Header.Set("Authorization", basicAuthHeader(cred.ModelAppKey, cred.ModelAppSecret))
 	req.Header.Set("Accept", "application/json")
 
-	resp, err := c.HTTP.Do(req)
+	resp, err := egress.Do(c.HTTP, req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()

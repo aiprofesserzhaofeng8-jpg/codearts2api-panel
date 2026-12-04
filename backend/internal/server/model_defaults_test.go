@@ -42,8 +42,9 @@ func TestDefaultModelsAllProvidersAtomicIdempotentAndReopen(t *testing.T) {
 		}
 		s.Reg.ReplaceProvider(p, "cn", []provider.Model{{ID: id}})
 	}
+	s.Reg.ReplaceProvider(provider.AWSQuick, "global", []provider.Model{{ID: "fast"}})
 	preview := defaultPreview(t, s)
-	if len(preview.Providers) != 22 {
+	if len(preview.Providers) != 23 {
 		t.Fatal(preview)
 	}
 	names := []string{}

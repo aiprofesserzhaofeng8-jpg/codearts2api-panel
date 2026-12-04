@@ -5,8 +5,8 @@ import (
 	"codearts2api/internal/providerhttp"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
-	"strings"
 )
 
 func (*Client) ResolveProtocol(_ json.RawMessage, _ provider.Model, _ provider.Protocol) (provider.Protocol, error) {
@@ -38,11 +38,5 @@ func (c *Client) StreamNative(ctx context.Context, raw json.RawMessage, r provid
 		return err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return providerhttp.FailureResponse("ChatGPT", resp)
-	}
-	if !strings.Contains(resp.Header.Get("Content-Type"), "text/event-stream") {
-		return providerhttp.Broken("ChatGPT")
-	}
-	return providerhttp.NativeSSE(ctx, resp.Body, r.Protocol, "ChatGPT", emit)
+	return readReply(ctx, resp, func(body io.Reader) error { return providerhttp.NativeSSE(ctx, body, r.Protocol, "ChatGPT", emit) })
 }

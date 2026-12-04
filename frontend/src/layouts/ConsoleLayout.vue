@@ -1,11 +1,13 @@
 <script setup lang="ts">
+import CloseButton from '../components/CloseButton.vue';
 import { t as tr } from '../i18n';
 
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import VersionBadge from '../features/settings/VersionBadge.vue';
 import ConsoleBrand from './ConsoleBrand.vue';
 import Sidebar from './Sidebar.vue';
 import Topbar from './Topbar.vue';
-withDefaults(defineProps<{role?: 'admin' | 'user'; name?: string}>(), {role: 'admin', name: ''});
+withDefaults(defineProps<{role?: 'admin' | 'user'}>(), {role: 'admin'});
 const media = window.matchMedia('(max-width: 920px)');
 const mobile = ref(media.matches), open = ref(false), collapsed = ref(false);
 try { collapsed.value = localStorage.getItem('codearts2api_sidebar_collapsed') === 'true'; } catch { /* Storage is optional. */ }
@@ -31,20 +33,22 @@ onUnmounted(() => { media.removeEventListener('change', resize); document.body.c
   <div class="app console-layout" :class="{'sidebar-collapsed': collapsed, 'sidebar-open': open}" :data-console-role="role" @keydown.esc="closeMenu">
     <a class="skip" href="#main">{{tr('跳到主要内容')}}</a>
     <aside id="consoleSidebar" class="sidebar" :inert="mobile && !open" :aria-label="tr('侧栏导航')" @click="navigate">
-      <ConsoleBrand />
-      <button class="btn ghost console-mobile-close" :aria-label="tr('关闭导航')" @click="closeMenu">{{tr('关闭')}}</button>
+      <ConsoleBrand>
+        <VersionBadge v-if="role === 'admin' && (mobile ? open : !collapsed)" />
+      </ConsoleBrand>
+      <CloseButton class="console-mobile-close" :label="tr('关闭导航')" @click="closeMenu" />
       <div class="sidebar-scroll">
         <p v-if="role === 'user'" class="sidebar-section-label">{{tr('个人空间')}}</p>
         <slot name="navigation"><Sidebar /></slot>
       </div>
       <div class="sidebar-foot">
         <slot name="status"><span v-once id="health" class="badge"><i class="dot"></i><span>{{tr('检测中…')}}</span></span></slot>
-        <button class="btn ghost console-collapse" :aria-label="collapsed ? tr('展开侧栏') : tr('收起侧栏')" :title="collapsed ? tr('展开侧栏') : tr('收起侧栏')" :aria-expanded="!collapsed" aria-controls="consoleSidebar" @click="collapse"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path :d="collapsed ? 'm6 18 6-6-6-6 M13 18l6-6-6-6' : 'm18 18-6-6 6-6 M11 18l-6-6 6-6'"/></svg><span>{{collapsed ? tr('展开侧栏') : tr('收起侧栏')}}</span></button>
+        <button class="btn ghost console-collapse" :aria-label="collapsed ? tr('展开侧栏') : tr('收起侧栏')" :title="collapsed ? tr('展开侧栏') : tr('收起侧栏')" :aria-expanded="!collapsed" aria-controls="consoleSidebar" @click="collapse"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m18 18-6-6 6-6 M11 18l-6-6 6-6"/></svg><span aria-hidden="true">{{tr('收起侧栏')}}</span></button>
       </div>
     </aside>
     <button v-if="open" class="console-backdrop" :aria-label="tr('关闭侧栏')" tabindex="-1" @click="closeMenu"></button>
     <div class="main" :inert="mobile && open">
-      <Topbar :role="role" :name="name" :open="open" @menu="open = !open">
+      <Topbar :role="role" :open="open" @menu="open = !open">
         <template #heading><slot name="heading"></slot></template>
         <template #identity><slot name="identity"></slot></template>
         <template #actions><slot name="actions"></slot></template>

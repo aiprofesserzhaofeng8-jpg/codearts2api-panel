@@ -97,3 +97,18 @@ func TestLimitedAndUnpublished(t *testing.T) {
 		}
 	}
 }
+
+func TestRollbackCandidatesPreferNewestOlderStableVersions(t *testing.T) {
+	c := New("v1.4.0-local.20261130")
+	c.Client.Transport = transport(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Query().Get("per_page") != "15" {
+			t.Fatal(r.URL)
+		}
+		body := `[{"tag_name":"v1.0.9"},{"tag_name":"v1.3.0","draft":true},{"tag_name":"v1.4.0"},{"tag_name":"v1.9.0"},{"tag_name":"v1.3.7","prerelease":true},{"tag_name":"v1.0.10"},{"tag_name":"v1.2.0","published_at":"2026-11-24T10:00:00Z"},{"tag_name":"v1.1.1"},{"tag_name":"v1.2.0"}]`
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})
+	rows, err := c.RollbackVersions(t.Context())
+	if err != nil || len(rows) != 3 || rows[0].Version != "v1.2.0" || rows[0].PublishedAt.Day() != 24 || rows[1].Version != "v1.1.1" || rows[2].Version != "v1.0.10" {
+		t.Fatal(rows, err)
+	}
+}

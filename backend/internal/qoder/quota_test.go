@@ -1,7 +1,8 @@
 package qoder
 
 import (
-	"context"
+	"codearts2api/internal/testproxy"
+
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -79,7 +80,7 @@ func TestQuotaQueriesOwnRealmAndUnwrapsEnvelope(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
-			out, e := c.Credit(context.Background(), b)
+			out, e := c.Credit(testproxy.Via(t), b)
 			if e != nil {
 				t.Fatal(e)
 			}

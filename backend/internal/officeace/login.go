@@ -2,6 +2,7 @@ package officeace
 
 import (
 	"bytes"
+	"codearts2api/internal/egress"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -121,7 +122,7 @@ func (c *Client) CheckLogin(ctx context.Context, scope, state string) (json.RawM
 	}
 	req.Header.Set("Accept", "application/json")
 
-	resp, err := c.HTTP.Do(req)
+	resp, err := egress.Do(c.HTTP, req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, false, ctx.Err()
@@ -209,7 +210,7 @@ func (c *Client) fetchState(ctx context.Context) (string, error) {
 	}
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := c.HTTP.Do(req)
+	resp, err := egress.Do(c.HTTP, req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return "", ctx.Err()
@@ -280,7 +281,7 @@ func (c *Client) exchangeCode(ctx context.Context, s *loginSession, code string)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("DPoP", proof)
 
-	resp, err := c.HTTP.Do(req)
+	resp, err := egress.Do(c.HTTP, req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return Credentials{}, ctx.Err()
@@ -364,7 +365,7 @@ func (c *Client) fetchModelInfo(ctx context.Context, cred Credentials) (ModelInf
 		req.Header.Set(k, v)
 	}
 
-	resp, err := c.HTTP.Do(req)
+	resp, err := egress.Do(c.HTTP, req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return ModelInfo{}, ctx.Err()
