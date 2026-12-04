@@ -77,6 +77,7 @@ def check_package(package):
         'SUB2API-OPENCODE.json',
         'SUB2API-OPENCODE.md',
         'SUB2API-PROTOCOL.md',
+        'SUB2API-SEARCH.md',
         'SUB2API-TYPESAFE.json',
         'SUB2API-TYPESAFE.md',
         'SUB2API-VERTEX.json',
