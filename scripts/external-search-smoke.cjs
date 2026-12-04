@@ -45,6 +45,7 @@ const fs = require('node:fs');
 
       await row.locator('td').last().locator('button').nth(2).click();
       await row.locator('td').nth(3).locator('button:enabled').click();
+      await row.locator('td').nth(3).getByRole('button',{name:locale.startsWith('en')?'Clear default':'取消默认',exact:true}).waitFor();
       const data=await (await ctx.request.get(base+'/admin/api/search-services')).json();
       const chosen=data.services.find(s=>s.name==='Research '+locale);
       assert.ok(chosen?.enabled && chosen.api_key_set && chosen.id===data.default_service_id);

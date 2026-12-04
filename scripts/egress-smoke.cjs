@@ -65,6 +65,7 @@ const fs = require('node:fs');
     await row.getByText(/测试失败/).waitFor();
     const change = async (selectProxy) => {
       await page.goto(base + '/#accounts');
+      await page.waitForLoadState('networkidle');
       const account = page.locator('#accounts tr[data-account-id="' + id + '"]');
       await account.getByRole('button', { name: /更多/ }).click();
       await page.locator('#accountActionMenu').getByRole('button', { name: '出站代理', exact: true }).click();
