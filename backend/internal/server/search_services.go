@@ -3,6 +3,8 @@ package server
 import (
 	"codearts2api/internal/apierr"
 	"codearts2api/internal/codearts"
+	"codearts2api/internal/config"
+	"codearts2api/internal/egress"
 	"codearts2api/internal/provider"
 	"codearts2api/internal/storage"
 	"context"
@@ -29,11 +31,6 @@ func writeSearchError(w http.ResponseWriter, err error) {
 	writeAPIErr(w, errOpenAI, err)
 }
 
-func (s *Server) runSearchService(ctx context.Context, v storage.SearchService, input provider.SearchRequest) (*provider.SearchOutcome, error) {
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	defer cancel()
-	return s.Search.External(ctx, v.Provider, v.Endpoint, v.APIKey, input)
-}
 func (s *Server) handleSearchServices(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	path := strings.TrimPrefix(r.URL.Path, searchServicesPath)
@@ -44,7 +41,7 @@ func (s *Server) handleSearchServices(w http.ResponseWriter, r *http.Request) {
 		catalog := s.Store.SearchCatalog()
 		services := make([]map[string]any, 0, len(catalog.Services))
 		for _, v := range catalog.Services {
-			services = append(services, map[string]any{"id": v.ID, "name": v.Name, "provider": v.Provider, "endpoint": v.Endpoint, "enabled": v.Enabled, "api_key_set": v.APIKey != ""})
+			services = append(services, map[string]any{"id": v.ID, "name": v.Name, "provider": v.Provider, "endpoint": v.Endpoint, "enabled": v.Enabled, "monthly_quota": v.Quota, "quota_used": v.UsageAt(time.Now()), "expires_at": v.Expires, "proxy_id": v.ProxyID, "api_key_set": v.APIKey != ""})
 		}
 		writeJSON(w, 200, map[string]any{"services": services, "revision": catalog.Revision, "default_service_id": catalog.DefaultID})
 		return
@@ -79,7 +76,7 @@ func (s *Server) handleSearchServices(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			start := time.Now()
-			out, e := s.runSearchService(r.Context(), v, provider.SearchRequest{Query: "DeepSeek", MaxResults: 2})
+			out, _, _, e := s.searchWithFailover(r.Context(), "", v, provider.SearchRequest{Query: "DeepSeek", MaxResults: 2}, true)
 			if e != nil {
 				writeSearchError(w, e)
 				return
@@ -148,7 +145,7 @@ func (s *Server) serveExternalSearchQueries(w http.ResponseWriter, r *http.Reque
 	}
 	defer release()
 	for _, q := range queries {
-		if v.Provider == "deepseek" && utf8.RuneCountInString(q.Query) > 128 {
+		if !v.Automatic && v.Provider == "deepseek" && utf8.RuneCountInString(q.Query) > 128 {
 			fail(&provider.Error{Status: 400, Message: "DeepSeek 搜索词不能超过 128 个字符"})
 			return
 		}
@@ -158,19 +155,23 @@ func (s *Server) serveExternalSearchQueries(w http.ResponseWriter, r *http.Reque
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
 	out := make([]*provider.SearchOutcome, 0, len(queries))
+	route := v
+	attempts := 1 // A query batch is one attempt, plus actual provider retries.
 	for _, q := range queries {
 		if err = ctx.Err(); err != nil {
 			break
 		}
 		var result *provider.SearchOutcome
-		result, err = s.runSearchService(ctx, v, q)
+		var n int
+		result, v, n, err = s.searchWithFailover(ctx, key, route, q, false)
+		attempts += max(0, n-1)
 		if err != nil {
 			break
 		}
 		out = append(out, result)
 	}
 	userID, _ := r.Context().Value(inferenceUserKey{}).(string)
-	entry := storage.LogEntry{RequestID: id, RequestKind: "search", Protocol: "web_search", SearchServiceID: v.ID, Provider: v.Provider, UserID: userID, Time: start.Unix(), LatencyMS: time.Since(start).Milliseconds(), Attempts: 1, Status: 200}
+	entry := storage.LogEntry{RequestID: id, RequestKind: "search", Protocol: "web_search", SearchServiceID: v.ID, Provider: v.Provider, UserID: userID, Time: start.Unix(), LatencyMS: time.Since(start).Milliseconds(), Attempts: attempts, Status: 200}
 	if err != nil {
 		entry.Status = apierr.From(err).Status
 		entry.Err = err.Error()
@@ -184,4 +185,57 @@ func (s *Server) serveExternalSearchQueries(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	respond(id, v, out)
+}
+
+func (s *Server) searchWithFailover(ctx context.Context, key string, route storage.SearchService, query provider.SearchRequest, probe bool) (*provider.SearchOutcome, storage.SearchService, int, error) {
+	id := route.ID
+	if route.Automatic {
+		id = ""
+	}
+	tried := map[string]bool{}
+	var lastErr error
+	last := route
+	attempts := 0
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, last, attempts, err
+		}
+		v, p, err := s.Store.ReserveSearchAttempt(key, id, tried, probe)
+		if err != nil {
+			var problem *config.ModelError
+			if lastErr != nil && errors.As(err, &problem) && problem.Reason == "search_pool_unavailable" {
+				err = lastErr
+			}
+			return nil, last, attempts, err
+		}
+		tried[v.ID] = true
+		last = v
+		callCtx := ctx
+		if p != nil {
+			callCtx = s.Egress.Bind(ctx, "search/"+v.ID, v.ProxyID, p)
+		}
+		var result *provider.SearchOutcome
+		if v.Provider == "deepseek" && utf8.RuneCountInString(query.Query) > 128 {
+			err = &provider.Error{Status: 400, Message: "DeepSeek 搜索词不能超过 128 个字符"}
+		} else {
+			attempts++
+			limit := 20 * time.Second
+			if route.Automatic {
+				limit = 8 * time.Second
+			}
+			attemptCtx, cancel := context.WithTimeout(callCtx, limit)
+			result, err = s.Search.External(attemptCtx, v.Provider, v.Endpoint, v.APIKey, query)
+			cancel()
+		}
+		if err == nil {
+			return result, v, attempts, nil
+		}
+		if e := s.Store.CancelSearchAttempt(v, egress.Failure(err) != nil); e != nil {
+			return nil, v, attempts, e
+		}
+		if !route.Automatic {
+			return nil, v, attempts, err
+		}
+		lastErr = err
+	}
 }

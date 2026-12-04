@@ -71,7 +71,7 @@ func codexModel(entry catalog.ClientModel) map[string]any {
 	return map[string]any{
 		"slug": m.ID, "display_name": m.ID, "description": "", "visibility": "list", "supported_in_api": true, "priority": priority,
 		"context_window": p.ContextWindow, "max_context_window": p.ContextWindow,
-		"auto_compact_token_limit": min(45000, p.ContextWindow*7/10), "effective_context_window_percent": 95,
+		"auto_compact_token_limit": min(p.TriggerTokens, p.ContextWindow*95/100), "effective_context_window_percent": 95,
 		"base_instructions": "You are a coding assistant. Follow the user's instructions and the workspace guidance.",
 		"shell_type":        "unified_exec", "apply_patch_tool_type": "freeform", "input_modalities": input,
 		"truncation_policy": map[string]any{"mode": "bytes", "limit": 10000}, "experimental_supported_tools": []string{},

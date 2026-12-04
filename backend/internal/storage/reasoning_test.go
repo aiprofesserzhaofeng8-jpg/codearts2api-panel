@@ -97,7 +97,7 @@ func TestSchema15MigrationPreservesFullAndAbsentPolicies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p, ok := again.ModelPolicy(config.UnifiedPolicyKey(models[1].ID)); !ok || p != short || again.st.Version != 16 {
+	if p, ok := again.ModelPolicy(config.UnifiedPolicyKey(models[1].ID)); !ok || p != short || again.st.Version != StateVersion {
 		t.Fatal("short policy lost on restart", p)
 	}
 }

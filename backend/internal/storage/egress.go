@@ -162,6 +162,11 @@ func (s *Store) DeleteProxy(id string, rev uint64) error {
 				n++
 			}
 		}
+		for _, service := range s.st.ExternalSearch.Services {
+			if service.ProxyID == id {
+				return config.ModelFailure(409, "proxy_in_use", "仍有搜索服务绑定此代理")
+			}
+		}
 		if n > 0 {
 			return config.ModelFailure(409, "proxy_in_use", fmt.Sprintf("仍有 %d 个账号绑定此代理", n))
 		}

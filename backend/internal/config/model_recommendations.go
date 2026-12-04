@@ -29,9 +29,39 @@ func NewModelPolicies(store ModelPolicyStore, directory ModelPolicyDirectory, re
 
 func (s *ModelPolicies) For(m provider.Model) (ModelPolicy, bool) {
 	if p, ok := s.store.ModelPolicy(m.ID); ok {
-		return p, true
+		return p.EffectiveClientBudget(), true
 	}
 	return s.recommend(m)
+}
+
+// Older reasoning setup saved a complete generated recommendation with its effort policy.
+// Recognize the original full tuple and provenance: a custom budget is authoritative.
+func (p ModelPolicy) LegacyCollapsedRecommendation() bool {
+	if p.ReasoningPolicy.Mode != "validated" || p.ContextWindow < 8192 ||
+		p.MaxOutputTokens != p.ContextWindow-5120 || p.ReserveTokens != p.ContextWindow-1024 ||
+		p.TriggerTokens != 1024 || p.KeepRecentTokens != 512 || p.SummaryMaxTokens != min(8192, p.MaxOutputTokens) ||
+		p.SummaryEnabled || p.SummaryRetry || p.DisableSummaryThinking || p.SummaryFallbackModel != "" {
+		return false
+	}
+	switch p.Source {
+	case "按 models.dev 的模型规格推荐", "基于上游目录的保守客户端建议",
+		"统一模型各授权来源的保守公共建议；实际能力以所选上游为准",
+		"分组内各来源的保守公共建议；实际能力以所选上游为准":
+		return true
+	}
+	return false
+}
+
+func (p ModelPolicy) EffectiveClientBudget() ModelPolicy {
+	if !p.LegacyCollapsedRecommendation() {
+		return p
+	}
+	updated, ok := RecommendModelPolicy(provider.Model{Provider: "client_template", Context: p.ContextWindow, MaxOutput: p.MaxOutputTokens})
+	if !ok {
+		return p
+	}
+	updated.Source, updated.ReasoningPolicy = p.Source, p.ReasoningPolicy
+	return updated
 }
 
 // RecommendModelPolicy derives conservative limits only from directory data.
@@ -41,11 +71,12 @@ func RecommendModelPolicy(m provider.Model) (ModelPolicy, bool) {
 		return ModelPolicy{}, false
 	}
 	window := min(m.Context, 2097152)
-	output := min(m.MaxOutput, window-4096-1024)
-	reserve := min(max(16384, output+4096), window-1024)
-	trigger := min(45000, window-reserve)
+	ceiling := window - window/3
+	output := min(m.MaxOutput, 65536, ceiling-4096)
+	reserve := max(min(16384, ceiling), output+4096)
+	trigger := window - reserve
 	keep := min(12000, trigger/2)
-	p := ModelPolicy{ContextWindow: window, MaxOutputTokens: output, ReserveTokens: reserve, KeepRecentTokens: keep, TriggerTokens: trigger, SummaryMaxTokens: min(output, 8192), Source: "基于上游目录的保守建议；此上游未启用服务端摘要适配"}
+	p := ModelPolicy{DirectoryOutputLimit: m.MaxOutput, ContextWindow: window, MaxOutputTokens: output, ReserveTokens: reserve, KeepRecentTokens: keep, TriggerTokens: trigger, SummaryMaxTokens: min(output, 8192), Source: "基于上游目录的保守建议；此上游未启用服务端摘要适配"}
 	return p, p.Validate() == nil
 }
 
@@ -74,6 +105,7 @@ func CommonModelPolicy(ids []string, lookup func(string) (ModelPolicy, bool)) (M
 		if i == 0 {
 			combined = p
 		} else {
+			combined.DirectoryOutputLimit = min(combined.DirectoryOutputLimit, p.DirectoryOutputLimit)
 			combined.ContextWindow = min(combined.ContextWindow, p.ContextWindow)
 			combined.MaxOutputTokens = min(combined.MaxOutputTokens, p.MaxOutputTokens)
 			combined.TriggerTokens = min(combined.TriggerTokens, p.TriggerTokens)

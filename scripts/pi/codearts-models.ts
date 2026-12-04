@@ -22,6 +22,15 @@ export default function register(pi: ExtensionAPI) {
     let latest = [...local.values()].map(m => ({ ...defaults, name: m.id, ...m,
       compat: { ...config.compat, ...m.compat } }));
 
+    const notified = new Set<string>();
+    pi.on("model_select", (event, ctx) => {
+      if (!ctx.hasUI || event.model.provider !== id || local.has(event.model.id) || notified.has(event.model.id)) return;
+      notified.add(event.model.id);
+      ctx.ui.notify(id === "codearts-local"
+        ? "此模型已在线发现。运行 connect-client.py pi --sync-models，再用 /reload 应用该模型的压缩参数。"
+        : "此模型已在线发现。用隔离启动器选择该模型，可同时加载它的压缩参数。", "info");
+    });
+
     pi.registerProvider(id, {
       refreshModels: async ctx => {
         if (!ctx.allowNetwork) return latest;

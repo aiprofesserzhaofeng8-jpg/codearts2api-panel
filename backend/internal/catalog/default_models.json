@@ -235,6 +235,14 @@
   ],
   "source_capabilities": [
     {
+      "id": "kiro/us-east-1/claude-opus-4.5",
+      "verified_at": "2026-12-03",
+      "reference": "docs/acceptance/KIRO-OPUS-TOOLS-VISION-2026-12-03.md",
+      "basis": "exact_source_live_roundtrip",
+      "image_input": "supported",
+      "tool_calling": "supported"
+    },
+    {
       "id": "codearts/GLM-5.2",
       "verified_at": "2026-11-19",
       "reference": "docs/acceptance/CODEARTS-TRAE-TOOLS-2026-11-19.md",

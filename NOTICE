@@ -100,7 +100,7 @@ Bundled numeric model reference data:
 Derived from anomalyco/models.dev (MIT), copyright (c) 2025 models.dev.
 See backend/internal/catalog/modelmeta/data/LICENSE and snapshot.json.
 
-Lucide icons from https://lucide.dev (refresh-cw, chevron-down, arrow-right):
+Lucide icons from https://lucide.dev (refresh-cw, chevron-down, arrow-right, search):
 
 ISC License
 
@@ -158,3 +158,5 @@ ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
 WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
 ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+Brave, Tavily and Exa search transports: Sub2API (LGPL-3.0), see backend/internal/websearch/UPSTREAM.md.

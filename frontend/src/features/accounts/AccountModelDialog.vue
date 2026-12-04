@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CloseButton from '../../components/CloseButton.vue';
 import {ref,onMounted,onUnmounted} from 'vue';
 import {api,isAbortError} from '../../api/client';
 import type {components} from '../../api/generated/admin';
@@ -22,7 +23,7 @@ onUnmounted(()=>{generation++;window.removeEventListener('account-model-list',op
 </script>
 <template>
 <dialog ref="dialog" class="modal" aria-labelledby="accountModelsTitle">
- <div class="modal-head"><h2 id="accountModelsTitle">{{tr('上游模型')}}</h2><button class="btn" @click="dialog?.close()">{{tr('关闭')}}</button></div>
+ <div class="modal-head"><h2 id="accountModelsTitle">{{tr('上游模型')}}</h2><CloseButton @click="dialog?.close()" /></div>
  <div class="modal-body">
   <h3>{{account?.name}}</h3>
   <p v-if="error" class="err-text" role="alert">{{error}}</p>

@@ -1,3 +1,4 @@
+const {openFieldMenu}=require('./select-popup-helper.cjs');
 // Independent prompt/settings editors; synthetic API only, no upstream calls.
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
 (async()=>{const browser=await chromium.launch({headless:true,channel:process.env.CODEARTS_TEST_BROWSER||'chrome'});try{
@@ -33,6 +34,11 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
    await destination.click();
    assert.equal(await page.evaluate(()=>document.activeElement.id),'platforms');
    assert.equal(new URL(page.url()).hash,'#settings');
+   const scope=page.locator('#sWBSearchScope');
+   const menu=await openFieldMenu(scope);
+   await menu.getByRole('option',{selected:true}).waitFor();
+   await page.keyboard.press('Escape');
+   await menu.waitFor({state:'hidden'});
    await index.getByRole('button').first().click();
    await page.evaluate(()=>window.scrollTo(0,0));
  }

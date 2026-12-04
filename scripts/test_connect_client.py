@@ -196,6 +196,74 @@ class PiUnknownCapabilityTests(unittest.TestCase):
             self.assertEqual(result['unknown_image_capability'],['kept-v1'])
 
 class PiPurposeAndLimitsTests(unittest.TestCase):
+    def test_sync_repairs_only_the_collapsed_compaction_pair(self):
+        base = 'http://127.0.0.1:10087'
+        window = 1048576
+        legacy = {'reserveTokens': window - 1024, 'keepRecentTokens': 512}
+        profile = {'context_window': window, 'max_output_tokens': window - 5120,
+                   'compaction': {'reserve_tokens': window - 1024, 'keep_recent_tokens': 512, 'trigger_tokens': 1024}}
+        ids = ('existing', 'custom', 'new')
+        rows = {'data': [{'id': model_id, 'client_profile': profile} for model_id in ids]}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'models.json'
+            settings = path.with_name('settings.json')
+            path.write_text(json.dumps({'providers': {'codearts-local': {'baseUrl': base+'/v1', 'apiKey': 'fixture', 'models': []}}}))
+            settings.write_text(json.dumps({'compaction': {'modelOverrides': {
+                'codearts-local/existing': legacy,
+                'codearts-local/custom': {'reserveTokens': 16384, 'keepRecentTokens': 12000},
+                'other/existing': legacy,
+            }}}))
+            response = mock.MagicMock()
+            response.__enter__.return_value.read.return_value = json.dumps(rows).encode()
+            with mock.patch.object(connect.urllib.request, 'build_opener') as opener:
+                opener.return_value.open.return_value = response
+                report = connect.sync_pi_models(base, path)
+                self.assertEqual(report['compaction_repaired'], ['codearts-local/existing'])
+                self.assertEqual(connect.sync_pi_models(base, path)['compaction_repaired'], [])
+            overrides = json.loads(settings.read_text())['compaction']['modelOverrides']
+            fixed = {'reserveTokens': 69632, 'keepRecentTokens': 12000}
+            self.assertEqual(overrides['codearts-local/existing'], fixed)
+            self.assertEqual(overrides['codearts-local/new'], fixed)
+            self.assertEqual(overrides['codearts-local/custom'], {'reserveTokens': 16384, 'keepRecentTokens': 12000})
+            self.assertEqual(overrides['other/existing'], legacy)
+            self.assertEqual(window - fixed['reserveTokens'], 978944)
+
+    def test_standalone_pi_profile_leaves_input_room(self):
+        profile = {'context_window': 8192, 'max_output_tokens': 3072,
+                   'compaction': {'reserve_tokens': 7168, 'keep_recent_tokens': 512}}
+        model = {'contextWindow': 8192, 'maxTokens': 3072}
+        settings, _ = connect.pi_compaction_settings(profile, model)
+        self.assertGreaterEqual(model['maxTokens'], 256)
+        self.assertGreaterEqual(model['contextWindow'] - settings['reserveTokens'], 8192 // 3)
+        self.assertGreaterEqual(settings['reserveTokens'], model['maxTokens'] + 4096)
+
+    def test_new_gateway_migrates_old_settings_without_overwriting_manual_edits(self):
+        window = 1048576
+        profile = {'context_window':window,'max_output_tokens':65536,'automatic_output_limit':window,
+                   'compaction':{'reserve_tokens':69632,'keep_recent_tokens':12000,'trigger_tokens':978944}}
+        model = {'contextWindow':window,'maxTokens':65536}
+        desired, obsolete = connect.pi_compaction_settings(profile,model)
+        key = 'codearts-local/kimi'
+        overrides = {key:{'reserveTokens':1047552,'keepRecentTokens':512}}
+        self.assertEqual(connect.apply_pi_compaction_override(overrides,key,desired,obsolete,model),'repaired')
+        self.assertEqual(window - overrides[key]['reserveTokens'],978944)
+        self.assertEqual(connect.apply_pi_compaction_override(overrides,key,desired,obsolete,model),'ready')
+        overrides[key]['keepRecentTokens'] = 8000
+        self.assertEqual(connect.apply_pi_compaction_override(overrides,key,desired,obsolete,model),'conflict')
+        self.assertEqual(overrides[key]['keepRecentTokens'],8000)
+        overrides[key] = {'reserveTokens':1047552}
+        self.assertEqual(connect.apply_pi_compaction_override(overrides,key,desired,obsolete,model),'conflict')
+        self.assertEqual(connect.codex_threshold(profile),978944)
+
+    def test_report_uses_project_settings_without_writing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            (project/'.pi').mkdir()
+            (project/'.pi/settings.json').write_text('{"compaction":{"enabled":false,"modelOverrides":{"codearts-local/k":{"keepRecentTokens":4321}}}}')
+            models = {'k':{'contextWindow':1048576,'maxTokens':65536}}
+            table = connect.pi_effective_table(models,{}, {'compaction':{'modelOverrides':{'codearts-local/k':{'reserveTokens':69632,'keepRecentTokens':12000}}}},project)
+            self.assertIn('1048576 | 65536 | 69632 | 978944 | 4321 | 关',table)
+
     def test_sync_compaction_preserves_defaults_and_rolls_back_if_model_write_fails(self):
         for fail in (False,True):
             with self.subTest(fail=fail),tempfile.TemporaryDirectory() as folder:

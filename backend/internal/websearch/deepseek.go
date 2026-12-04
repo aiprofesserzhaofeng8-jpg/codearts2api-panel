@@ -2,6 +2,7 @@ package websearch
 
 import (
 	"bytes"
+	"codearts2api/internal/egress"
 	"context"
 	"encoding/json"
 	"io"
@@ -40,8 +41,11 @@ func (c *Client) DeepSeek(ctx context.Context, apiKey string, input provider.Sea
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+apiKey)
-	resp, err := c.HTTP.Do(req)
+	resp, err := egress.Do(c.HTTP, req)
 	if err != nil {
+		if egress.Failure(err) != nil {
+			return nil, egress.Failure(err)
+		}
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}

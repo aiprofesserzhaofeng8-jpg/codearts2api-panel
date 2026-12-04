@@ -118,7 +118,7 @@ func (s *Routing) policyForUnified(snapshot config.UnifiedSnapshot, scope access
 		return config.ModelPolicy{}, false
 	}
 	override, hasOverride := snapshot.Policies[config.UnifiedPolicyKey(m.ID)]
-	if hasOverride && !override.InheritLimits {
+	if hasOverride && !override.InheritLimits && !override.LegacyCollapsedRecommendation() {
 		sources := make([]config.ModelSource, len(ids))
 		for i, id := range ids {
 			sources[i] = config.ModelSource{ID: id, Enabled: true}

@@ -1,6 +1,5 @@
-import { on } from '../components/controls';
 import { api } from '../api/client';
-import { domState } from '../shared/dom';
+import { toast } from '../shared/dom';
 import { expireSession, setPrincipal } from './authentication';
 // Native administrator controls consume the common role session.
 export const sessionState = { adminAuthenticated: false };
@@ -17,15 +16,15 @@ export async function adminLogin(password) {
     setPrincipal(result.user);
     sessionState.adminAuthenticated = result.user.role === "admin";
 }
-export function updateAuthControls() {
-    domState.$("#forgetPw").classList.toggle("hidden", !sessionState.adminAuthenticated);
+export async function logoutAdmin() {
+    try {
+        await api("/auth/logout", { method: "POST" });
+        showAdminLogin();
+    } catch (error) {
+        toast(error.message);
+    }
 }
 export function mountSession() {
     sessionState.adminAuthenticated = true;
-    on("#forgetPw", async function () {
-        await api("/auth/logout", { method: "POST" });
-        showAdminLogin();
-    });
     clearStoredPw();
-    updateAuthControls();
 }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CloseButton from '../../components/CloseButton.vue';
 import { computed, ref } from 'vue';
 import { api } from '../../api/client';
 import type { components } from '../../api/generated/admin';
@@ -57,7 +58,7 @@ async function apply() {
     <p v-if="error && !dialog?.open" class="err-text" role="alert">{{error}}</p>
   </div>
   <dialog ref="dialog" id="defaultModelsDialog" class="modal unified-modal" aria-labelledby="defaultModelsTitle" @cancel="busy && $event.preventDefault()">
-    <div class="card-head default-models-head"><h2 id="defaultModelsTitle">{{tr('应用默认模型目录')}} · v{{preview?.version}}</h2><button class="btn" :disabled="busy" @click="dialog?.close()">{{tr('关闭')}}</button></div>
+    <div class="card-head default-models-head"><h2 id="defaultModelsTitle">{{tr('应用默认模型目录')}} · v{{preview?.version}}</h2><CloseButton :disabled="busy" @click="dialog?.close()" /></div>
     <div class="modal-body">
       <p class="hint">{{tr('仅添加当前目录中存在的来源。保留已有名称、停用状态和手动配置；不会自动发起模型请求。')}}</p>
       <div class="field"><label for="defaultModelsGroup">{{tr('同时授权到分组')}}</label>

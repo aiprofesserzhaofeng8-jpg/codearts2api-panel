@@ -109,11 +109,11 @@ def run(args):
             old_state=(root/'data/state.json').read_bytes()
             # Real read-only CLI report and conflict diagnostics must not write input.
             staging=temp/'package';ops.unpack(archive,staging,'release',args.sha256)
-            meta=ops.check_release(staging);assert meta['schema']==16
+            meta=ops.check_release(staging);assert meta['schema']==17
             assert (staging/'panelctl.py').read_bytes()==(ROOT/'deploy/panelctl.py').read_bytes(), 'package deployment tool differs from tested source'
             assert (staging/'UNIFIED-MODELS.md').is_file()
             binary=staging/'codearts2api-panel'
-            report=ops.model_migration_precheck(binary,root/'data/state.json',source_schema,16)
+            report=ops.model_migration_precheck(binary,root/'data/state.json',source_schema,17)
             assert report['ready'] and report['definitions']==1
             assert (root/'data/state.json').read_bytes()==old_state
             conflict=json.loads(json.dumps(legacy));other={**conflict['groups'][0],'id':'g-conflict','model_mappings':[{'name':'shared-model-1','sources':['workbuddy/cn/other-v1']}]}
@@ -132,19 +132,19 @@ def run(args):
             assert len(definitions['models'])==1
             model=definitions['models'][0];assert model['name']=='shared-model-1' and len(model['sources'])==2
             state=json.loads((root/'data/state.json').read_text())
-            assert state['version']==16 and state['keys'][0]['budget_usage']['tokens']==74
+            assert state['version']==17 and state['keys'][0]['budget_usage']['tokens']==74
             assert not state['external_search'].get('services') and not state['groups'][0].get('search_service_ids')
             assert len(state['groups'][0]['unified_models'])==1
-            evidence['checks']+=[f'actual schema {source_schema} to 16 managed upgrade','key budget preserved','fixed group grants preserved','real process identity and schema 16 health']
+            evidence['checks']+=[f'actual schema {source_schema} to 17 managed upgrade','key budget preserved','fixed group grants preserved','real process identity and schema 17 health']
             service.stop();service.start();ready(service)
             again=request(service,'/admin/api/unified-models',password=password)
             assert again['models'][0]['id']==model['id']
             service.stop()
             migrated=(root/'data/state.json').read_bytes()
-            # Previous executable rejects schema 16 and does not write.
+            # Previous executable rejects schema 17 and does not write.
             rejected=subprocess.run([str(old_binary),'-data',str(root/'data/state.json'),'-no-import','-no-refresh','-host','127.0.0.1','-port',str(free_port())],env={'PATH':os.environ['PATH']},capture_output=True,timeout=10)
             assert rejected.returncode!=0 and (root/'data/state.json').read_bytes()==migrated
-            evidence['checks']+=['restart retains definition identity','actual old binary rejects schema 16 unchanged']
+            evidence['checks']+=['restart retains definition identity','actual old binary rejects schema 17 unchanged']
             # Rehearse every data/release switch boundary with the real candidate.
             for phase in range(7):
                 case=temp/f'crash-{phase}';(case/'releases').mkdir(parents=True)
@@ -153,10 +153,10 @@ def run(args):
                 if phase>0: shutil.copytree(staging,dest)
                 (case/'current').symlink_to(previous_release)
                 (case/'installation.json').write_text(json.dumps({'unit':'u6-isolated.service','port':free_port(),'scope':'user'}))
-                data=case/'data';original=case/'data-before-schema16-1';candidate=case/'data-schema16-2'
+                data=case/'data';original=case/'data-before-schema17-1';candidate=case/'data-schema17-2'
                 data.mkdir();(data/'state.json').write_bytes(old_state)
-                ops.model_migration_copy(binary,data,candidate,16)
-                record={'from':source_schema,'to':16,'phase':'prepared','old_release':str(case/previous_release),'new_release':str(dest),'original_data':str(original),'candidate_data':str(candidate)}
+                ops.model_migration_copy(binary,data,candidate,17)
+                record={'from':source_schema,'to':17,'phase':'prepared','old_release':str(case/previous_release),'new_release':str(dest),'original_data':str(original),'candidate_data':str(candidate)}
                 if phase>=2:(case/'current.next').symlink_to(dest.relative_to(case))
                 if phase>=3:data.rename(original)
                 if phase>=4:candidate.rename(data)
@@ -177,7 +177,7 @@ def run(args):
             backup=next((root/'backups').glob('before-*.tar.gz'));restored=temp/'restored'
             ops.unpack(backup,restored,'backup');assert ops.state_schema(restored/'state.json')==source_schema
             evidence['checks'].append('offline backup restore to new directory')
-            evidence.update(passed=True,package_version=meta['version'],schema=16,package_sha256=ops.sha256(archive),old_binary_sha256=ops.sha256(old_binary),
+            evidence.update(passed=True,package_version=meta['version'],schema=17,package_sha256=ops.sha256(archive),old_binary_sha256=ops.sha256(old_binary),
                 process_flags=['loopback','temporary state','no-import','no-refresh'],deployed_to_existing_service=False)
         finally:service.stop()
     (args.output/'package-results.json').write_text(json.dumps(evidence,indent=2)+'\n')
@@ -187,7 +187,7 @@ def run(args):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--archive',type=Path,required=True);parser.add_argument('--sha256',required=True)
-    parser.add_argument('--from-schema', type=int, choices=(13,14,15), default=13)
+    parser.add_argument('--from-schema', type=int, choices=(13,14,15,16), default=13)
     parser.add_argument('--from-version', default='v0.5.0')
     parser.add_argument('--old-binary',type=Path,required=True);parser.add_argument('--output',type=Path,required=True)
     run(parser.parse_args())

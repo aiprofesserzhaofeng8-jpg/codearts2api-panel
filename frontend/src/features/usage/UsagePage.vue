@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SearchableSelect from '../../components/SearchableSelect.vue';
 import { t as tr } from '../../i18n';
 import { brands } from '../accounts/brands';
 </script>
@@ -32,11 +33,22 @@ import { brands } from '../accounts/brands';
         </div>
         <div v-once class="usage-record-filters" :aria-label="tr('用量筛选')">
           <div v-once class="usage-record-fields">
-            <label>{{tr('上游')}}<select id="usageProvider" :aria-label="tr('按上游筛选用量')"><option value="">{{tr('全部上游')}}</option><option v-for="brand in brands" :key="brand.id" :value="brand.id">{{brand.name}}</option></select></label>
-            <label>{{tr('模型')}}<select id="usageModel" :aria-label="tr('按模型筛选用量')"><option value="">{{tr('全部模型')}}</option></select></label>
-            <label>{{tr('接口')}}<select id="usageProtocol" :aria-label="tr('按接口筛选用量')"><option value="">{{tr('全部接口')}}</option><option value="chat_completions">Chat Completions</option><option value="responses">Responses</option><option value="messages">Messages</option><option value="search">{{tr('联网搜索')}}</option><option value="growth">{{tr('成长任务')}}</option></select></label>
-            <label>{{tr('请求状态')}}<select id="usageStatus" :aria-label="tr('按请求状态筛选用量')"><option value="">{{tr('全部状态')}}</option><option value="success">{{tr('成功')}}</option><option value="error">{{tr('失败')}}</option></select></label>
-            <label>{{tr('型号映射')}}<select id="usageMismatch"><option value="">{{tr('全部记录')}}</option><option value="true">{{tr('请求与记录型号不同')}}</option></select></label>
+            <SearchableSelect id="usageProvider" searchable :options="brands" :label="tr('按上游筛选用量')" :placeholder="tr('全部上游')" :caption="tr('上游')" />
+            <SearchableSelect id="usageModel" :label="tr('按模型筛选用量')" :placeholder="tr('全部模型')" :caption="tr('模型')" />
+            <SearchableSelect id="usageProtocol" :label="tr('按接口筛选用量')" :placeholder="tr('全部接口')" :caption="tr('接口')">
+              <option value="chat_completions">Chat Completions</option>
+              <option value="responses">Responses</option>
+              <option value="messages">Messages</option>
+              <option value="search">{{tr('联网搜索')}}</option>
+              <option value="growth">{{tr('成长任务')}}</option>
+            </SearchableSelect>
+            <SearchableSelect id="usageStatus" :label="tr('按请求状态筛选用量')" :placeholder="tr('全部状态')" :caption="tr('请求状态')">
+              <option value="success">{{tr('成功')}}</option>
+              <option value="error">{{tr('失败')}}</option>
+            </SearchableSelect>
+            <SearchableSelect id="usageMismatch" :label="tr('型号映射')" :placeholder="tr('全部记录')" :caption="tr('型号映射')">
+              <option value="true">{{tr('请求与记录型号不同')}}</option>
+            </SearchableSelect>
           </div>
           <div v-once class="usage-record-actions"><button class="btn primary" id="reloadUsage"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v4.5h-4.5"/></svg>{{tr('刷新')}}</button><button class="btn" id="resetUsageFilters"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.6 7M3 4v7h7"/></svg>{{tr('重置')}}</button></div>
         </div>

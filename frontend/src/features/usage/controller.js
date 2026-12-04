@@ -444,7 +444,15 @@ export function refreshUsageLogs() {
 export function mountUsage() {
 ["#usageProvider", "#usageModel", "#usageProtocol", "#usageStatus", "#usageMismatch"].forEach(function (id) { listen(domState.$(id), "change", function () { usageState.usageView.page = 1; refreshUsageLogs(); }); });
 on("#reloadUsage", refreshUsageLogs);
-on("#resetUsageFilters", function () { ["#usageProvider", "#usageModel", "#usageProtocol", "#usageStatus", "#usageMismatch"].forEach(function (id) { domState.$(id).value = ""; }); domState.$("#usagePreset").value = "all"; return setUsagePreset(); });
+on("#resetUsageFilters", function () {
+    ["#usageProvider", "#usageModel", "#usageProtocol", "#usageStatus", "#usageMismatch"].forEach(id => {
+        const filter = domState.$(id);
+        filter.value = "";
+        filter.dispatchEvent(new Event("input"));
+    });
+    domState.$("#usagePreset").value = "all";
+    return setUsagePreset();
+});
 listen(domState.$("#usageGranularity"), "change", refreshUsageLogs);
 on("#usageDateToggle", function () { var open = domState.$("#usageDateToggle").getAttribute("aria-expanded") !== "true"; domState.$("#usageDateToggle").setAttribute("aria-expanded", String(open)); domState.$("#usageDatePopover").classList.toggle("hidden", !open); if (open) {
     domState.$("#usageStart").value = usageState.usageView.start ? localDate(new Date(usageState.usageView.start * 1000)) : "";

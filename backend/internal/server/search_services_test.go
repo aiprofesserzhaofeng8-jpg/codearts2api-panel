@@ -106,3 +106,60 @@ func TestExternalSearchRouterIsolation(t *testing.T) {
 	}
 	release()
 }
+
+func TestExternalSearchPoolQueryFailover(t *testing.T) {
+	s, key, _, _ := messagesSearchFixture(t, true)
+	rev := func() uint64 { return s.Store.SearchCatalog().Revision }
+	name, on, secret, limit := "brave", true, "test-brave", int64(3)
+	first, err := s.Store.SaveSearchService("", storage.SearchServicePatch{Provider: &name, Name: &name, APIKey: &secret, Quota: &limit}, rev())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Store.SaveSearchService(first, storage.SearchServicePatch{Enabled: &on}, rev()); err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range s.Store.CanonicalGroups() {
+		if len(g.SearchServiceIDs) > 0 {
+			g.SearchServiceIDs = append(g.SearchServiceIDs, first)
+			if _, err = s.Store.SaveUnifiedGroup(g, g.Revision); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err = s.Store.SetDefaultSearchService(storage.AutomaticSearch, rev()); err != nil {
+		t.Fatal(err)
+	}
+	var calls []string
+	s.Search.HTTP.Transport = probeRoundTripFunc(func(r *http.Request) (*http.Response, error) {
+		status, body := 200, `{"results":[{"url":"https://backup.example","title":"backup"}]}`
+		if r.URL.Host == "api.search.brave.com" {
+			q := r.URL.Query().Get("q")
+			calls = append(calls, "brave:"+q)
+			if r.Header.Get("X-Subscription-Token") != secret {
+				t.Error("missing Brave token")
+			}
+			if q == "paper" {
+				body = `{"web":{"results":[{"url":"https://first.example","title":"first"}]}}`
+			} else {
+				status = 503
+			}
+		} else {
+			calls = append(calls, "backup")
+		}
+		return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}, nil
+	})
+	body := strings.Replace(alphaFixtureBody, `[{"q":"paper"}]`, `[{"q":"paper"},{"q":"second"}]`, 1)
+	w := responseRequest(s, key, "/v1/alpha/search", body)
+	if w.Code != 200 || strings.Join(calls, ",") != "brave:paper,brave:second,backup" || !strings.Contains(w.Body.String(), "backup.example") {
+		t.Fatal(w.Code, w.Body.String(), calls)
+	}
+	logs := s.Store.Logs(10)
+	if len(logs) != 1 || logs[0].Attempts != 2 || s.Store.SearchCatalog().Services[1].Used != 1 {
+		t.Fatal("incorrect request or quota settlement")
+	}
+	calls = nil
+	w = responseRequest(s, key, "/v1/search", `{"query":"second","service_id":"`+first+`"}`)
+	if w.Code != 502 || len(calls) != 1 || s.Store.SearchCatalog().Services[1].Used != 1 {
+		t.Fatal("explicit route retried or charged", w.Code, calls)
+	}
+}

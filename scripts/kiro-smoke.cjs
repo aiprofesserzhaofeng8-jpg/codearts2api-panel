@@ -1,3 +1,4 @@
+const {selectUpstream}=require('./account-onboarding-helpers.cjs');
 const {installPromptFixture,checkPromptOverride}=require('./prompt-smoke-helpers.cjs');
 const {selectPlatform}=require('./account-onboarding-helpers.cjs');
 // UI fixtures only. Never authorize or import a real Kiro account.
@@ -58,18 +59,19 @@ const fs = require('node:fs');
     await page.locator('#providerLoginCheck').click(); await page.locator('#providerPreview').waitFor({state:'visible'});
     assert.equal(saves,0); assert.equal(checks,1);
     await page.locator('#providerLoginComplete').click(); await page.locator('#addAccountDialog').waitFor({state:'hidden'});
-    await page.locator('#accountProvider').selectOption('kiro');
+    await selectUpstream(page, 'accountProvider', 'kiro');
     assert.equal(await page.locator('#accounts tr[data-state]').count(),1);
     assert.match(await page.locator('#accounts').textContent(),/Kiro.*eu-central-1/);
     assert.equal(await page.locator('#accounts').getByRole('button',{name:'每日签到',exact:true}).count(),0);
     await page.locator('#nav-overview').click();
-    await Promise.all([page.waitForResponse(r => r.url().includes('/usage?') && r.url().includes('provider=kiro')),page.locator('#usageProvider').selectOption('kiro')]);
+    await Promise.all([page.waitForResponse(r => r.url().includes('/usage?') && r.url().includes('provider=kiro')),selectUpstream(page, 'usageProvider', 'kiro')]);
     assert.ok(filters.includes('kiro'));
     await checkPromptOverride(page,getPrompts,'kiro','KIRO CUSTOM');
     await page.locator('#nav-accounts').click(); await page.locator('#addAccount').click();
     await page.setViewportSize({width:390,height:844});
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),false);
-    assert.ok(await page.locator('#kiroLogin').isVisible());
+    await selectPlatform(page,'kiro');
+    assert.equal(await page.locator('#kiroLogin').getAttribute('aria-checked'),'true');
     await selectPlatform(page,'qoder'); await page.locator('#accountCreateNext').click();
     assert.deepEqual(await page.locator('#providerScope option').evaluateAll(options => options.map(o => o.value)), ['cn','global']);
     fs.mkdirSync('artifacts',{recursive:true}); await page.screenshot({path:'artifacts/kiro-mobile.png'});

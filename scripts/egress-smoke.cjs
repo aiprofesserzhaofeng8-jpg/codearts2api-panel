@@ -1,3 +1,4 @@
+const {openFieldMenu}=require('./select-popup-helper.cjs');
 // Real admin CRUD and account binding against the isolated frontend_e2e gateway.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
@@ -94,7 +95,7 @@ const fs = require('node:fs');
     await dialog.getByRole('button', { name: '导入', exact: true }).click();
     const batchRow = area.locator('tbody tr').filter({ hasText: '127.0.0.1:1081' });
     await batchRow.waitFor();
-    await area.getByLabel('筛选协议').selectOption('socks5');
+    const protocolFilter=area.getByLabel('筛选协议');await (await openFieldMenu(protocolFilter)).getByRole('option',{name:await protocolFilter.locator('option[value=socks5]').textContent(),exact:true}).click();
     assert.equal(await row.count(), 0);
     await batchRow.getByRole('checkbox').check();
     await area.getByRole('button', { name: '批量删除' }).click();

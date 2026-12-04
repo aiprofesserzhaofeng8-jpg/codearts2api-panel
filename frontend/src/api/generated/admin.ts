@@ -2286,10 +2286,14 @@ export interface components {
             id: string;
             name: string;
             /** @enum {string} */
-            provider: "deepseek" | "searxng";
+            provider: "deepseek" | "searxng" | "brave" | "tavily" | "exa";
             enabled: boolean;
             endpoint: string;
             api_key_set: boolean;
+            monthly_quota: number;
+            expires_at: number;
+            proxy_id: string;
+            quota_used: number;
         };
         SearchCatalog: {
             revision: number;
@@ -5961,6 +5965,9 @@ export interface operations {
                     api_key?: string;
                     clear_api_key?: boolean;
                     expected_revision: number;
+                    monthly_quota?: number;
+                    expires_at?: number;
+                    proxy_id?: string;
                 };
             };
         };
@@ -6025,6 +6032,9 @@ export interface operations {
                     api_key?: string;
                     clear_api_key?: boolean;
                     expected_revision: number;
+                    monthly_quota?: number;
+                    expires_at?: number;
+                    proxy_id?: string;
                 };
             };
         };
@@ -6053,6 +6063,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description Service ID, auto for quota-weighted selection, or empty to clear. */
                     service_id: string;
                     expected_revision: number;
                 };

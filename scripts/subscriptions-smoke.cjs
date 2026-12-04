@@ -1,3 +1,4 @@
+const {selectUpstream}=require('./account-onboarding-helpers.cjs');
 const {installPromptFixture,checkPromptOverride}=require('./prompt-smoke-helpers.cjs');
 // Isolated UI contracts: all provider/admin traffic is intercepted.
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
@@ -29,8 +30,8 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
    assert.equal(await page.locator('#providerTraeDevice').isVisible(),false);assert.equal(await page.locator('#providerLoginCallback').isVisible(),true);
    await page.locator('#providerLoginStart').click();await page.waitForFunction(()=>document.querySelector('#providerLoginURL').value.includes('state=fixture'));assert.equal(ctx.pages().length,1);assert.equal(saves,beforeSaves);
    await page.locator('#providerLoginCallback').fill(name==='chatgpt'?'http://localhost:1455/auth/callback?code=fixture&state=fixture':'fixture#fixture');await page.locator('#providerLoginCheck').click();await page.locator('#providerPreview').waitFor({state:'visible'});assert.equal(saves,beforeSaves);
-   await page.locator('#providerLoginComplete').click();await page.locator('#addAccountDialog').waitFor({state:'hidden'});await page.locator('#accountProvider').selectOption(name);assert.equal(await page.locator('#accounts tr[data-state]').count(),1);
-   await page.locator('#nav-overview').click();await Promise.all([page.waitForResponse(r=>r.url().includes('/usage?')&&r.url().includes('provider='+name)),page.locator('#usageProvider').selectOption(name)]);
+   await page.locator('#providerLoginComplete').click();await page.locator('#addAccountDialog').waitFor({state:'hidden'});await selectUpstream(page, 'accountProvider', name);assert.equal(await page.locator('#accounts tr[data-state]').count(),1);
+   await page.locator('#nav-overview').click();await Promise.all([page.waitForResponse(r=>r.url().includes('/usage?')&&r.url().includes('provider='+name)),selectUpstream(page, 'usageProvider', name)]);
    await checkPromptOverride(page,getPrompts,name,name+' CUSTOM');
     await page.locator('#nav-accounts').click();await page.locator('#addAccount').click();await page.locator('#'+name+'Login').click();await page.locator('[data-account-type="api"]').click();await page.locator('#accountMethodImport').click();await page.locator('#accountCreateNext').click();assert.equal(await page.locator('#providerImportSection').isVisible(),true);
    await page.locator('#providerAPIKey').fill(name==='chatgpt'?'sk-fixture':'sk-ant-fixture');await page.locator('#providerImport').click();await page.locator('#addAccountDialog').waitFor({state:'hidden'});

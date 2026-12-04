@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CloseButton from '../../components/CloseButton.vue';
 import { dateLocale, t as tr } from '../../i18n';
 
 import RecordToolbar from '../../components/RecordToolbar.vue';
@@ -67,7 +68,7 @@ onUnmounted(()=>{epoch++;window.removeEventListener('users-refresh',load);draft.
   </div>
   <ConsumerAdmin :users="users" :groups="groups" @changed="load" />
   <dialog ref="dialog" id="userDialog" class="modal" aria-labelledby="userTitle" @cancel.prevent="close">
-    <form @submit.prevent="save"><div class="modal-head"><h2 id="userTitle">{{draft.id?tr('编辑用户'):tr('创建用户')}}</h2><button class="btn ghost" type="button" :disabled="busy" :aria-label="tr('关闭')" @click="close"><span aria-hidden="true">×</span></button></div>
+    <form @submit.prevent="save"><div class="modal-head"><h2 id="userTitle">{{draft.id?tr('编辑用户'):tr('创建用户')}}</h2><CloseButton :disabled="busy" @click="close" /></div>
     <div class="modal-body"><fieldset :disabled="busy" class="user-fields">
       <div class="user-grid">
         <div class="field">
@@ -112,7 +113,6 @@ onUnmounted(()=>{epoch++;window.removeEventListener('users-refresh',load);draft.
 .user-password input { padding-inline-end: 64px }
 .user-password button { position: absolute; inset-inline-end: 3px; top: 50%; transform: translateY(-50%) }
 .user-enabled { display: flex; justify-content: space-between; align-items: center; min-height: 32px }
-.modal-head .ghost { font-size: 20px; line-height: 1 }
 .user-limits { border-top: 1px solid var(--line) }
 .user-limits summary { display: flex; align-items: center; gap: 12px; padding-block: 16px 6px; cursor: pointer; list-style: none }
 .user-limits summary::-webkit-details-marker { display: none }

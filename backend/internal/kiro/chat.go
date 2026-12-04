@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -181,8 +182,18 @@ func chatBody(a Credentials, r provider.Request) (any, error) {
 			}
 			if role == "tool" {
 				id := field(m, "tool_call_id")
-				if id == "" || len(images) > 0 {
-					return nil, invalid("工具结果需要 tool_call_id 且只支持文本")
+				if id == "" {
+					return nil, invalid("工具结果需要 tool_call_id")
+				}
+				if len(images) > 0 {
+					// Kiro accepts images on userInputMessage, alongside its toolResults.
+					// Identify their positions when several tools return images in one turn.
+					first := len(current.Images) + 1
+					current.Images = append(current.Images, images...)
+					if text != "" {
+						text += "\n"
+					}
+					text += fmt.Sprintf("[Attached images %d–%d]", first, len(current.Images))
 				}
 				current.Context.Results = append(current.Context.Results, map[string]any{"toolUseId": id, "content": []any{map[string]string{"text": text}}, "status": "success"})
 			} else {

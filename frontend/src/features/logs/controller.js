@@ -5,7 +5,9 @@ import { isAbortError } from '../../api/client';
 import { domState, fmtTime, toast } from '../../shared/dom';
 import { api } from '../../api/client';
 import { sessionState } from '../../app/session';
-const logsState = {};
+import { reactive } from 'vue';
+export const auditPager = reactive({ page: 1, size: 50, total: 0 });
+let auditRequest = 0;
 export function renderLogs(logs) {
     var tb = domState.$("#logs");
     tb.textContent = "";
@@ -39,23 +41,18 @@ export function refreshLogs() {
     }).catch(function (e) { if (isAbortError(e)) return; toast(tr("日志加载失败：") + e.message, "err"); });
 }
 
-logsState.auditPage = 1;
-
-logsState.auditTotal = 0;
-
-export function loadAudit() {
+export function loadAudit(page = auditPager.page, size = auditPager.size) {
     if (!sessionState.adminAuthenticated)
         return Promise.resolve();
-    return api("/admin/api/audit?page=" + logsState.auditPage + "&page_size=50").then(function (d) {
-        logsState.auditTotal = d.total || 0;
+    const request = ++auditRequest;
+    return api("/admin/api/audit?page=" + page + "&page_size=" + size).then(function (d) {
+        if (request !== auditRequest) return;
+        Object.assign(auditPager, { page: d.page ?? page, size: d.page_size ?? size, total: d.total || 0 });
         var tb = domState.$("#auditRows");
         tb.textContent = "";
         (d.events || []).forEach(function (e) { tb.appendChild(row([cell(fmtTime(e.time)), cell(e.actor), cell(e.operation), cell(e.path, "mono"), cell(e.peer, "mono"), cell(e.status, "mono")])); });
         if (!tb.children.length)
             tb.appendChild(emptyRow(6, tr("暂无管理记录")));
-        domState.$("#auditPage").textContent = tr("第 ") + logsState.auditPage + tr(" 页 · 共 ") + logsState.auditTotal + tr(" 条");
-        domState.$("#auditPrev").disabled = logsState.auditPage <= 1;
-        domState.$("#auditNext").disabled = logsState.auditPage * 50 >= logsState.auditTotal;
     }).catch(function (e) { if (isAbortError(e)) return; toast(e.message, "err"); });
 }
 
@@ -68,7 +65,6 @@ on("#clearLogs", function () {
         .catch(function (e) { if (isAbortError(e)) return; toast(tr("失败：") + e.message, "err"); });
 });
 domState.$("#logLimit").onchange = refreshLogs;
-on("#reloadAudit", loadAudit);
-on("#auditPrev", function () { logsState.auditPage = Math.max(1, logsState.auditPage - 1); return loadAudit(); });
-on("#auditNext", function () { logsState.auditPage++; return loadAudit(); });
+Object.assign(auditPager, { page: 1, size: 50, total: 0 });
+on("#reloadAudit", () => loadAudit());
 }

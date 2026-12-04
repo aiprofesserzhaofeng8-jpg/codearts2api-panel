@@ -1,3 +1,5 @@
+const {selectFilter}=require('./account-onboarding-helpers.cjs');
+const {selectUpstream}=require('./account-onboarding-helpers.cjs');
 // Synthetic history only; no upstream requests or production mutations.
 const {chromium}=require('playwright');const assert=require('node:assert/strict');const fs=require('node:fs');
 (async()=>{const browser=await chromium.launch({headless:true,channel:process.env.PLAYWRIGHT_CHANNEL||'chrome'});try{
@@ -65,10 +67,10 @@ await context.route('**/admin/api/**',async route=>{const u=new URL(route.reques
  await page.locator('#usageModelsChart .usage-chart-legend-item').first().focus();assert.match(await page.locator('#usageModelsChart .usage-donut-center strong').textContent(),/%/);
  await page.locator('[data-usage-metric="models"]').getByRole('button',{name:'Token',exact:true}).click();
  await page.locator('#usageTrendChart .usage-trend-hover').first().focus();assert.match(await page.locator('.usage-trend-caption').textContent(),/输入/);
- await page.locator('#usageProvider').selectOption('workbuddy');await ready();assert.equal(await page.locator('#usageProvidersChart .usage-chart-legend-item').count(),1);
+ await selectUpstream(page, 'usageProvider', 'workbuddy');await ready();assert.equal(await page.locator('#usageProvidersChart .usage-chart-legend-item').count(),1);
  await page.locator('#resetUsageFilters').click();await ready();assert.equal(await page.locator('.usage-kpi.requests .usage-value').textContent(),'125');assert.equal(await page.locator('#usageProvider').inputValue(),'');
- await page.locator('#usageModel').selectOption(models[0]);await ready();assert.equal(await page.locator('#usageModelsChart .usage-chart-legend-item').count(),1);
- await page.locator('#usageProtocol').selectOption('responses');await ready();await page.locator('#usageStatus').selectOption('error');await ready();
+ await selectFilter(page, 'usageModel', models[0]);await ready();assert.equal(await page.locator('#usageModelsChart .usage-chart-legend-item').count(),1);
+ await selectFilter(page, 'usageProtocol', 'responses');await ready();await selectFilter(page, 'usageStatus', 'error');await ready();
  assert.equal(await page.locator('.usage-kpi.requests .usage-value').textContent(),String(logs.filter(l=>l.model===models[0]&&l.protocol==='responses'&&l.status>=400).length));
  await page.locator('#resetUsageFilters').click();await ready();
  await page.locator('#usageDateToggle').click();await page.locator('#usageStart').fill('2000-01-01');await page.locator('.usage-chart-head').nth(1).click();assert.equal(await page.locator('#usageDatePopover').isVisible(),false);await page.locator('#usageDateToggle').click();assert.equal(await page.locator('#usageStart').inputValue(),'');await page.keyboard.press('Escape');

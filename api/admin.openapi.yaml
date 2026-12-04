@@ -5032,6 +5032,17 @@
                   },
                   "expected_revision": {
                     "type": "integer"
+                  },
+                  "monthly_quota": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "expires_at": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "proxy_id": {
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -5105,6 +5116,17 @@
                   },
                   "expected_revision": {
                     "type": "integer"
+                  },
+                  "monthly_quota": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "expires_at": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "proxy_id": {
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -5216,7 +5238,8 @@
                 "type": "object",
                 "properties": {
                   "service_id": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Service ID, auto for quota-weighted selection, or empty to clear."
                   },
                   "expected_revision": {
                     "type": "integer"
@@ -9139,7 +9162,10 @@
             "type": "string",
             "enum": [
               "deepseek",
-              "searxng"
+              "searxng",
+              "brave",
+              "tavily",
+              "exa"
             ]
           },
           "enabled": {
@@ -9150,6 +9176,21 @@
           },
           "api_key_set": {
             "type": "boolean"
+          },
+          "monthly_quota": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "expires_at": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "proxy_id": {
+            "type": "string"
+          },
+          "quota_used": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "required": [
@@ -9158,7 +9199,11 @@
           "provider",
           "enabled",
           "endpoint",
-          "api_key_set"
+          "api_key_set",
+          "monthly_quota",
+          "expires_at",
+          "proxy_id",
+          "quota_used"
         ]
       },
       "SearchCatalog": {

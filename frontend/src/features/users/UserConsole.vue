@@ -2,6 +2,7 @@
 import { t as tr } from '../../i18n';
 
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import AccountMenu from '../../layouts/AccountMenu.vue';
 import ConsoleLayout from '../../layouts/ConsoleLayout.vue';
 import UserNavigation from './UserNavigation.vue';
 import { userPages, userPageFromHash, type UserPage } from './navigation';
@@ -64,14 +65,13 @@ onUnmounted(()=>{window.removeEventListener('hashchange',readRoute);expired();})
 </script>
 <template>
 <div class="user-console">
-  <ConsoleLayout v-if="user" role="user" :name="user.display_name || user.username" class="user-workspace">
+  <ConsoleLayout v-if="user" role="user" class="user-workspace">
     <template #navigation><UserNavigation :active="tab" @navigate="navigate" /></template>
     <template #heading><h1>{{currentPage.name}}</h1><p class="page-hint">{{currentPage.hint}}</p></template>
     <template #identity>
       <span v-if="user.wallet.enabled" class="portal-wallet-chip"><UserIcon name="wallet" />${{credits(user.wallet.balance)}}</span>
-      <div class="portal-topbar-user"><img v-if="user.avatar" :src="user.avatar" class="user-avatar" :alt="tr('用户头像')"><span v-else class="user-avatar">{{(user.display_name||user.username).slice(0,1).toUpperCase()}}</span><div><strong>{{user.display_name||user.username}}</strong><span>{{tr('普通用户')}}</span></div></div>
     </template>
-    <template #actions><button class="btn ghost" id="userLogout" :disabled="busy" @click="logout">{{tr('退出登录')}}</button></template>
+    <template #actions><AccountMenu :account="user" :busy="busy" @profile="navigate('profile')" @logout="logout" /></template>
     <template #status><span class="portal-sidebar-user"><UserIcon name="shield" />{{tr('个人工作空间')}}</span></template>
     <div class="user-main" :class="{'portal-narrow':['profile','identity','password','entitlements'].includes(tab)}">
       <div class="portal-page-actions">

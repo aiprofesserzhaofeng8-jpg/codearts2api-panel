@@ -1,3 +1,4 @@
+const {selectUpstream}=require('./account-onboarding-helpers.cjs');
 // Account fixtures only. No production credentials, upstream RPC, or model calls.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
@@ -40,8 +41,8 @@ async function until(check){const end=Date.now()+5000;while(!check()){assert.ok(
   const base=process.env.CODEARTS_TEST_BASE||'http://127.0.0.1:19089';
   await page.goto(base+'/#accounts');await page.locator('#accounts tr').first().waitFor();
   assert.equal(await page.locator('#accountGrowth').isVisible(),false);
-  for(const provider of ['codearts','trae','']){await page.locator('#accountProvider').selectOption(provider);assert.equal(await page.locator('#accountGrowth').isVisible(),false);}
-  await page.locator('#accountProvider').selectOption('workbuddy');assert.equal(await page.locator('#accountGrowth').isVisible(),true);assert.equal(readCount,0);
+  for(const provider of ['codearts','trae','']){await selectUpstream(page, 'accountProvider', provider);assert.equal(await page.locator('#accountGrowth').isVisible(),false);}
+  await selectUpstream(page, 'accountProvider', 'workbuddy');assert.equal(await page.locator('#accountGrowth').isVisible(),true);assert.equal(readCount,0);
   const idle=()=>page.waitForFunction(()=>document.querySelector('#growthDialog').open&&!document.querySelector('#growthRefresh').disabled);
   const open=async()=>{await page.locator('#accountGrowth').click();await idle();};
   await open();assert.equal(readCount,4);assert.equal(peakReads,2);assert.equal(await page.locator('#growthAccountSelect option').count(),5);
@@ -76,7 +77,7 @@ async function until(check){const end=Date.now()+5000;while(!check()){assert.ok(
    }
   }
   await page.locator('#growthClose').click();const stopped=readCount;await delay(200);assert.equal(readCount,stopped);
-  accounts=accounts.filter(a=>!a.growth_tasks_supported);await page.reload();await page.locator('#accounts tr').first().waitFor();await page.locator('#accountProvider').selectOption('workbuddy');
+  accounts=accounts.filter(a=>!a.growth_tasks_supported);await page.reload();await page.locator('#accounts tr').first().waitFor();await selectUpstream(page, 'accountProvider', 'workbuddy');
   assert.equal(await page.locator('#accountGrowth').isVisible(),true);assert.equal(await page.locator('#accountGrowth').isDisabled(),true);
   assert.deepEqual(errors,[]);
   const result={provider_button_visibility:true,multi_account_queries:true,read_concurrency_peak:peakReads,claim_concurrency_peak:peakClaims,same_account_serial:true,disabled_and_unsupported_accounts_excluded:true,account_scope_switch:true,partial_error_isolation:true,pending_stops_same_account:true,close_stops_queued_reads_and_claims:true,no_background_polling:true,empty_supported_accounts_disabled:true,light_dark_desktop_mobile:true,javascript_errors:errors};

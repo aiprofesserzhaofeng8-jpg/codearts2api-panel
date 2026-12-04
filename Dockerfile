@@ -38,6 +38,7 @@ COPY backend/internal/catalog/modelmeta/LICENSE backend/internal/catalog/modelme
 COPY backend/internal/responsescompat/LICENSE backend/internal/responsescompat/COPYING backend/internal/responsescompat/UPSTREAM.md /usr/share/licenses/codearts2api/responsescompat/
 COPY backend/internal/gemini/LICENSE backend/internal/gemini/COPYING backend/internal/gemini/UPSTREAM.md backend/internal/gemini/upstream.json /usr/share/licenses/codearts2api/gemini/
 COPY backend/internal/antigravity/LICENSE backend/internal/antigravity/COPYING backend/internal/antigravity/UPSTREAM.md backend/internal/antigravity/upstream.json /usr/share/licenses/codearts2api/antigravity/
+COPY backend/internal/websearch/UPSTREAM.md /usr/share/licenses/codearts2api/websearch/
 COPY backend/internal/egress/LICENSE backend/internal/egress/COPYING backend/internal/egress/UPSTREAM.md /usr/share/licenses/codearts2api/egress/
 COPY backend/internal/grok/LICENSE backend/internal/grok/COPYING backend/internal/grok/UPSTREAM.md backend/internal/grok/upstream.json /usr/share/licenses/codearts2api/grok/
 COPY backend/internal/opencode/LICENSE backend/internal/opencode/COPYING backend/internal/opencode/UPSTREAM.md backend/internal/opencode/upstream.json /usr/share/licenses/codearts2api/opencode/

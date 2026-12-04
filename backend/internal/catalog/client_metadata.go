@@ -137,6 +137,7 @@ func sourceClientPolicy(model provider.Model, configured map[string]config.Model
 	}
 	p, ok := configured[id]
 	if ok {
+		p = p.EffectiveClientBudget()
 		evidence.Basis = "administrator_config"
 	} else if p, ok = config.DefaultModelPolicies()[id]; ok {
 		evidence.Basis = "tested_recommendation"

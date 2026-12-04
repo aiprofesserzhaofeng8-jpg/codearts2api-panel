@@ -48,7 +48,7 @@ const iconTints: Record<string, string> = {
   chatgpt: '#e5f4ed', claude: '#f8e8df', gemini: '#edf0ff', deepseek: '#e7efff',
   zhipu: '#e9efff', kimi: '#e8f6ed', minimax: '#ffe8ef', grok: '#eef0f3',
   codearts: '#f0edff', workbuddy: '#fff0dd', trae: '#dcf8ed', antigravity: '#eef0ff',
-  qoder: '#e3f5ed', kiro: '#f0e7ff', mobileclaw: '#eee8ff', officeace: '#e7efff', teleagent: '#e5efff',
+  awsquick: '#f5e8ff', qoder: '#e3f5ed', kiro: '#f0e7ff', mobileclaw: '#eee8ff', officeace: '#e7efff', teleagent: '#e5efff',
   opencode: '#edf0f4', commandcode: '#f4eee6', cline: '#e7f1f5', typesafe: '#fce6f4',
 };
 export const brandIconStyle = (id: string) => ({'--brand-tint': iconTints[id] || '#eef0f3'});

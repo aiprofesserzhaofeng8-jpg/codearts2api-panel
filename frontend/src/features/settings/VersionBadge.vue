@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CloseButton from '../../components/CloseButton.vue';
 import UiIcon from '../../components/UiIcon.vue';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { api, isAbortError } from '../../api/client';
@@ -84,11 +85,14 @@ function refresh() {
 function outside(e: PointerEvent) {
   if (!container.value?.contains(e.target as Node)) open.value = false;
 }
+function dismiss() {
+  open.value = false;
+  trigger.value?.focus();
+}
 function escape(e: KeyboardEvent) {
   if (e.key === 'Escape' && open.value) {
     e.stopPropagation();
-    open.value = false;
-    trigger.value?.focus();
+    dismiss();
   }
 }
 function more() {
@@ -134,118 +138,123 @@ onUnmounted(() => {
       <span>{{ displayVersion || t('版本') }}</span
       ><i v-if="v.latest"></i>
     </button>
-    <section
-      v-if="open"
-      id="version-popover"
-      class="popover"
-      :class="{ wide: expanded }"
-      :aria-label="t('当前版本')"
-    >
-      <header>
-        <strong>{{ t('当前版本') }}</strong
-        ><button type="button" class="icon-btn" :aria-label="t('检查更新')" :title="t('检查更新')" :disabled="v.busy" @click="refresh">
-          <UiIcon name="refresh" />
-        </button>
-      </header>
-      <div class="v-body">
-        <div class="v-summary">
-          <div class="v-number">
-            <b :title="v.current">{{ displayVersion || '…' }}</b
-            ><span v-if="v.state === 'current'" class="tick">✓</span>
-          </div>
-          <div v-if="localBuild" class="build-id" :title="v.current">{{ t('本地构建') }} · {{ localBuild[2] }}</div>
-          <p :title="v.message">{{ summary }}</p>
-          <a
-            :href="v.url || 'https://github.com/aiprofesserzhaofeng8-jpg/codearts2api-panel/releases'"
-            target="_blank"
-            rel="noopener noreferrer"
-            ><svg viewBox="0 0 24 24" fill="currentColor" stroke="none">
-              <path
-                d="M12 .8a11.3 11.3 0 0 0-3.57 22.02c.56.1.77-.24.77-.54v-2.1c-3.14.68-3.8-1.33-3.8-1.33-.51-1.3-1.25-1.64-1.25-1.64-1.03-.7.08-.69.08-.69 1.14.08 1.73 1.17 1.73 1.17 1.02 1.73 2.65 1.23 3.3.94.1-.73.4-1.23.72-1.51-2.51-.29-5.15-1.26-5.15-5.6 0-1.23.45-2.24 1.17-3.03-.12-.29-.51-1.44.11-3 0 0 .96-.31 3.1 1.16a10.8 10.8 0 0 1 5.64 0c2.16-1.47 3.1-1.16 3.1-1.16.62 1.56.23 2.71.11 3 .74.79 1.17 1.8 1.17 3.03 0 4.35-2.65 5.3-5.18 5.58.41.36.77 1.05.77 2.12v3.06c0 .3.2.65.78.54A11.31 11.31 0 0 0 12 .8Z"
-              /></svg
-            >{{ t('查看发布') }}</a
-          >
-        </div>
-        <p v-if="status" class="status" role="status">{{ t(status) }} {{ v.maintenance.target }}</p>
-        <button v-if="managed && v.latest && !pending" class="cta" :disabled="v.busy" @click="act('update')">
-          {{ t('升级') }} {{ v.latest }}
-        </button>
-        <button
-          v-if="managed && v.maintenance.phase === 'ready'"
-          class="cta"
-          :disabled="v.busy"
-          @click="act('restart')"
-        >
-          {{ t('立即重启') }}
-        </button>
-        <div class="history">
-          <button class="disclose" :aria-expanded="expanded" @click="more">
-            <span>◷ &nbsp;{{ t('版本回退') }}</span
-            ><UiIcon name="chevron-down" :class="{ up: expanded }" />
+    <Transition name="version-popup" @before-leave="el => el.setAttribute('inert', '')">
+      <section
+        v-if="open"
+        id="version-popover"
+        class="popover"
+        :class="{ wide: expanded }"
+        :aria-label="t('当前版本')"
+      >
+        <header>
+          <strong>{{ t('当前版本') }}</strong
+          ><button type="button" class="icon-btn" :aria-label="t('检查更新')" :title="t('检查更新')" :disabled="v.busy" @click="refresh">
+            <UiIcon name="refresh" />
           </button>
-          <template v-if="expanded">
-            <p v-if="loading">{{ t('加载中…') }}</p>
-            <p v-else-if="error" class="history-error" role="alert">
-              {{ error }} <button class="text-btn" @click="versions">{{ t('重试') }}</button>
-            </p>
-            <p v-else-if="!entries.length">{{ t('没有可回退的正式版本') }}</p>
-            <template v-else
-              ><fieldset>
-                <legend>{{ t('选择要回退到的版本（近 3 个版本）') }}</legend>
-                <label
-                  v-for="item in entries"
-                  :key="item.version"
-                  :class="{ chosen: selected === item.version }"
-                  ><input
-                    type="radio"
-                    name="panel-rollback"
-                    v-model="selected"
-                    :value="item.version"
-                    :disabled="pending || v.busy"
-                  /><span>{{ item.version }}</span
-                  ><time>{{ new Date(item.published_at).toLocaleDateString(dateLocale) }}</time></label
-                >
-              </fieldset>
-              <template v-if="selected"
-                ><p>{{ t('手动回退方式') }}</p>
-                <div class="snippet">
-                  <div class="snippet-head">
-                    <div class="tabs">
-                      <button
-                        v-for="key in ['script', 'docker'] as const"
-                        :key="key"
-                        :aria-pressed="tab === key"
-                        @click="tab = key"
-                      >
-                        {{ key === 'script' ? t('脚本部署') : 'Docker' }}
-                      </button>
-                    </div>
-                    <button class="copy" @click="copy">
-                      <svg viewBox="0 0 24 24">
-                        <rect x="8" y="8" width="12" height="12" rx="2" />
-                        <path d="M15 5H5v10" /></svg
-                      >{{ t(copied ? '已复制' : '复制') }}
-                    </button>
-                  </div>
-                  <pre tabindex="0">{{ command }}</pre>
-                </div>
-                <p class="warning">
-                  <span aria-hidden="true">⚠</span
-                  >{{ t('回退将下载所选版本并替换当前程序，完成后需重启服务。') }}
-                </p>
-                <button
-                  class="cta"
-                  :disabled="!managed || v.busy || pending"
-                  @click="act('rollback', selected)"
-                >
-                  ◷ &nbsp;{{ t('回退到') }} {{ selected }}
-                </button>
-              </template></template
+          <CloseButton @click="dismiss" />
+        </header>
+        <div class="v-body">
+          <div class="v-summary">
+            <div class="v-number">
+              <b :title="v.current">{{ displayVersion || '…' }}</b
+              ><span v-if="v.state === 'current'" class="tick">✓</span>
+            </div>
+            <div v-if="localBuild" class="build-id" :title="v.current">{{ t('本地构建') }} · {{ localBuild[2] }}</div>
+            <p :title="v.message">{{ summary }}</p>
+            <a
+              :href="v.url || 'https://github.com/aiprofesserzhaofeng8-jpg/codearts2api-panel/releases'"
+              target="_blank"
+              rel="noopener noreferrer"
+              ><svg viewBox="0 0 24 24" fill="currentColor" stroke="none">
+                <path
+                  d="M12 .8a11.3 11.3 0 0 0-3.57 22.02c.56.1.77-.24.77-.54v-2.1c-3.14.68-3.8-1.33-3.8-1.33-.51-1.3-1.25-1.64-1.25-1.64-1.03-.7.08-.69.08-.69 1.14.08 1.73 1.17 1.73 1.17 1.02 1.73 2.65 1.23 3.3.94.1-.73.4-1.23.72-1.51-2.51-.29-5.15-1.26-5.15-5.6 0-1.23.45-2.24 1.17-3.03-.12-.29-.51-1.44.11-3 0 0 .96-.31 3.1 1.16a10.8 10.8 0 0 1 5.64 0c2.16-1.47 3.1-1.16 3.1-1.16.62 1.56.23 2.71.11 3 .74.79 1.17 1.8 1.17 3.03 0 4.35-2.65 5.3-5.18 5.58.41.36.77 1.05.77 2.12v3.06c0 .3.2.65.78.54A11.31 11.31 0 0 0 12 .8Z"
+                /></svg
+              >{{ t('查看发布') }}</a
             >
-          </template>
+          </div>
+          <p v-if="status" class="status" role="status">{{ t(status) }} {{ v.maintenance.target }}</p>
+          <button v-if="managed && v.latest && !pending" class="cta" :disabled="v.busy" @click="act('update')">
+            {{ t('升级') }} {{ v.latest }}
+          </button>
+          <button
+            v-if="managed"
+             :class="v.maintenance.phase === 'ready' ? 'cta' : 'btn restart-action'"
+            :disabled="v.busy"
+            @click="act('restart')"
+          >
+            {{ t('立即重启') }}
+          </button>
+          <div class="history">
+            <button class="disclose" aria-controls="version-history" :aria-expanded="expanded" @click="more">
+              <span>◷ &nbsp;{{ t('版本回退') }}</span
+              ><UiIcon name="chevron-down" :class="{ up: expanded }" />
+            </button>
+            <div id="version-history" class="history-fold" :class="{ expanded }" :inert="!expanded">
+              <div class="history-content">
+                <p v-if="loading">{{ t('加载中…') }}</p>
+                <p v-else-if="error" class="history-error" role="alert">
+                  {{ error }} <button class="text-btn" @click="versions">{{ t('重试') }}</button>
+                </p>
+                <p v-else-if="!entries.length">{{ t('没有可回退的正式版本') }}</p>
+                <template v-else
+                  ><fieldset>
+                    <legend>{{ t('选择要回退到的版本（近 3 个版本）') }}</legend>
+                    <label
+                      v-for="item in entries"
+                      :key="item.version"
+                      :class="{ chosen: selected === item.version }"
+                      ><input
+                        type="radio"
+                        name="panel-rollback"
+                        v-model="selected"
+                        :value="item.version"
+                        :disabled="pending || v.busy"
+                      /><span>{{ item.version }}</span
+                      ><time>{{ new Date(item.published_at).toLocaleDateString(dateLocale) }}</time></label
+                    >
+                  </fieldset>
+                  <template v-if="selected"
+                    ><p>{{ t('手动回退方式') }}</p>
+                    <div class="snippet">
+                      <div class="snippet-head">
+                        <div class="tabs">
+                          <button
+                            v-for="key in ['script', 'docker'] as const"
+                            :key="key"
+                            :aria-pressed="tab === key"
+                            @click="tab = key"
+                          >
+                            {{ key === 'script' ? t('脚本部署') : 'Docker' }}
+                          </button>
+                        </div>
+                        <button class="copy" @click="copy">
+                          <svg viewBox="0 0 24 24">
+                            <rect x="8" y="8" width="12" height="12" rx="2" />
+                            <path d="M15 5H5v10" /></svg
+                          >{{ t(copied ? '已复制' : '复制') }}
+                        </button>
+                      </div>
+                      <pre tabindex="0">{{ command }}</pre>
+                    </div>
+                    <p class="warning">
+                      <span aria-hidden="true">⚠</span
+                      >{{ t('回退将下载所选版本并替换当前程序，完成后需重启服务。') }}
+                    </p>
+                    <button
+                      class="cta"
+                      :disabled="!managed || v.busy || pending"
+                      @click="act('rollback', selected)"
+                    >
+                      ◷ &nbsp;{{ t('回退到') }} {{ selected }}
+                    </button>
+                  </template></template
+                >
+              </div>
+            </div>
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </Transition>
   </div>
 </template>
 <style scoped>
@@ -312,6 +321,15 @@ onUnmounted(() => {
   font-weight: 400;
   text-align: left;
   white-space: normal;
+  transform-origin: top left;
+  transition: width 200ms ease-in-out;
+}
+.version-popup-enter-active, .version-popup-leave-active {
+  transition: transform 200ms ease-in-out, opacity 200ms ease-in-out, width 200ms ease-in-out;
+}
+.version-popup-enter-from, .version-popup-leave-to {
+  opacity: 0;
+  transform: translateY(-4px) scale(.95);
 }
 .popover.wide {
   width: 320px;
@@ -329,13 +347,15 @@ onUnmounted(() => {
   position: static;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 4px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--edge);
   background: none;
   height: auto;
 }
+.popover header .close-button { margin: 0 }
 .popover header strong {
+  margin-inline-end: auto;
   font-size: 14px;
   font-weight: 500;
 }
@@ -433,7 +453,16 @@ onUnmounted(() => {
   padding: 7px 9px;
   font-size: 12px !important;
 }
-.disclose .ui-icon { width: 15px; height: 15px; }
+.disclose .ui-icon { width: 15px; height: 15px; transition: transform 200ms ease-in-out }
+.history-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 200ms ease-in-out, opacity 200ms ease-in-out;
+}
+.history-fold.expanded { grid-template-rows: 1fr; opacity: 1 }
+.history-content { min-height: 0; overflow: hidden }
+.history-content :focus-visible { outline-offset: -2px }
 .up {
   transform: rotate(180deg);
 }

@@ -1,3 +1,4 @@
+const {selectUpstream}=require('./account-onboarding-helpers.cjs');
 // Isolated UI fixtures only: all management APIs intercepted; no upstream calls.
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
@@ -27,7 +28,7 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
   }
   try{await route.fulfill({json:out});}catch(e){if(!req.failure())throw e;}
  });
- await page.goto((process.env.CODEARTS_TEST_BASE||'http://127.0.0.1:19090')+'/#accounts');await page.locator('#accounts tr').first().waitFor();await page.locator('#accountProvider').selectOption('workbuddy');
+ await page.goto((process.env.CODEARTS_TEST_BASE||'http://127.0.0.1:19090')+'/#accounts');await page.locator('#accounts tr').first().waitFor();await selectUpstream(page, 'accountProvider', 'workbuddy');
  const idle=()=>page.waitForFunction(()=>document.querySelector('#growthDialog').open&&!document.querySelector('#growthRefresh').disabled);
  const open=async()=>{await page.locator('#accountGrowth').click();await idle();};
  await open();assert.equal(posts.length,0,'opening executes tasks');assert.equal(await page.locator('#growthRunAll').isDisabled(),false);

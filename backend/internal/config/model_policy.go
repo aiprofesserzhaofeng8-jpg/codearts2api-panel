@@ -8,6 +8,8 @@ import (
 // Client recommendations and gateway behavior; never infer native capabilities
 // from a model's marketing name or from a user's chosen context value.
 type ModelPolicy struct {
+	// Directory output bound before choosing a daily client budget. Zero on explicit policies.
+	DirectoryOutputLimit   int             `json:"-"`
 	InheritLimits          bool            `json:"inherit_limits,omitempty"`
 	ReasoningPolicy        ReasoningPolicy `json:"reasoning_policy,omitempty"`
 	SummaryFallbackModel   string          `json:"summary_fallback_model,omitempty"`

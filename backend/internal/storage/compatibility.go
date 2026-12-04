@@ -136,6 +136,8 @@ func (s *Store) migrate() error {
 	}
 	for s.st.Version < StateVersion {
 		switch s.st.Version {
+		case 16:
+			s.st.Version = 17 // Older binaries must not discard search quotas or proxy bindings.
 		case 15:
 			s.st.Version = 16 // Existing full and absent policies keep their meanings.
 		case 14:

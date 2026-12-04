@@ -1,3 +1,4 @@
+const {openFieldMenu}=require('./select-popup-helper.cjs');
 // Isolated fixtures: group editing, key binding and model previews. No credentials or inference.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
@@ -16,7 +17,7 @@ const assert=require('node:assert/strict');
   ],keys:[{ref:'fixture-ref',key:'masked-fixture',name:'Existing key',enabled:true,created_at:1,requests:0}],groups:[],settings:{},stats:{}};
   let failSave=true,failBinding=true,failCreate=true,saves=0,keyCreates=0,releaseCreate,modelRefreshes=0;
   const modelProbes=[];
-  await ctx.route('**/auth/session',r=>r.fulfill({json:{authenticated:true,user:{id:'builtin:admin',username:'admin',role:'admin'}}}));
+  await ctx.route('**/auth/session',r=>r.fulfill({json:{authenticated:true,user:{id:'builtin:admin',username:'admin@example.test',role:'admin'}}}));
   await ctx.route('**/admin/api/**',route=>{
    const req=route.request(),u=new URL(req.url());let out={ok:true};
    if(u.pathname.endsWith('/state'))out=data;
@@ -62,7 +63,7 @@ const assert=require('node:assert/strict');
   assert.equal(await page.locator('#groupRawVisible').isChecked(),true);
   assert.equal(await page.locator('#groupRawMode').inputValue(),'qualified_only');
   await page.locator('#groupRawVisible').uncheck();
-  await page.locator('#groupRawMode').selectOption('legacy');
+  const rawMode=page.locator('#groupRawMode');await (await openFieldMenu(rawMode)).getByRole('option',{name:await rawMode.locator('option[value=legacy]').textContent(),exact:true}).click();
   await page.locator('#groupSave').click();assert.equal(saves,0);
   await page.locator('#groupName').fill('WB only');
   await page.locator('#groupAccounts input[value="wb"]').check();
@@ -185,6 +186,49 @@ const assert=require('node:assert/strict');
   assert.equal(await page.locator('#keyCreateGroup option:enabled').count(),0);
   await page.locator('#keyCreateCancel').click();
   await page.setViewportSize({width:1440,height:1000});
+  // A short last page must keep the footer in the same spot as a full, scrollable page.
+  const keySample=data.keys[0];
+  data.groups=Array.from({length:23},(_,i)=>({id:'g'+i,name:'Group '+(i+1),account_ids:[],revision:1}));
+  data.keys=data.groups.map((g,i)=>({...keySample,ref:'k'+i,name:'Key '+(i+1),group_id:g.id}));
+  const lookupKey='sk-ca-fixture-only-12345678';
+  const keyRef='key_'+require('node:crypto').createHash('sha256').update(lookupKey).digest('hex').slice(0,24);
+  Object.assign(data.keys[22],{key:'sk-ca-...5678',ref:keyRef});
+  await page.reload();
+  for(const tab of ['groups','keys']){
+    await page.locator('#nav-'+tab).click();
+    const card=page.locator('#tab-'+tab+' .record-workspace');
+    await card.getByText(/共 23 条结果/).waitFor();
+    const footer=card.locator('footer');
+    const field=footer.getByRole('combobox',{name:'每页条数'});
+    const menu=await openFieldMenu(field);
+    assert.deepEqual(await menu.getByRole('option').allTextContents(),['10','20','50','100']);
+    await menu.getByRole('option',{name:'10',exact:true}).click();
+    const before=await footer.boundingBox();
+    await footer.getByRole('button',{name:'第 3 页'}).click();
+    await card.getByText(tab==='keys'?'Key 23':'Group 23',{exact:true}).waitFor();
+    assert.equal(await card.locator('tbody tr').count(),3);
+    assert.ok(await footer.getByRole('button',{name:'下一页'}).isDisabled());
+    assert.ok(Math.abs(before.y-(await footer.boundingBox()).y)<1);
+    await card.screenshot({path:'artifacts/'+tab+'-last-page.png'});
+    if(tab==='keys'){
+      assert.equal(await page.locator('#accountMenuToggle strong').innerText(),'admin');
+      const search=card.getByRole('searchbox'), group=card.getByRole('combobox',{name:'账号分组'});
+      await search.fill('KEY 2');
+      await footer.getByText(/共 5 条结果/).waitFor();
+      assert.equal(await footer.locator('[aria-current=page]').innerText(),'1');
+      await group.selectOption('g22');
+      await footer.getByText(/共 1 条结果/).waitFor();
+      await card.screenshot({path:'artifacts/keys-filtered.png'});
+      await search.fill('5678');await card.getByText('Key 23',{exact:true}).waitFor();
+      await search.fill(lookupKey);await card.getByText('Key 23',{exact:true}).waitFor();
+      await group.selectOption('g0');await card.getByText('没有匹配的密钥').waitFor();
+      await search.fill('');await card.getByText('Key 1',{exact:true}).waitFor();
+    } else {
+      await card.locator('input[type=search]').fill('Group 23');
+      await footer.getByText(/共 1 条结果/).waitFor();
+      assert.equal(await footer.locator('[aria-current=page]').innerText(),'1');
+    }
+  }
   assert.equal(await page.locator('#addGroupMapping').count(),0);assert.equal(await page.locator('#applyGroupPresets').count(),0);assert.deepEqual(errors,[]);
   console.log('PASS: groups/key creation, binding guards, model search/group filters/counts/refresh, filtered batch probe payload, empty lists and desktop/mobile themes.');
  }finally{await browser.close();}

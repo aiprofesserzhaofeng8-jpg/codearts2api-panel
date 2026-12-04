@@ -1,5 +1,5 @@
 import { reactive } from 'vue';
-import { t as tr, dateLocale } from '../../i18n';
+import { t as tr } from '../../i18n';
 import { api, isAbortError } from '../../api/client';
 import { cleanup, listen } from '../../shared/lifecycle';
 import type { components } from '../../api/generated/admin';
@@ -29,25 +29,7 @@ export const versionView = reactive({
 export const requestVersionAction = (action: 'update' | 'restart' | 'rollback' | 'check', target = '') =>
   window.dispatchEvent(new CustomEvent('panel-version-action', { detail: { action, target } }));
 const base = 'https://github.com/aiprofesserzhaofeng8-jpg/codearts2api-panel/releases';
-const messages: Record<string, string> = {
-  preparing: '正在下载并校验新版，当前服务继续运行。',
-  ready: '新版已准备好，点击立即重启以启用。',
-  restarting: '正在重启，服务恢复后将自动刷新。',
-  failed: '维护操作失败。请检查维护服务日志后重试。',
-  disabled: '此安装使用服务器工具升级和重启。',
-  unavailable: '维护服务暂时不可用。',
-  done: '服务已重启。',
-};
-
 export function mountVersion(): void {
-  const button = document.querySelector<HTMLButtonElement>('#checkVersion');
-  const current = document.querySelector<HTMLElement>('#runningVersion');
-  const message = document.querySelector<HTMLElement>('#versionMessage');
-  const link = document.querySelector<HTMLAnchorElement>('#releaseLink');
-  if (!button || !current || !message || !link) return;
-  const update = document.querySelector<HTMLButtonElement>('#prepareUpdate');
-  const restart = document.querySelector<HTMLButtonElement>('#restartPanel');
-  const detail = document.querySelector<HTMLElement>('#maintenanceMessage');
   let maintenance: Maintenance = { phase: 'disabled' },
     latest = '',
     instance = '',
@@ -63,23 +45,7 @@ export function mountVersion(): void {
   function render() {
     const phase = maintenance.phase;
     const busy = reading || writing || phase === 'restarting' || phase === 'preparing';
-    const enabled = !['disabled', 'unavailable'].includes(phase);
     Object.assign(versionView, { latest, busy, maintenance });
-    button!.disabled = busy;
-    if (update) {
-      update.hidden = !enabled || !latest || phase === 'ready';
-      update.disabled = busy;
-      update.textContent = tr('升级') + ' ' + latest;
-    }
-    if (restart) {
-      restart.hidden = !enabled;
-      restart.disabled = busy;
-      restart.classList.toggle('primary', phase === 'ready');
-    }
-    if (detail)
-      detail.textContent =
-        (maintenance.target ? maintenance.target + ' · ' : '') +
-        tr(maintenance.message || messages[phase] || '');
   }
   function schedule() {
     clearTimeout(timer);
@@ -115,9 +81,8 @@ export function mountVersion(): void {
     } catch (error) {
       if (isAbortError(error) || lifetime.signal.aborted) return;
       if (Date.now() > deadline) {
-        maintenance = { phase: 'unavailable' };
+        maintenance = { phase: 'unavailable', message: tr('未能确认服务状态，请刷新页面或查看维护日志。') };
         render();
-        if (detail) detail.textContent = tr('未能确认服务状态，请刷新页面或查看维护日志。');
         return;
       }
     }
@@ -126,18 +91,12 @@ export function mountVersion(): void {
   async function load(check: boolean) {
     reading = true;
     render();
-    message!.textContent = tr(check ? '正在检查更新…' : '正在读取运行版本…');
     try {
       const info = await api<VersionStatus>('/admin/api/version' + (check ? '?check=1' : ''));
-      current!.textContent = info.current || tr('未知');
       instance = info.instance;
       latest = info.state === 'available' ? (info.latest ?? '') : '';
       maintenance = info.maintenance ?? { phase: 'disabled' };
-      message!.textContent =
-        (info.latest ? tr('最新正式版 ') + info.latest + ' · ' : '') +
-        tr(info.message) +
-        (info.checked_at ? '（' + new Date(info.checked_at).toLocaleString(dateLocale) + '）' : '');
-      link!.href =
+      const url =
         info.url === base ||
         new RegExp('^' + base.replaceAll('.', '\\.') + '/tag/v[0-9]+\\.[0-9]+\\.[0-9]+$').test(info.url)
           ? info.url
@@ -147,14 +106,14 @@ export function mountVersion(): void {
         current: info.current,
         state: info.state,
         message: info.message,
-        url: link!.href,
+        url,
       });
       deadline = Date.now() + 300000;
       schedule();
     } catch (error) {
       if (!isAbortError(error)) {
         versionView.state = 'unavailable';
-        versionView.message = message!.textContent = tr('无法读取版本信息，请稍后重试');
+        versionView.message = tr('无法读取版本信息，请稍后重试');
       }
     } finally {
       reading = false;
@@ -185,7 +144,7 @@ export function mountVersion(): void {
         // Recover an accepted operation whose acknowledgement was lost.
         await load(false);
         if (!['preparing', 'restarting', 'ready'].includes(maintenance.phase))
-          versionView.message = message!.textContent = (error as Error).message;
+          maintenance = { ...maintenance, message: (error as Error).message };
       }
     } finally {
       writing = false;
@@ -198,16 +157,5 @@ export function mountVersion(): void {
     if (action === 'check') void load(true);
     else if (['update', 'restart', 'rollback'].includes(action)) void submit(action, target);
   });
-  listen(button, 'click', () => {
-    void load(true);
-  });
-  if (update)
-    listen(update, 'click', () => {
-      void submit('update');
-    });
-  if (restart)
-    listen(restart, 'click', () => {
-      void submit('restart');
-    });
   void load(false);
 }

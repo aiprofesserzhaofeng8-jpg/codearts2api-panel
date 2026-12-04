@@ -21,18 +21,11 @@
 .console-spaces .ico{width:15px;height:15px;flex:none}
 .console-collapse{width:100%;justify-content:flex-start;gap:10px}
 .console-role{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.console-menu-toggle,.console-mobile-close{display:none}
+.console-menu-toggle,.console-layout .console-mobile-close{display:none}
 .console-layout .console-content{width:100%;min-width:0}
 .user-workspace .user-main{max-width:none;padding:0;margin:0}
 .user-workspace .user-main>.card{padding:24px}
 .user-workspace .user-summary{padding-top:20px}
-.sidebar-collapsed{--sidebar-w:76px}
-.sidebar-collapsed .brand{padding:0;justify-content:center}
-.sidebar-collapsed .brand-text,.sidebar-collapsed .sidebar-section-label,.sidebar-collapsed .sidebar-scroll button>span,.sidebar-collapsed .console-spaces span,.sidebar-collapsed .console-collapse>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.sidebar-collapsed .sidebar-scroll button{justify-content:center;padding:10px}
-.sidebar-collapsed .console-spaces{flex-direction:column}
-.sidebar-collapsed .sidebar-foot>.badge{display:none}
-.sidebar-collapsed .console-collapse{justify-content:center;padding:0}
 .auth-page{min-height:100vh;display:grid;place-items:center;padding:60px 16px;background:radial-gradient(ellipse at 50% 0,var(--accent-soft),transparent 70%)}
 .auth-theme{position:absolute;right:20px;top:20px;display:flex;align-items:center;gap:8px}
 .locale-switcher{position:relative;flex:none}
@@ -60,8 +53,34 @@
 .auth-help summary{cursor:pointer}
 #adminLoginDialog{padding:0;max-width:440px}
 @media(min-width:921px){
-  .console-layout .sidebar{height:100dvh}
-  .sidebar-collapsed .sidebar>.brand,.sidebar-collapsed .sidebar nav.tabs button,.sidebar-collapsed .sidebar .console-collapse{justify-content:center;padding-inline:0}
+  .console-layout {
+    --rail-motion: 280ms ease-in-out;
+    transition: grid-template-columns var(--rail-motion);
+  }
+  .console-layout.sidebar-collapsed { --sidebar-w: 76px }
+  .console-layout .sidebar { height: 100dvh; min-width: 0 }
+  .console-layout .sidebar > .brand { transition: padding-inline var(--rail-motion), gap var(--rail-motion) }
+  .sidebar-collapsed .sidebar > .brand { padding-inline: 19px; gap: 0 }
+  .console-layout .brand-text, .console-layout .sidebar-scroll button > span,
+  .console-layout .console-collapse > span {
+    min-width: 0; white-space: nowrap; transition: opacity 140ms ease-in-out, transform 140ms ease-in-out;
+  }
+  .console-layout .sidebar nav.tabs button, .console-layout .sidebar .console-collapse { overflow: hidden }
+  .sidebar-collapsed .brand-text, .sidebar-collapsed .sidebar-scroll button > span,
+  .sidebar-collapsed .console-collapse > span {
+    opacity: 0; transform: translateX(-4px); pointer-events: none;
+  }
+  .sidebar-collapsed .brand-text { overflow: hidden }
+  .console-layout .sidebar-section-label, .console-layout .sidebar-foot > :first-child {
+    max-height: 4rem; overflow: hidden; white-space: nowrap;
+    transition: max-height var(--rail-motion), margin var(--rail-motion), opacity 140ms ease-in-out;
+  }
+  .sidebar-collapsed .sidebar-section-label, .sidebar-collapsed .sidebar-foot > :first-child {
+    max-height: 0; opacity: 0; margin-bottom: 0;
+  }
+  .sidebar-collapsed .sidebar-foot > :first-child { margin-bottom: -10px; padding-block: 0; border-width: 0 }
+  .console-collapse .ico { transition: transform var(--rail-motion) }
+  .sidebar-collapsed .console-collapse .ico { transform: rotate(180deg) }
 }
 @media(max-width:920px){
   body.console-menu-open{overflow:hidden}
@@ -77,7 +96,7 @@
   .console-layout .console-collapse{display:none}
   .console-layout .sidebar-foot>.badge{display:inline-flex}
   .console-layout .brand-text,.console-layout .sidebar-section-label,.console-layout .sidebar-scroll button>span,.console-layout .console-spaces span{position:static;width:auto;height:auto;overflow:visible;clip-path:none;white-space:normal}
-  .console-layout .console-mobile-close{display:inline-flex;position:absolute;top:18px;right:12px;font-size:11px;height:26px;padding:0 8px}
+  .console-layout .console-mobile-close{display:inline-flex;position:absolute;top:18px;right:12px}
   .console-layout .console-menu-toggle{display:inline-flex;padding:0 8px;flex:none}
   .console-backdrop{position:fixed;inset:0;z-index:50;border:0;background:#0007;cursor:pointer}
   .console-layout .topbar{gap:10px;min-height:64px;position:sticky;top:0}

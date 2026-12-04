@@ -19,3 +19,39 @@
   .record-toolbar .record-search,.accounts-workspace .account-toolbar .account-search{flex:1 0 100%;max-width:none}
   .record-toolbar{gap:8px}
 }
+
+.record-pagination { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px 16px; padding:14px 20px; border-top:1px solid var(--line); font-size:12px; color:var(--text-3) }
+.record-pagination .account-page-info label { display:inline-flex; align-items:center; gap:8px }
+.record-pagination nav { margin-inline-start:auto; max-width:100%; overflow-x:auto; padding-inline-start:1px }
+.card.record-workspace { min-width:0; padding:0; overflow:hidden }
+.record-workspace > .card-head { margin:0; padding:16px 20px }
+.record-workspace > .record-toolbar { margin:0; padding:14px 20px }
+.record-workspace > .table-wrap { margin:0 }
+#tab-groups .record-workspace > .table-wrap,
+#tab-accounts .accounts-workspace > .account-table-wrap {
+  width: auto;
+  margin: 0 var(--card-inline-padding) var(--card-inline-padding);
+  scrollbar-gutter: auto;
+}
+#tab-groups .record-workspace > .record-toolbar,
+#tab-accounts .accounts-workspace > .account-toolbar {
+  padding-inline: var(--card-inline-padding);
+}
+#tab-accounts .accounts-workspace > .account-toolbar {
+  border-bottom: 0;
+  padding-bottom: 14px;
+}
+#tab-accounts .account-bulk-bar:not([hidden]) + .account-table-wrap { margin-top: 14px }
+#tab-keys .record-workspace > .table-wrap {
+  width: auto;
+  margin: 0 20px 14px;
+  scrollbar-gutter: auto;
+}
+.audit-card .record-pagination { padding-inline:0; padding-bottom:0 }
+@media(min-width:1024px) and (min-height:640px) {
+  :is(#tab-keys,#tab-groups).on { height:100%; min-height:0 }
+  .card.record-workspace { display:flex; flex-direction:column; height:100%; margin:0 }
+  .record-workspace > :not(.table-wrap) { flex-shrink:0 }
+  .record-workspace > .table-wrap { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable }
+  .record-workspace > .table-wrap th { position:sticky; top:0; z-index:1; background:var(--surface-2) }
+}

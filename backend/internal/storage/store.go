@@ -33,7 +33,7 @@ type Stats = usage.Stats
 // 0 表示「加版本号之前的历史文件」。对 State 结构做不兼容改动时 +1，
 // 并在 migrate 里补一段从旧版本升级的逻辑。Open 会拒绝读取版本高于
 // 本程序的文件 —— 否则新版本写的字段会被旧程序静默丢弃。
-const StateVersion = 16
+const StateVersion = 17
 
 // State 是全部持久化状态。
 type State struct {
@@ -66,7 +66,8 @@ type State struct {
 
 // Store 是带锁的状态容器。
 type Store struct {
-	published map[string]provider.Model // immutable generation, replaced under mu
+	searchProxyCooldown map[string]time.Time
+	published           map[string]provider.Model // immutable generation, replaced under mu
 	// mu 保护 st 里的字段（含账号指针指向的对象）。
 	mu sync.RWMutex
 	// saveMu 串行化落盘。

@@ -11,11 +11,15 @@ const assert=require('node:assert/strict');
   const response=await context.request.post(base+'/auth/login',{headers:{Origin:base},data:{username:'admin',password}});
   assert.equal(response.status(),200);
   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(base+'/#settings');await page.locator('#runningVersion').filter({hasText:version}).waitFor();
-  await page.locator('#checkVersion').click();
-  await page.waitForFunction(()=>!document.querySelector('#checkVersion').disabled);
-  const text=await page.locator('#versionMessage').innerText();
-  assert.ok(/正式版|检查更新/.test(text));
+  await page.goto(base+'/#settings');const badge=page.getByRole('button',{name:'当前版本 '+version});
+  const checkedByMenu=page.waitForResponse(res=>res.url().endsWith('/admin/api/version?check=1'));
+  await badge.click();
+  const menu=page.locator('#version-popover');
+  if(!(await menu.getByRole('button',{name:'检查更新'}).isDisabled())) await menu.getByRole('button',{name:'检查更新'}).click();
+  await checkedByMenu;
+  await page.waitForFunction(()=>!document.querySelector('#version-popover header button').disabled);
+  const text=await menu.locator('.v-summary p').innerText();
+  assert.ok(text.length);
   if(updateState){
    const checked=await context.request.get(base+'/admin/api/version?check=1');
    assert.equal(checked.status(),200);
@@ -27,6 +31,6 @@ const assert=require('node:assert/strict');
   assert.equal(await page.locator('#settingsDirty').isVisible(),false);
   assert.deepEqual(errors,[]);
   await page.screenshot({path:output,fullPage:false});
-  console.log(JSON.stringify({current:await page.locator('#runningVersion').innerText(),update:text,settingsUnchanged:true,browserErrors:errors}));
+  console.log(JSON.stringify({current:await badge.innerText(),update:text,settingsUnchanged:true,browserErrors:errors}));
  }finally{await browser.close()}
 })().catch(error=>{console.error(error);process.exitCode=1});

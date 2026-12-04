@@ -5,7 +5,7 @@ import { t as tr } from '../../i18n';
 const destinations = [
   ['routing', tr('模型与调度')], ['traffic', tr('流量与计费')],
   ['platforms', tr('平台搜索')], ['maintenance', tr('维护与安全')],
-  ['externalSearch', tr('外部搜索')], ['settingsVersion', tr('版本与更新')],
+  ['externalSearch', tr('外部搜索')],
 ] as const;
 
 function jump(id: string) {
@@ -242,26 +242,13 @@ function jump(id: string) {
         </section>
       </div>
       <SearchServices />
-      <div id="settingsVersion" tabindex="-1" v-once class="card">
-          <div class="card-head"><div><h2>{{tr('版本与更新')}}</h2><p class="card-sub">{{tr('当前运行版本 ')}}<strong id="runningVersion">{{tr('读取中')}}</strong></p></div><button class="btn" id="checkVersion"><UiIcon name="refresh" />{{tr('检查更新')}}</button></div>
-          <div class="settings-group version-controls">
-            <p id="versionMessage" role="status" aria-live="polite"></p>
-            <div class="actions">
-              <button id="prepareUpdate" class="btn primary" hidden>{{tr('升级')}}</button>
-              <button id="restartPanel" class="btn" hidden>{{tr('立即重启')}}</button>
-              <a id="releaseLink" href="https://github.com/aiprofesserzhaofeng8-jpg/codearts2api-panel/releases" target="_blank" rel="noopener noreferrer">{{tr('查看发布说明')}}</a>
-            </div>
-            <p id="maintenanceMessage" class="hint" role="status" aria-live="polite"></p>
-          </div>
-        </div>
+
     </div>
   </div>
 </section>
 </template>
 
 <style scoped>
-.version-controls [hidden], #maintenanceMessage:empty {display:none}
-.version-controls .actions {display:flex;flex-wrap:wrap;align-items:center;gap:12px}.version-controls p {margin:0}.version-controls {display:grid;gap:12px;border-top:0}
 .settings-layout { display: grid; grid-template-columns: 165px minmax(0, 1fr); gap: 24px; align-items: start }
 .settings-index { position: sticky; top: 80px; display: grid; gap: 3px; padding: 12px 0 }
 .settings-index h2 { font-size: 12px; color: var(--text-3); margin: 0 12px 8px }
@@ -289,7 +276,7 @@ function jump(id: string) {
 .settings-section .field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 22px }
 .settings-section .field { min-width: 0 }
 .settings-section .check + .field-grid, .settings-section .field-grid + .row { margin-top: 12px }
-.settings-section, #settingsVersion, :deep(#externalSearch) { scroll-margin-top: 130px }
+.settings-section, :deep(#externalSearch) { scroll-margin-top: 130px }
 @media (max-width: 1000px) {
   .settings-layout { display: block }
   .settings-index { position: static; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 0 0 12px; border-bottom: 1px solid var(--line) }

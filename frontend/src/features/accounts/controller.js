@@ -406,6 +406,7 @@ mountProtocolSettings();
 mounted = true; lifetime++;
 cleanup(() => { mounted = false; lifetime++; selected.clear(); expandedAccounts.clear(); rewardQueries.clear(); bulkPlan = null; bulkBusy = false; accountPage = 1; accountFilterSignature = ''; });
 domState.$('#accountSort').value = preferences.sort;
+domState.$('#accountSort').dispatchEvent(new Event('input'));
 listen(domState.$('#accountSort'), 'change', e => { preferences.sort = e.target.value; saveTablePreferences(); if (serverState.data) renderAccounts(serverState.data); });
 domState.$('#accountPageSize').value = String(preferences.pageSize);
 listen(domState.$('#accountPageSize'), 'change', e => {
@@ -483,10 +484,13 @@ on("#accountGrowth", function () {
 });
 listen(domState.$("#accountSearch"), "input", function () { if (serverState.data)
     renderAccounts(serverState.data); });
-on("#deleteAccountCancel", function () { if (!accountsState.deleteBusy) {
+function cancelDeleteAccount() {
+    if (accountsState.deleteBusy) return;
     domState.$("#deleteAccountDialog").close();
     accountsState.deletingAccount = null;
-} });
+}
+on("#deleteAccountClose", cancelDeleteAccount);
+on("#deleteAccountCancel", cancelDeleteAccount);
 listen(domState.$("#deleteAccountDialog"), "cancel", function (e) { if (accountsState.deleteBusy)
     e.preventDefault();
 else
@@ -496,7 +500,7 @@ on("#deleteAccountConfirm", function () {
         return;
     var id = accountsState.deletingAccount.id;
     accountsState.deleteBusy = true;
-    domState.$("#deleteAccountCancel").disabled = true;
+    domState.$("#deleteAccountCancel").disabled = domState.$("#deleteAccountClose").disabled = true;
     domState.$("#deleteAccountError").classList.add("hidden");
     return api("/admin/api/accounts", { method: "POST", body: { action: "remove", id: id } }).then(function (r) {
         if (!r.ok || r.removed_id !== id)
@@ -507,7 +511,7 @@ on("#deleteAccountConfirm", function () {
         toast(tr("账号已删除"), "ok");
         return refresh();
     }).catch(function (e) { if (isAbortError(e)) return; domState.$("#deleteAccountError").textContent = e.message; domState.$("#deleteAccountError").classList.remove("hidden"); })
-        .finally(function () { accountsState.deleteBusy = false; domState.$("#deleteAccountCancel").disabled = false; });
+        .finally(function () { accountsState.deleteBusy = false; domState.$("#deleteAccountCancel").disabled = domState.$("#deleteAccountClose").disabled = false; });
 });
 listen(domState.$("#accountConcurrencyDefault"), "change", function () { domState.$("#accountConcurrencyLimit").disabled = this.checked; });
 on("#accountConcurrencyClose", closeAccountConcurrency);

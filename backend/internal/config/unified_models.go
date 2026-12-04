@@ -170,7 +170,7 @@ func ValidateUnifiedPolicy(p ModelPolicy, sources []ModelSource, lookup func(str
 		}
 		count++
 		q, ok := lookup(RawSource(src.ID))
-		if !ok || p.ContextWindow > q.ContextWindow || p.MaxOutputTokens > q.MaxOutputTokens {
+		if !ok || p.ContextWindow > q.ContextWindow || p.MaxOutputTokens > max(q.MaxOutputTokens, min(q.DirectoryOutputLimit, q.ContextWindow-5120)) {
 			return ModelFailure(409, "model_policy_conflict", "统一策略缺少来源依据或超过来源限制")
 		}
 	}

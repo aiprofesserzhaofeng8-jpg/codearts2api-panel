@@ -5,9 +5,9 @@ import { every } from '../shared/lifecycle';
 import { isAbortError } from '../api/client';
 // Native DOM controller: this feature exclusively owns its static Vue subtree.
 import { closeAccountMenu } from '../features/accounts/controller';
-import { renderKeys } from '../features/keys/controller';
+import { keyFilters, renderKeys } from '../features/keys/controller';
 import { domState } from '../shared/dom';
-import { sessionState, showAdminLogin, updateAuthControls } from './session';
+import { sessionState } from './session';
 import { loadAudit, refreshLogs } from '../features/logs/controller';
 import { refreshUsageLogs } from '../features/usage/controller';
 import { loadPricing } from '../features/models/pricing';
@@ -43,8 +43,10 @@ export function activateTab(name, updateHash, warm) {
     closeAccountMenu(false);
     if (!routesState.TAB_IDS[name])
         return;
-    if (name !== "keys" && serverState.data)
+    if (name !== "keys" && serverState.data) {
+        keyFilters.query = "";
         renderKeys(serverState.data);
+    }
     document.querySelectorAll('#adminNavigation button[data-tab]').forEach(function (x) {
         var sel = x.dataset.tab === name;
         x.classList.toggle("on", sel);

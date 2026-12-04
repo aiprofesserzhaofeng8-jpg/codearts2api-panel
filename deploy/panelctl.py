@@ -599,7 +599,7 @@ def model_migration_copy(binary, source, target, target_schema=11):
             not (target / '.model-migration.pending.json').exists(), '迁移未完整提交')
 
 
-SUPPORTED_SCHEMA_UPGRADES = ((10, 11), (11, 12), (12, 13), (13, 14), (14, 15), (13, 15), (13, 16), (14, 16), (15, 16))
+SUPPORTED_SCHEMA_UPGRADES = ((10, 11), (11, 12), (12, 13), (13, 14), (14, 15), (13, 15), (13, 16), (14, 16), (15, 16), (13, 17), (14, 17), (15, 17), (16, 17))
 
 
 def upgrade(args, *, rollback=False):

@@ -169,3 +169,15 @@ func TestCodexCatalogInstalledCLI(t *testing.T) {
 	}
 	t.Fatalf("expected model and its two efforts, got %s", payload)
 }
+
+func TestCodexCompactionUsesModelBudget(t *testing.T) {
+	for _, tc := range []struct{ window, trigger, want int }{
+		{1048576, 978944, 978944}, {1000000, 980000, 950000}, {65536, 45000, 45000},
+	} {
+		p := config.ModelPolicy{ContextWindow: tc.window, TriggerTokens: tc.trigger}
+		row := codexModel(catalog.ClientModel{Policy: &p})
+		if row["auto_compact_token_limit"] != tc.want {
+			t.Fatalf("window %d: %v", tc.window, row["auto_compact_token_limit"])
+		}
+	}
+}

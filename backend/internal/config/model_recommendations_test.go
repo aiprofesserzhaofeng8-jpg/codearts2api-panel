@@ -93,3 +93,42 @@ func TestCommonPolicyConservativeMergeAndOrderedShortCircuit(t *testing.T) {
 		t.Fatal("invalid result projection changed", p, ok)
 	}
 }
+
+func TestAutomaticCompactionWorkingBudgets(t *testing.T) {
+	for _, tc := range []struct{ window, limit, output, reserve, threshold int }{
+		{1048576, 1048576, 65536, 69632, 978944},
+		{8192, 4096, 1366, 5462, 2730},
+	} {
+		p, ok := RecommendModelPolicy(provider.Model{Provider: provider.WorkBuddy, Context: tc.window, MaxOutput: tc.limit})
+		if !ok || p.DirectoryOutputLimit != tc.limit || p.MaxOutputTokens != tc.output || p.ReserveTokens != tc.reserve || p.TriggerTokens != tc.threshold {
+			t.Fatalf("%+v: %+v", tc, p)
+		}
+	}
+}
+
+func TestWorkingBudgetDoesNotInvalidateExplicitUnifiedOutput(t *testing.T) {
+	source, _ := RecommendModelPolicy(provider.Model{Provider: provider.WorkBuddy, Context: 1048576, MaxOutput: 262144})
+	explicit := DefaultModelPolicies()["deepseek-v4.1-flash"]
+	explicit.ContextWindow, explicit.MaxOutputTokens, explicit.ReserveTokens = 1048576, 131072, 135168
+	explicit.SummaryEnabled, explicit.SummaryRetry, explicit.DisableSummaryThinking = false, false, false
+	if err := ValidateUnifiedPolicy(explicit, []ModelSource{{ID: "s", Enabled: true}}, func(string) (ModelPolicy, bool) { return source, true }); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSavedReasoningRecommendationUsesNewBudget(t *testing.T) {
+	old := ModelPolicy{ContextWindow: 1048576, MaxOutputTokens: 1043456, ReserveTokens: 1047552, TriggerTokens: 1024, KeepRecentTokens: 512, SummaryMaxTokens: 8192, Source: "按 models.dev 的模型规格推荐", ReasoningPolicy: ReasoningPolicy{Mode: "validated", DefaultEffort: "medium"}}
+	got, ok := NewModelPolicies(policyStore{"kimi-k3": old}, &policyDirectory{}).For(provider.Model{ID: "kimi-k3"})
+	if !ok || got.TriggerTokens != 978944 || got.ReasoningPolicy != old.ReasoningPolicy {
+		t.Fatal(got)
+	}
+	old.KeepRecentTokens++
+	if old.EffectiveClientBudget() != old {
+		t.Fatal("changed custom limit")
+	}
+	old.KeepRecentTokens--
+	old.Source = "管理员自定义"
+	if old.EffectiveClientBudget() != old {
+		t.Fatal("changed explicitly configured policy")
+	}
+}

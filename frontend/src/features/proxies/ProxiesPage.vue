@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import RecordPagination from '../../components/RecordPagination.vue';
+import { pageWindow } from '../../shared/pagination';
+import CloseButton from '../../components/CloseButton.vue';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import ProxyIcon from './ProxyIcon.vue';
 import { api, isAbortError } from '../../api/client';
@@ -26,7 +29,7 @@ const search = ref(''),
   scheme = ref(''),
   status = ref(''),
   page = ref(1);
-const size = ref(Number(localStorage.getItem('proxy-page-size')) || 20);
+const size = ref(pageWindow(0, 1, Number(localStorage.getItem('proxy-page-size'))).size);
 const sort = ref<keyof ProxyRow>('created_at'),
   direction = ref(-1);
 const chosen = ref<string[]>([]),
@@ -586,30 +589,16 @@ const headings: [string, keyof ProxyRow | null][] = [
             {{ t(data?.proxies.length ? '清除筛选' : '创建代理') }}
           </button>
         </div>
-        <footer class="proxy-pages">
-          <span
-            >{{ t('共') }} {{ rows.length }} {{ t('个代理')
-            }}<template v-if="chosen.length"> · {{ t('已选择') }} {{ chosen.length }}</template></span
-          >
-          <div class="inline">
-            <select v-model.number="size" :aria-label="t('每页条数')">
-              <option v-for="n in [10, 20, 50, 100]" :key="n" :value="n">
-                {{ n }} / {{ t('页') }}
-              </option></select
-            ><button class="btn" :disabled="page <= 1" :aria-label="t('上一页')" @click="page--">‹</button
-            >{{ page }} / {{ pages
-            }}<button class="btn" :disabled="page >= pages" :aria-label="t('下一页')" @click="page++">
-              ›
-            </button>
-          </div>
-        </footer>
+        <RecordPagination :label="t('代理管理')" :total="rows.length" :page="page" :size="size" @change="(next, count) => { page = next; size = count; }">
+          <template v-if="chosen.length"> · {{ t('已选择') }} {{ chosen.length }}</template>
+        </RecordPagination>
       </div>
       <dialog ref="dialog" class="modal proxy-modal" aria-labelledby="proxy-dialog-title" @close="clear">
         <header class="modal-head">
           <h2 id="proxy-dialog-title">
             {{ t(modeLabels[mode]) }}<template v-if="title"> · {{ title }}</template>
           </h2>
-          <button class="btn" @click="dialog?.close()">{{ t('关闭') }}</button>
+          <CloseButton @click="dialog?.close()" />
         </header>
         <form v-if="mode === 'edit' || mode === 'create'" @submit.prevent="run(save)">
           <div class="proxy-body">
@@ -815,8 +804,7 @@ const headings: [string, keyof ProxyRow | null][] = [
 .proxy-actions,
 .inline,
 .row-actions,
-.segments,
-.proxy-pages {
+.segments {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -826,8 +814,7 @@ const headings: [string, keyof ProxyRow | null][] = [
 .presets {
   flex-wrap: wrap;
 }
-.proxy-tools > select,
-.proxy-pages select {
+.proxy-tools > select {
   width: auto;
 }
 .proxy-search {
@@ -958,18 +945,6 @@ th .plain span {
 .proxy-page small {
   display: block;
   color: var(--text-3);
-}
-.proxy-pages {
-  justify-content: space-between;
-  flex-wrap: wrap;
-  padding: 10px 16px;
-  border-top: 1px solid var(--line);
-  font-size: 12px;
-  color: var(--text-2);
-}
-.proxy-pages .btn {
-  min-height: 30px;
-  padding: 3px 9px;
 }
 .proxy-empty {
   display: grid;

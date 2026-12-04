@@ -1,3 +1,5 @@
+const {openFieldMenu}=require('./select-popup-helper.cjs');
+const {selectFilter}=require('./account-onboarding-helpers.cjs');
 // Only fixture API responses: no credentials, real rewards or provider traffic.
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
 (async()=>{const browser=await chromium.launch({headless:true,channel:process.env.CODEARTS_TEST_BROWSER||'chrome'});try{
@@ -24,6 +26,43 @@ for(const locale of ['zh-CN','en-US']){
  const rows=page.locator('#accounts tr[data-account-id]');await rows.first().locator('progress').first().waitFor({timeout:8000}).catch(async e=>{console.error(errors, (await page.locator('body').innerText()).slice(0,1400));throw e;});
  assert.equal(await rows.first().locator('progress').count(),3);assert.equal(await rows.first().locator('progress').last().getAttribute('value'),'100');
  assert.equal(await page.locator('.account-bulk-bar').isVisible(),false);
+ const provider=page.locator('#accountProvider-trigger'), providerPopup=page.locator('#accountProvider-popup');
+ await provider.click();
+ const providerSearch=providerPopup.getByRole('combobox'), providerOptions=providerPopup.getByRole('listbox');
+ await providerSearch.waitFor();
+ await providerPopup.evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
+ const geometry=await providerOptions.evaluate(el=>({height:el.clientHeight,scrollHeight:el.scrollHeight,row:el.firstElementChild.offsetHeight,top:el.closest('[popover]').getBoundingClientRect().top,left:el.closest('[popover]').getBoundingClientRect().left}));
+ const triggerBox=await provider.boundingBox();
+ assert.equal(geometry.height,8*geometry.row);assert.ok(geometry.scrollHeight>geometry.height);
+ assert.ok(Math.abs(geometry.left-triggerBox.x)<2 && geometry.top>=triggerBox.y+triggerBox.height);
+ fs.mkdirSync('artifacts',{recursive:true});
+ await providerPopup.screenshot({path:'artifacts/upstream-filter-'+locale+'.png'});
+ assert.ok((await providerPopup.boundingBox()).width<=216);
+ assert.equal((await providerPopup.locator('.searchable-select-search').boundingBox()).height,36);
+ for (const id of ['accountStatusFilter','accountSort']) {
+   await page.locator('#'+id+'-trigger').click();
+   const choices=page.locator('#'+id+'-popup');
+   await choices.waitFor();
+   assert.equal(await page.locator('.searchable-select-popup:popover-open').count(),1);
+   assert.equal(await choices.getByRole('combobox').count(),0);
+   assert.equal((await choices.boundingBox()).width,216);
+   await choices.screenshot({path:'artifacts/'+id+'-'+locale+'.png'});
+ }
+ await provider.click();
+ assert.equal(await page.locator('.searchable-select-popup:popover-open').count(),1);
+ await providerSearch.waitFor();
+ await providerSearch.fill('not-found');assert.equal(await providerOptions.getByRole('option').count(),0);
+ await providerPopup.getByRole('status').waitFor();
+ await providerSearch.fill('awsquick');assert.equal(await providerOptions.getByRole('option').count(),1);
+ await providerSearch.press('ArrowDown');assert.ok(await providerSearch.getAttribute('aria-activedescendant'));
+ await providerSearch.press('Enter');await providerPopup.waitFor({state:'hidden'});
+ assert.equal(await provider.innerText(),'AWS Quick');assert.equal(await rows.count(),0);
+ await provider.click();await providerOptions.getByRole('option',{selected:true}).waitFor();
+ assert.equal(await providerSearch.inputValue(),'');
+ await providerOptions.getByRole('option',{name:locale==='zh-CN'?'全部上游':'All providers',exact:true}).click();
+ assert.equal(await rows.count(),3);
+ await provider.click();await providerSearch.press('Escape');await providerPopup.waitFor({state:'hidden'});
+ assert.equal(await provider.evaluate(el=>document.activeElement===el),true);
  const menu=page.locator('#accountToolsMenu'),toggle=page.locator('#accountToolsToggle');
  await toggle.click();assert.equal(await menu.isVisible(),true);assert.equal(await toggle.getAttribute('aria-expanded'),'true');assert.equal(await page.locator('#accountToolsExport').isDisabled(),true);
  await page.locator('#accountToolsImport').click();assert.equal(await page.locator('#accountMethodImport').getAttribute('aria-pressed'),'true');await page.locator('#accountCreateCancel').click();
@@ -52,7 +91,7 @@ for(const locale of ['zh-CN','en-US']){
  await page.locator('#accountNextPage').click();assert.equal(await rows.count(),3);assert.equal(await page.locator('#accountNextPage').isDisabled(),true);
  fs.mkdirSync('artifacts',{recursive:true});await toggle.click();await page.screenshot({path:'artifacts/accounts-tools-'+locale+'.png',fullPage:true});await page.keyboard.press('Escape');assert.equal(await toggle.getAttribute('aria-expanded'),'false');
  await page.locator('#accountSearch').fill('Alpha');assert.equal(await rows.count(),1);assert.equal(await page.locator('#accountPrevPage').isDisabled(),true);assert.equal(await page.locator('#accountNextPage').isDisabled(),true);await page.locator('#accountSearch').fill('');
- await page.locator('#accountPageSize').selectOption('10');assert.equal(await rows.count(),10);await page.reload();await page.waitForFunction(()=>document.querySelectorAll('#accounts tr[data-account-id]').length===10);assert.equal(await page.locator('#accountPageSize').inputValue(),'10');
+ await (await openFieldMenu(page.locator('#accountPageSize'), 'artifacts/page-size-'+locale+'.png')).getByRole('option',{name:'10',exact:true}).click();assert.equal(await rows.count(),10);await page.reload();await page.waitForFunction(()=>document.querySelectorAll('#accounts tr[data-account-id]').length===10);assert.equal(await page.locator('#accountPageSize').inputValue(),'10');
  await page.locator('#accountPageNumbers button').last().click();assert.equal(await rows.count(),3);
  await page.locator('#accountPageSize').selectOption('50');assert.equal(await rows.count(),43);
  await rows.last().locator('progress').first().waitFor();
@@ -66,11 +105,11 @@ for(const locale of ['zh-CN','en-US']){
  await page.locator('#accountSearch').fill('no matching account');assert.equal(await rows.count(),0);assert.ok(Math.abs((await layout()).cardHeight-baseline.cardHeight)<2);
  accounts.splice(3);await page.locator('#accountPageSize').selectOption('20');await page.reload();await page.waitForFunction(()=>document.querySelectorAll('#accounts tr[data-account-id]').length===3);
  assert.ok(!(await rows.first().textContent()).includes('自动续期已就绪'));
- await page.locator('#accountStatusFilter').selectOption('disabled');assert.equal(await rows.count(),0);await page.locator('#accountStatusFilter').selectOption('all');assert.equal(await rows.count(),3);
+ await selectFilter(page, 'accountStatusFilter', 'disabled');assert.equal(await rows.count(),0);await selectFilter(page, 'accountStatusFilter', 'all');assert.equal(await rows.count(),3);
  assert.equal(await page.locator('#accountDetailDialog').count(),0);
  assert.equal(await rows.first().getByRole('button',{name:locale==='zh-CN'?'额度详情':'Quota details',exact:true}).count(),0);
  await page.locator('#accountSelectAll').check();await page.locator('#accountSearch').fill('Alpha');assert.ok((await page.locator('#accountSelectionCount').textContent()).includes('1'));await page.locator('#accountSearch').fill('');assert.equal(await rows.locator('input:checked').count(),1);
- await page.locator('#accountSort').selectOption('name');await toggle.click();await page.locator('[data-column-option="credential"]').click();assert.equal(await menu.isVisible(),true);assert.equal(await page.locator('[data-column-option="credential"]').getAttribute('aria-checked'),'false');await page.locator('.accounts-workspace > .card-head h2').click();assert.equal(await menu.isVisible(),false);await page.reload();await rows.first().waitFor();assert.equal(await page.locator('#accountSort').inputValue(),'name');assert.equal(await rows.first().locator('[data-column="credential"]').isVisible(),false);
+ await selectFilter(page, 'accountSort', 'name');await toggle.click();await page.locator('[data-column-option="credential"]').click();assert.equal(await menu.isVisible(),true);assert.equal(await page.locator('[data-column-option="credential"]').getAttribute('aria-checked'),'false');await page.locator('.accounts-workspace > .card-head h2').click();assert.equal(await menu.isVisible(),false);await page.reload();await rows.first().waitFor();assert.equal(await page.locator('#accountSort').inputValue(),'name');assert.equal(await rows.first().locator('[data-column="credential"]').isVisible(),false);
  await page.locator('#accountSelectAll').check();await page.locator('#accountBulkAction').selectOption('pause');await page.locator('#accountBulkStart').click();assert.equal(await page.locator('#accountBulkTargets li').count(),3);assert.equal(writes.length,0);assert.deepEqual(rewardCalls,[]);
  await page.locator('#accountBulkConfirm').click();await page.locator('#accountBulkClose').waitFor();await page.waitForFunction(()=>!document.querySelector('#accountBulkClose').disabled);
  assert.equal(writes.length,3);assert.deepEqual(writes.map(w=>w.id),['a0','a1','a2']);assert.ok((await page.locator('#accountBulkResults').textContent()).includes('fixture failure'));assert.equal(await page.locator('#accountBulkConfirm').isDisabled(),true);await page.locator('#accountBulkClose').click();
@@ -78,7 +117,14 @@ for(const locale of ['zh-CN','en-US']){
  await page.locator('#accountBulkAction').selectOption('remove');await page.locator('#accountBulkStart').click();await page.locator('#accountBulkClose').click();assert.equal(writes.length,1);
  fs.mkdirSync('artifacts',{recursive:true});await page.screenshot({path:'artifacts/accounts-table-'+locale+'.png',fullPage:true});
  await page.locator('#themeToggle').click();await page.screenshot({path:'artifacts/accounts-table-'+locale+'-dark.png',animations:'disabled',fullPage:true});await page.locator('#themeToggle').click();
- await page.setViewportSize({width:390,height:844});await page.locator('#consoleSidebar').waitFor({state:'hidden'});await page.locator('#accountSelectAllMobile').check();assert.equal(await rows.locator('input:checked').count(),await rows.count());await page.locator('#accountSelectAllMobile').uncheck();assert.equal(await rows.locator('input:checked').count(),0);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await summary.click();assert.equal(await page.locator('#loadWelfare').isVisible(),true);await summary.click();await page.screenshot({path:'artifacts/accounts-table-'+locale+'-mobile.png',fullPage:true});await toggle.click();assert.ok(await menu.evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;}));await page.keyboard.press('Escape');await page.setViewportSize({width:1440,height:1000});
+ await page.setViewportSize({width:390,height:844});
+ await page.locator('#consoleSidebar').waitFor({state:'hidden'});
+ await provider.click();
+ const mobilePopup=await providerPopup.boundingBox();
+ assert.ok(mobilePopup && mobilePopup.x>=0 && mobilePopup.x+mobilePopup.width<=390 && mobilePopup.y+mobilePopup.height<=844);
+ await providerPopup.screenshot({path:'artifacts/upstream-filter-'+locale+'-mobile.png'});
+ await providerSearch.press('Escape');await providerPopup.waitFor({state:'hidden'});
+ await page.locator('#accountSelectAllMobile').check();assert.equal(await rows.locator('input:checked').count(),await rows.count());await page.locator('#accountSelectAllMobile').uncheck();assert.equal(await rows.locator('input:checked').count(),0);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await summary.click();assert.equal(await page.locator('#loadWelfare').isVisible(),true);await summary.click();await page.screenshot({path:'artifacts/accounts-table-'+locale+'-mobile.png',fullPage:true});await toggle.click();assert.ok(await menu.evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;}));await page.keyboard.press('Escape');await page.setViewportSize({width:1440,height:1000});
  await page.locator('#accountSelectAll').check();await page.locator('#accountBulkStart').click();await page.locator('#accountBulkConfirm').click();await page.waitForFunction(()=>!document.querySelector('#accountBulkClose').disabled);
  assert.equal(writes.filter(w=>w.action==='remove').length,3);assert.ok((await page.locator('#accountBulkResults').textContent()).includes(locale==='zh-CN'?'操作结果未确认':'Operation result not confirmed'));await page.locator('#accountBulkClose').click();assert.equal(await rows.count(),1);
  assert.deepEqual(errors,[]);await context.close();

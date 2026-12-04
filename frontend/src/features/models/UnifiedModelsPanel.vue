@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import CloseButton from '../../components/CloseButton.vue';
+import { brandIcon, brandIconStyle } from '../accounts/brands';
+import UiIcon from '../../components/UiIcon.vue';
 import DefaultModelsPanel from './DefaultModelsPanel.vue';
 import SourceStatusPanel from './SourceStatusPanel.vue';
 import { computed, onMounted, ref, watch } from 'vue';
@@ -48,6 +51,10 @@ watch(() => serverState.data?.settings?.model_routing_revision, value => { if (v
     void load(); });
 function close() { if (busy.value || testing.value)
     return; epoch++; dialog.value?.close(); }
+function resetEditorView() {
+    dialog.value?.querySelectorAll('details[open]').forEach(node => node.removeAttribute('open'));
+    dialog.value?.querySelector('.modal-body')?.scrollTo(0, 0);
+}
 async function open(model?: UnifiedModel) {
     const current = ++epoch;
     loading.value = true;
@@ -260,111 +267,190 @@ const referenceLabels={group_grant:'分组授权',group_default:'分组默认',c
     </details>
   </div>
   <DefaultModelsPanel @applied="load" />
-  <dialog ref="dialog" id="unifiedModelDialog" class="modal unified-modal" aria-labelledby="unifiedModelTitle" @cancel.prevent="close">
-    <div class="modal-head">
-      <h2 id="unifiedModelTitle">{{draft?tr('编辑统一模型'):tr('创建统一模型')}}</h2>
-      <button class="btn ghost model-close" :aria-label="tr('关闭')" :disabled="busy||!!testing" @click="close">×</button>
-    </div>
+  <dialog ref="dialog" id="unifiedModelDialog" class="modal unified-modal" aria-labelledby="unifiedModelTitle" @cancel.prevent="close" @close="resetEditorView">
     <form @submit.prevent="save">
-      <fieldset :disabled="busy||!!testing" class="unified-fieldset">
-        <div class="modal-body">
-          <div class="field">
-            <div class="model-label-row">
-              <label for="unifiedModelName">{{tr('公开名称')}}</label>
-              <label class="check model-enabled"><input id="unifiedModelEnabled" v-model="enabled" type="checkbox">{{tr('启用统一模型')}}</label>
-            </div>
-            <input id="unifiedModelName" v-model="name" :readonly="!!draft" maxlength="200" required placeholder="deepseek-4.1-flash">
+      <header class="modal-head editor-head">
+        <div class="editor-identity">
+          <h2 id="unifiedModelTitle" :class="{ eyebrow: draft }">{{tr(draft ? '编辑统一模型' : '创建统一模型')}}</h2>
+          <input v-if="draft" class="model-name" :value="name" :title="name" readonly :aria-label="tr('公开名称')">
+        </div>
+        <label class="check model-enabled"><input :disabled="busy || !!testing" id="unifiedModelEnabled" v-model="enabled" type="checkbox">{{tr('启用统一模型')}}</label>
+        <CloseButton class="model-close" :disabled="busy || !!testing" @click="close" />
+      </header>
+
+      <div class="modal-body">
+        <fieldset :disabled="busy || !!testing" class="unified-fieldset">
+          <div v-if="!draft" class="field">
+            <label for="unifiedModelName">{{tr('公开名称')}}</label>
+            <input id="unifiedModelName" v-model="name" maxlength="200" required placeholder="deepseek-4.1-flash">
             <p class="hint">{{tr('创建后无法更改名称，可与原始型号同名。')}}</p>
           </div>
-          <section class="model-binding">
-            <div class="field">
-              <div class="model-label-row">
-                <label for="unifiedSourceSelect">{{tr('添加原始来源')}}</label>
-                <span class="model-count">{{ sources.length }} / 16</span>
+
+          <section class="editor-section">
+            <h3>{{tr('思考设置')}}</h3>
+            <div class="editor-fields">
+              <div class="field">
+                <label for="unifiedReasoningMode">{{tr('思考控制')}}</label>
+                <select id="unifiedReasoningMode" v-model="reasoningMode">
+                  <option value="legacy">{{tr('兼容转发')}}</option>
+                  <option value="validated" :disabled="!reasoningSources.length">{{tr('已验证控制')}}</option>
+                </select>
               </div>
-              <select id="unifiedSourceSelect" value="" @change="addSource(($event.target as HTMLSelectElement).value);($event.target as HTMLSelectElement).value='' ">
+              <div class="field">
+                <label for="unifiedReasoningDefault">{{tr('默认思考档位')}}</label>
+                <select id="unifiedReasoningDefault" :disabled="reasoningMode!=='validated'"
+                  :value="reasoningMode==='validated' ? reasoningDefault : ''"
+                  @change="reasoningDefault=($event.target as HTMLSelectElement).value">
+                  <option value="">{{tr('跟随上游')}}</option>
+                  <option v-for="level in reasoningMode==='validated' ? reasoningLevels : []" :key="level" :value="level">{{level}} · {{reasoningSources.filter(s => chatControl(reasoningCaps[s.id])?.effort_levels.includes(level)).length}} {{tr('个兼容来源')}}</option>
+                </select>
+              </div>
+            </div>
+            <p v-if="reasoningMode==='legacy' && !reasoningSources.length" class="hint">{{tr(sources.length ? '当前启用的来源没有已验证的思考档位。' : '选择来源后可查看支持的思考档位。')}}</p>
+            <details v-if="reasoningMode==='validated'" class="reasoning-evidence">
+              <summary>{{tr('兼容来源')}} · {{effectiveReasoningSources.length}} / {{sources.filter(s=>s.enabled).length}}</summary>
+              <p class="hint">{{tr(reasoningDefault ? '未指定档位时使用以下兼容来源；客户端显式档位会重新筛选。' : '携带思考控制时仅使用以下来源；未携带控制且未设默认档位时保持原路由。')}}</p>
+              <p v-for="source in effectiveReasoningSources" :key="source.id" class="mono">{{source.id}} · {{chatControl(reasoningCaps[source.id])?.effort_levels.join(' / ')}} · {{chatControl(reasoningCaps[source.id])?.evidence?.checked_at}}</p>
+              <p v-for="source in excludedReasoningSources" :key="source.id" class="muted">{{source.id}} · {{tr(reasoningDefault ? '此默认档位将排除此来源' : '思考控制请求将排除此来源')}}</p>
+            </details>
+          </section>
+
+          <section class="editor-section">
+            <div class="binding-head">
+              <h3><label for="unifiedSourceSelect">{{tr('原始来源')}}</label><span class="model-count">{{sources.length}} / 16</span></h3>
+              <select id="unifiedSourceSelect" value="" @change="addSource(($event.target as HTMLSelectElement).value);($event.target as HTMLSelectElement).value=''">
                 <option value="">{{tr('从模型目录选择来源')}}</option>
                 <option v-for="[id,m] in available" :key="id" :value="id" :disabled="sources.some(s=>s.id===id)">{{id}} · {{m.name}}</option>
               </select>
-              <p v-if="available.size" class="hint">{{tr('选择同一型号的来源，每个平台和地区限一个。')}}</p>
-              <p v-else class="hint">{{tr('原始目录为空，请先添加账号并刷新模型清单。')}}</p>
             </div>
-            <div id="unifiedSourceRows">
-              <div v-for="(source,index) in sources" :key="source.id" class="unified-source">
-                <strong class="mono">{{source.id}}</strong>
-                <span :class="['badge',available.has(source.id)?'ok':'warn']">{{available.has(source.id)?tr('目录存在'):tr('目录缺失，配置保留')}}</span>
-                <div class="actions">
-                  <label class="check">
-                    <input v-model="source.enabled" type="checkbox" :aria-label="source.id+' '+tr('启用来源')">{{tr('启用来源')}}</label>
-                    <button type="button" class="btn xs" :disabled="!available.has(source.id)" @click="probe(source.id)">{{testing===source.id?tr('测活中…'):tr('测活')}}</button>
-                    <button type="button" class="btn xs danger" @click="sources.splice(index,1)">{{tr('移除')}}</button>
+            <p class="hint">{{tr(available.size ? '选择同一型号的来源，每个平台和地区限一个。' : '原始目录为空，请先添加账号并刷新模型清单。')}}</p>
+            <div v-if="sources.length" id="unifiedSourceRows">
+              <article v-for="(source,index) in sources" :key="source.id" class="unified-source">
+                <div class="source-head">
+                  <div class="source-identity">
+                    <span class="source-mark" :style="brandIconStyle(source.id.split('/')[0])"><img :src="brandIcon(source.id.split('/')[0])" alt="" width="20" height="20"></span>
+                    <strong class="mono">{{source.id}}</strong>
                   </div>
-                  <SourceStatusPanel v-for="status in detail?.source_status.filter(s=>s.id===source.id)" :key="status.id" :status="status" :local-probe="probeResults[source.id]" />
-                  <p v-if="!detail?.source_status.some(s=>s.id===source.id) && probeResults[source.id]" :class="probeResults[source.id].ok?'hint':'err-text'">{{probeResults[source.id].message}} · {{probeResults[source.id].time}}</p>
+                  <label class="check"><input v-model="source.enabled" type="checkbox" :aria-label="source.id+' '+tr('启用来源')">{{tr('启用来源')}}</label>
                 </div>
-              </div>
-              <p v-if="sources.length" class="hint">{{tr('一次文本测活不代表已验证图片或工具能力；目录缺失项不会被刷新自动删除。')}}</p>
+                <div class="source-actions">
+                  <span :class="['catalog-state', available.has(source.id) ? 'present' : 'missing']">{{tr(available.has(source.id) ? '目录存在' : '目录缺失，配置保留')}}</span>
+                  <button type="button" class="btn xs" :disabled="!available.has(source.id)" @click="probe(source.id)">{{testing===source.id ? tr('测活中…') : tr('测活')}}</button>
+                  <button type="button" class="btn xs ghost" @click="sources.splice(index,1)">{{tr('移除')}}</button>
+                </div>
+                <SourceStatusPanel v-for="status in detail?.source_status.filter(s=>s.id===source.id)" :key="status.id" :status="status" />
+                <p v-if="probeResults[source.id]" role="status" :class="probeResults[source.id].ok ? 'probe-ok' : 'err-text'">{{tr('本页文本测活')}}: {{probeResults[source.id].message}} · {{probeResults[source.id].time}}</p>
+              </article>
+            </div>
           </section>
-              <details class="model-policy">
-                <summary><strong>{{tr('公共客户端策略')}}</strong><span>{{reasoningMode==='validated' ? (reasoningDefault || tr('已验证控制')) : policyEnabled ? tr('自定义') : tr('按来源合并')}}</span></summary>
-                  <div class="field"><label for="unifiedReasoningMode">{{tr('思考控制')}}</label><select id="unifiedReasoningMode" v-model="reasoningMode"><option value="legacy">{{tr('兼容转发')}}</option><option value="validated" :disabled="!reasoningSources.length">{{tr('已验证控制')}}</option></select></div>
-                  <template v-if="reasoningMode==='validated'">
-                    <div class="field"><label for="unifiedReasoningDefault">{{tr('默认思考档位')}}</label><select id="unifiedReasoningDefault" v-model="reasoningDefault"><option value="">{{tr('跟随上游')}}</option><option v-for="level in reasoningLevels" :key="level" :value="level">{{level}} · {{reasoningSources.filter(s => chatControl(reasoningCaps[s.id])?.effort_levels.includes(level)).length}} {{tr('个兼容来源')}}</option></select></div>
-                    <p class="hint">{{tr(reasoningDefault ? '未指定档位时使用以下兼容来源；客户端显式档位会重新筛选。' : '携带思考控制时仅使用以下来源；未携带控制且未设默认档位时保持原路由。')}}</p>
-                    <p v-for="source in effectiveReasoningSources" :key="source.id" class="mono">{{source.id}} · {{chatControl(reasoningCaps[source.id])?.effort_levels.join(' / ')}} · {{chatControl(reasoningCaps[source.id])?.evidence?.checked_at}}</p>
-                    <p v-for="source in excludedReasoningSources" :key="source.id" class="muted">{{source.id}} · {{tr(reasoningDefault ? '此默认档位将排除此来源' : '思考控制请求将排除此来源')}}</p>
-                  </template>
-                <label class="check">
-                  <input id="unifiedPolicyEnabled" v-model="policyEnabled" type="checkbox">{{tr('自定义上下文与输出')}}</label>
-                  <div v-if="policyEnabled" class="field-grid cols-2">
-                    <div v-for="[key,label] in fields" :key="key" class="field">
-                      <label :for="'unifiedPolicy-'+key">{{tr(label)}}</label>
-                      <input :id="'unifiedPolicy-'+key" v-model.number="policy[key]" type="number" min="1" step="1" required>
-                    </div>
-                  </div>
-                  <p v-if="policyEnabled" class="hint">{{tr('公共建议不能超过任何启用来源的已验证边界；来源缺少资料时请先编辑原始策略。')}}</p>
-                </details>
-                <div v-if="detail?.references.length" class="unified-help">
-                  <h3>{{tr('引用此模型的配置')}}</h3>
-                  <p v-for="(reference,index) in detail.references" :key="index">{{tr(referenceLabels[reference.kind])}} · {{reference.name}} <small class="muted">{{reference.group_id}}</small></p>
-                  <p class="hint">{{tr('引用仍存在时不能删除模型或被固定授权引用的来源；可先禁用来源。')}}</p>
-                </div>
-                <button v-if="duplicate" type="button" class="btn" @click="open(duplicate)">{{tr('编辑已有模型并添加来源')}}</button>
-                <p v-if="error" id="unifiedModelError" class="err-text" role="alert">{{error}}</p>
-              </div>
-              <div class="modal-actions">
-                <button type="button" class="btn" @click="close">{{tr('取消')}}</button>
-                <button v-if="draft" type="button" class="btn" @click="reread">{{tr('重新读取')}}</button>
-                <button id="unifiedModelSave" class="btn primary" type="submit">{{busy?tr('保存中…'):draft?tr('保存统一模型'):tr('创建统一模型')}}</button>
-              </div>
-            </fieldset>
-          </form>
-        </dialog>
-      </template>
-<style scoped>
 
-#unifiedModelDialog { width: min(680px, calc(100vw - 24px)) }
-#unifiedModelDialog .modal-head { align-items: center }
-#unifiedModelDialog .model-close { font-size: 22px; line-height: 1 }
-#unifiedModelDialog .modal-body { display: grid; gap: 20px; padding: 20px 24px }
-#unifiedModelDialog .hint { margin: 2px 0 0; line-height: 1.55 }
-#unifiedModelDialog :is(#unifiedModelName, #unifiedSourceSelect) { width: 100%; height: 40px }
+          <div class="editor-disclosures">
+            <details class="model-policy">
+              <summary><strong>{{tr('上下文与输出')}}</strong><span>{{tr(policyEnabled ? '自定义' : '按来源合并')}}</span><UiIcon name="chevron-down" /></summary>
+              <label class="check"><input id="unifiedPolicyEnabled" v-model="policyEnabled" type="checkbox">{{tr('自定义上下文与输出')}}</label>
+              <template v-if="policyEnabled">
+                <div class="editor-fields">
+                  <div v-for="[key,label] in fields" :key="key" class="field">
+                    <label :for="'unifiedPolicy-'+key">{{tr(label)}}</label>
+                    <input :id="'unifiedPolicy-'+key" v-model.number="policy[key]" type="number" min="1" step="1" required>
+                  </div>
+                </div>
+                <p class="hint">{{tr('公共建议不能超过任何启用来源的已验证边界；来源缺少资料时请先编辑原始策略。')}}</p>
+              </template>
+            </details>
+            <details v-if="detail?.references.length" class="model-references">
+              <summary><strong>{{tr('引用此模型的配置')}}</strong><span>{{detail.references.length}}</span><UiIcon name="chevron-down" /></summary>
+              <p v-for="(reference,index) in detail.references" :key="index">{{tr(referenceLabels[reference.kind])}} · {{reference.name}} <small class="muted">{{reference.group_id}}</small></p>
+              <p class="hint">{{tr('引用仍存在时不能删除模型或被固定授权引用的来源；可先禁用来源。')}}</p>
+            </details>
+          </div>
+          <button v-if="duplicate" type="button" class="btn" @click="open(duplicate)">{{tr('编辑已有模型并添加来源')}}</button>
+        </fieldset>
+      </div>
+
+      <footer>
+        <p v-if="error" id="unifiedModelError" class="err-text" role="alert">{{error}}</p>
+        <div class="modal-actions">
+          <button v-if="draft" type="button" class="btn ghost reload-model" :disabled="busy || !!testing" @click="reread"><UiIcon name="refresh" />{{tr('重新读取')}}</button>
+          <button type="button" class="btn" :disabled="busy || !!testing" @click="close">{{tr('取消')}}</button>
+          <button id="unifiedModelSave" :disabled="busy || !!testing" class="btn primary" type="submit">{{busy ? tr('保存中…') : tr(draft ? '保存统一模型' : '创建统一模型')}}</button>
+        </div>
+      </footer>
+    </form>
+  </dialog>
+</template>
+<style scoped>
+#unifiedModelDialog { width: min(704px, calc(100vw - 24px)); max-height: min(90dvh, 880px); overflow: hidden }
+#unifiedModelDialog form { display: flex; flex-direction: column; max-height: inherit }
+#unifiedModelDialog .modal-body { overflow-y: auto; min-height: 0; padding: 16px 24px 0 }
+#unifiedModelDialog .unified-fieldset { display: grid; gap: 18px; overflow-wrap: anywhere }
+#unifiedModelDialog .editor-head { align-items: flex-start; flex: none; padding: 20px 24px 16px }
+.editor-identity { flex: 1; min-width: 0 }
+#unifiedModelDialog .editor-head h2.eyebrow { color: var(--text-2); font-size: 13px; font-weight: 500; margin-bottom: 5px }
 #unifiedModelName { font-family: var(--mono) }
-.model-label-row { display: flex; align-items: center; justify-content: space-between; gap: 10px }
-.model-label-row > label:first-child { font-size: 14px; font-weight: 600; color: var(--text) }
-#unifiedModelDialog .model-enabled { margin: 0; font-size: 13px }
+#unifiedModelDialog .model-name {
+  background: transparent; border: 0; border-radius: 0; padding: 0; height: 34px;
+  font: 600 24px/1.3 var(--mono); letter-spacing: -.04em; text-overflow: ellipsis;
+}
+#unifiedModelDialog .model-name:focus-visible { outline: 2px solid var(--accent) }
+.editor-head .model-close { margin-inline-start: 0 }
+#unifiedModelDialog .editor-head .model-enabled { align-self: center; margin-left: auto; flex: none }
+#unifiedModelDialog .hint { margin: 0; line-height: 1.6 }
+#unifiedModelDialog .check { margin: 0; align-items: center; width: fit-content }
+#unifiedModelDialog .check input { margin: 0 }
+#unifiedModelDialog h3 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 15px; line-height: 1.5 }
+.editor-section { display: grid; gap: 10px; min-width: 0 }
+.editor-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px }
+.editor-fields select:disabled { color: var(--text-3); cursor: default; background-color: var(--surface-2) }
+.binding-head, .source-head, .source-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px }
+.binding-head, .source-head { justify-content: space-between }
+.binding-head select { width: min(100%, 218px) }
 .model-count { font: 12px var(--mono); color: var(--text-2); font-variant-numeric: tabular-nums }
-.model-binding { background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0 }
-#unifiedModelDialog .model-policy { margin: 0; border-top: 1px solid var(--line); padding-top: 16px; min-width: 0 }
-.model-policy > summary { display: flex; gap: 8px; align-items: center; list-style: none }
-.model-policy > summary::-webkit-details-marker { display: none }
-.model-policy > summary span { margin-inline-start: auto; font-size: 13px; font-weight: normal; color: var(--text-2) }
-.model-policy > summary::after { content: ''; width: 7px; height: 7px; border: solid var(--text-2); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); margin-inline: 3px }
-.model-policy[open] > summary { margin-bottom: 12px }
-.model-policy[open] > summary::after { transform: rotate(225deg) }
+#unifiedSourceRows { border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2) }
+.unified-source { padding: 14px 16px; display: grid; gap: 8px }
+.unified-source + .unified-source { border-top: 1px solid var(--line) }
+.source-identity { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 180px }
+.source-mark { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 8px; background: var(--brand-tint) }
+.source-mark img { object-fit: contain }
+.source-head strong { min-width: 0; white-space: normal; overflow-wrap: anywhere; font-size: 14px }
+.source-actions { gap: 6px }
+.catalog-state { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; font-size: 12px }
+.catalog-state::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none }
+.present, .probe-ok { color: var(--ok) }
+.missing { color: var(--warn) }
+.unified-source p[role=status] { font-size: 13px; margin: 0 }
+#unifiedModelDialog .reasoning-evidence { margin: 0; font-size: 13px; color: var(--text-2) }
+.reasoning-evidence summary { font-weight: 500; width: fit-content }
+.reasoning-evidence p { margin: 6px 0 }
+.editor-disclosures { border-top: 1px solid var(--line) }
+#unifiedModelDialog .editor-disclosures details { margin: 0 }
+.editor-disclosures details + details { border-top: 1px solid var(--line) }
+.editor-disclosures details[open] { padding-bottom: 14px }
+.editor-disclosures summary { display: flex; align-items: center; gap: 8px; list-style: none; min-height: 46px }
+.editor-disclosures summary::-webkit-details-marker { display: none }
+.editor-disclosures summary span { margin-inline-start: auto; color: var(--text-2); font-size: 12px; font-weight: normal }
+.editor-disclosures summary svg { color: var(--text-2) }
+.editor-disclosures details[open] > summary svg { transform: rotate(180deg) }
+.model-policy .editor-fields { margin: 12px 0 }
+#unifiedModelDialog footer { flex: none; background: var(--surface); border-top: 1px solid var(--line) }
+#unifiedModelDialog .modal-actions { position: static; align-items: center; border: 0; padding: 12px 24px }
+.reload-model { display: inline-flex; align-items: center; gap: 6px; margin-inline-end: auto }
+#unifiedModelError { margin: 10px 24px 0; overflow-wrap: anywhere }
 @media (max-width: 600px) {
-  #unifiedModelDialog .modal-body { padding: 16px; gap: 16px }
-  .model-binding { padding: 12px }
+  #unifiedModelDialog { max-height: calc(100dvh - 20px) }
+  #unifiedModelDialog .editor-head, #unifiedModelDialog .modal-actions { padding: 12px 16px }
+  #unifiedModelDialog .modal-body { padding: 14px 16px 0 }
+  #unifiedModelDialog .unified-fieldset { gap: 16px }
+  .editor-head { flex-wrap: wrap; gap: 4px 12px }
+  .editor-identity { order: 1; flex: 1 0 calc(100% - 50px) }
+  .editor-head .model-close { order: 2 }
+  #unifiedModelDialog .editor-head .model-enabled { order: 3; margin: 6px 0 0 }
+  .unified-source { padding: 12px }
+  .binding-head select { width: 100% }
+}
+@media (max-width: 390px) {
+  .editor-fields { grid-template-columns: minmax(0,1fr) }
+  #unifiedModelDialog .modal-actions { gap: 5px }
 }
 
 .source-toggle {

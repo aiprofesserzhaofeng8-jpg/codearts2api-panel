@@ -78,7 +78,7 @@ const fs=require('node:fs');
   const group=state.groups.find(g=>g.name==='中文分组 · i18n-test');assert(group);
   const created=await english.request.post(base+'/admin/api/users',{data:{username:'i18n-user',password:'i18n-test-strong-password',group_id:group.id}});
   assert.equal(created.status(),200,await created.text());
-  await p.locator('#forgetPw').click();await p.locator('#loginForm').waitFor();await language(p,'en-US');
+  await p.locator('#accountMenuToggle').click();await p.locator('#forgetPw').click();await p.locator('#loginForm').waitFor();await language(p,'en-US');
   await login(p,'i18n-user','i18n-test-strong-password');await p.locator('#userDashboard').waitFor();
   const adminReads=[];p.on('request',r=>{if(new URL(r.url()).pathname.startsWith('/admin/'))adminReads.push(r.url());});
   const userPages={dashboard:'Dashboard',keys:'My keys',models:'Available models',usage:'My usage',entitlements:'Credits and redemption',identity:'Sign-in methods',profile:'Profile',password:'Change password'};

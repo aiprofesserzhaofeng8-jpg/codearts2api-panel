@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CloseButton from '../../components/CloseButton.vue';
 import ProxyIcon from '../proxies/ProxyIcon.vue';
 import { address } from '../proxies/catalog';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
@@ -79,6 +80,7 @@ onUnmounted(() => window.removeEventListener('account-egress', open));
             ><bdi>{{ name }}</bdi>
           </p>
         </div>
+        <CloseButton :disabled="busy" @click="dialog?.close()" />
       </header>
       <div class="proxy-body">
         <label for="account-proxy-route">{{ t('网络出口') }}</label>

@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import CloseButton from '../../components/CloseButton.vue';
 import { t as tr } from '../../i18n';
 </script>
 <template>
 <dialog v-once id="growthDialog" class="modal growth-modal" aria-labelledby="growthTitle">
-  <div v-once class="modal-head"><div><h2 id="growthTitle">{{tr('成长任务')}}</h2><p id="growthAccountName"></p></div><button class="btn ghost" id="growthClose" type="button">{{tr('关闭')}}</button></div>
+  <div v-once class="modal-head"><div><h2 id="growthTitle">{{tr('成长任务')}}</h2><p id="growthAccountName"></p></div><CloseButton id="growthClose" /></div>
   <div v-once class="modal-body">
     <div v-once class="field hidden" id="growthAccountPicker"><label for="growthAccountSelect">{{tr('账号')}}</label><select id="growthAccountSelect" :aria-label="tr('选择成长任务账号')"></select></div>
     <p id="growthSummary" class="hint" role="status" aria-live="polite"></p>

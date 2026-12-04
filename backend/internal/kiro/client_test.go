@@ -392,3 +392,41 @@ func TestHTTPRedirectsAndCancellation(t *testing.T) {
 		t.Fatal("upstream connection retained")
 	}
 }
+
+func TestImageToolResultSharesUserTurn(t *testing.T) {
+	body := `{"messages":[{"role":"user","content":"open image"},{"role":"assistant","tool_calls":[{"id":"call-1","type":"function","function":{"name":"read","arguments":"{}"}}]},{"role":"tool","tool_call_id":"call-1","content":[{"type":"text","text":"preview"},{"type":"image_url","image_url":{"url":"data:image/png;base64,YWJj"}}]}]}`
+	for _, history := range []bool{false, true} {
+		input := body
+		if history {
+			input = strings.TrimSuffix(body, "]}") + `,{"role":"assistant","content":"seen"},{"role":"user","content":"next"}]}`
+		}
+		native, err := chatBody(fixtureOAuth(), provider.Request{Model: "test", Body: []byte(input)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var wire struct {
+			State struct {
+				Current struct {
+					User userMessage `json:"userInputMessage"`
+				} `json:"currentMessage"`
+				History []struct {
+					User userMessage `json:"userInputMessage"`
+				} `json:"history"`
+			} `json:"conversationState"`
+		}
+		if err = json.Unmarshal(rawJSON(native), &wire); err != nil {
+			t.Fatal(err)
+		}
+		turn := wire.State.Current.User
+		if history {
+			turn = wire.State.History[2].User
+		}
+		if len(turn.Images) != 1 || !strings.Contains(string(rawJSON(turn.Images[0])), `"bytes":"YWJj"`) || len(turn.Context.Results) != 1 {
+			t.Fatal("missing image or tool result", turn)
+		}
+		result := string(rawJSON(turn.Context.Results[0]))
+		if !strings.Contains(result, `"toolUseId":"call-1"`) || !strings.Contains(result, "preview") || !strings.Contains(result, "Attached images 1") {
+			t.Fatal(result)
+		}
+	}
+}

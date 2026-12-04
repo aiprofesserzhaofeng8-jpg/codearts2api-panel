@@ -27,9 +27,11 @@ providersState.providerBusy = false;
 
 providersState.providerDevices = [];
 
-providersState.accountCreatePlatform = "codearts";
+const initialBrand = 'chatgpt';
+const initialType = accountTypes(initialBrand)[0];
+providersState.accountCreatePlatform = initialType.provider;
 
-providersState.accountCreateMethod = "browser";
+providersState.accountCreateMethod = initialType.methods[0];
 
 providersState.accountCreateStep = 1;
 
@@ -37,12 +39,12 @@ providersState.accountCreateBusy = false;
 
 export function updateAccountCreateBusy() {
     var busy = !!(providersState.accountCreateBusy || providersState.providerBusy || codeartsState.loginBusy);
-    ["#addAccountClose", "#accountCreateCancel", "#accountCreateBack", "#accountCreateNext", "#accountSwitchCancel", "#accountSwitchConfirm"].forEach(function (id) { domState.$(id).disabled = busy; });
+    ["#addAccountClose", "#accountCreateCancel", "#accountCreateBack", "#accountCreateNext", "#accountSwitchCancel", "#accountSwitchClose", "#accountSwitchConfirm"].forEach(function (id) { domState.$(id).disabled = busy; });
     domState.$("#teleagentResultFile").disabled = busy || !providersState.teleagentTask;
 }
 
-providersState.accountCreateBrand = 'codearts';
-providersState.accountCreateType = 'default';
+providersState.accountCreateBrand = initialBrand;
+providersState.accountCreateType = initialType.id;
 providersState.expanded = false;
 let preparedPath = '';
 let pendingSwitch = null;
@@ -50,17 +52,26 @@ const sensitiveFields = ['#providerAPIKey', '#providerLoginCallback', '#provider
 function selectedType() { return accountTypes(providersState.accountCreateBrand).find(t => t.id === providersState.accountCreateType); }
 function pathKey() { return [providersState.accountCreateBrand, providersState.accountCreateType, providersState.accountCreateMethod].join('/'); }
 export function accountPlatformLabel() { return brandName(providersState.accountCreateBrand); }
+function showBrandMark(selector) {
+    const mark = domState.$(selector);
+    const brand = providersState.accountCreateBrand;
+    mark.style.setProperty('--brand-tint', brandIconStyle(brand)['--brand-tint']);
+    const logo = new Image();
+    logo.alt = '';
+    logo.src = brandIcon(brand);
+    mark.replaceChildren(logo);
+}
 function renderExpansion() {
     const extra = extraPlatforms.some(b => b.id === providersState.accountCreateBrand);
     domState.$('#accountExtraPlatforms').classList.toggle('hidden', !providersState.expanded);
     domState.$('#accountPlatformsMore').classList.toggle('hidden', providersState.expanded);
     domState.$('#accountPlatformsMore').setAttribute('aria-expanded', String(providersState.expanded));
-    const summary = domState.$('#accountSelectedSummary');
-    summary.classList.toggle('hidden', !extra || providersState.expanded);
-    summary.replaceChildren();
-    const tile = document.createElement('span'); tile.className = 'platform-icon'; tile.style.setProperty('--brand-tint', brandIconStyle(providersState.accountCreateBrand)['--brand-tint']);
-    const icon = document.createElement('img'); icon.src = brandIcon(providersState.accountCreateBrand); icon.alt = ''; tile.append(icon);
-    summary.append(tile, document.createTextNode(tr('已选：') + accountPlatformLabel()));
+    const foldedSelection = extra && !providersState.expanded;
+    domState.$('#accountFoldedSelection').classList.toggle('hidden', !foldedSelection);
+    if (foldedSelection) {
+        showBrandMark('#accountFoldedMark');
+        domState.$('#accountSelectedSummary').textContent = accountPlatformLabel();
+    }
 }
 function renderTypes() {
     const container = domState.$('#accountTypes'); container.replaceChildren();
@@ -138,7 +149,7 @@ export function renderAccountChoices() {
     domState.$('#accountMethodImport strong').textContent = selectedType().key ? 'API Key' : tr('凭据导入');
     domState.$("#accountBrowserHint").textContent = providersState.accountCreatePlatform === "teleagent" ? tr("通过本机登录助手完成官方网页登录，核对后保存。") : providersState.accountCreatePlatform === "kiro" ? tr("通过 AWS Builder ID 设备授权登录；其他登录方式请导入凭据。") : tr("通过 ") + accountPlatformLabel() + tr(" 官方页面登录并授权");
     domState.$('#accountImportHint').textContent = selectedType().key ? tr('使用对应账号类型的 API Key。') : providersState.accountCreatePlatform === 'vertex' ? tr('导入 Google 服务账号 JSON。') : providersState.accountCreatePlatform === 'bedrock' ? tr('导入 AWS 凭据 JSON。') : mobileclaw ? tr('从官方客户端导出个人免费 Token 凭据。') : teleagent ? tr('在官方客户端登录后，导入完整账号与设备凭据') : providersState.accountCreatePlatform === 'codearts' ? tr('本机客户端、STS / AK/SK 或 session JSON') : tr('从已有客户端导入完整凭据 JSON');
-    domState.$("#accountChoiceHint").textContent = providersState.accountCreatePlatform === "trae" && providersState.accountCreateMethod === "browser" ? tr("下一步填写官方客户端设备信息，再生成授权链接。") : tr("选择平台和添加方式后继续，账号核对完成后再保存。");
+    domState.$("#accountChoiceHint").textContent = providersState.accountCreatePlatform === "trae" && providersState.accountCreateMethod === "browser" ? tr("下一步填写官方客户端设备信息，再生成授权链接。") : '';
 }
 
 export function showAccountChoices() {
@@ -160,7 +171,12 @@ export function openAccountCreate() {
     }
     domState.$("#accountCreateError").textContent = "";
     domState.$("#accountCreateName").value = "";
-    providersState.expanded = extraPlatforms.some(b => b.id === providersState.accountCreateBrand);
+    providersState.expanded = false;
+    providersState.accountCreateBrand = initialBrand;
+    providersState.accountCreatePlatform = initialType.provider;
+    providersState.accountCreateType = initialType.id;
+    providersState.accountCreateMethod = initialType.methods[0];
+    domState.$('#providerProtocol').value = 'adaptive';
     showAccountChoices();
     domState.$("#addAccountDialog").showModal();
 }
@@ -176,9 +192,14 @@ export function beginAccountAuthorization() {
     domState.$("#accountCreateBack").classList.remove("hidden");
     domState.$("#accountChooseStep").classList.remove("active");
     domState.$("#accountAuthorizeStep").classList.add("active");
-    domState.$("#accountAuthorizeLabel").textContent = accountPlatformLabel() + (providersState.accountCreateMethod === "browser" ? tr("授权") : tr("导入"));
+    domState.$("#accountAuthorizeLabel").textContent = tr(providersState.accountCreateMethod === 'browser' ? '账号授权' : '凭据导入');
     ["#providerLoginDialog", "#loginPanel", "#manualAccountPanel"].forEach(function (id) { domState.$(id).classList.add("hidden"); });
-    domState.$('#accountAuthorizationPath').textContent = accountPlatformLabel() + ' / ' + (selectedType().label === accountPlatformLabel() ? tr(providersState.accountCreateMethod === 'browser' ? '浏览器授权' : '凭据导入') : tr(selectedType().label));
+    const platform = accountPlatformLabel();
+    const typeLabel = selectedType().label;
+    domState.$('#accountAuthorizationPath').textContent = platform;
+    domState.$('#accountAuthorizationType').textContent = typeLabel === platform ? '' : tr(typeLabel);
+    showBrandMark('#accountAuthMark');
+    domState.$('.account-create-body').scrollTop = 0;
     if (preparedPath === pathKey()) {
         domState.$(providersState.accountCreatePlatform === 'codearts' ? (providersState.accountCreateMethod === 'browser' ? '#loginPanel' : '#manualAccountPanel') : '#providerLoginDialog').classList.remove('hidden');
         return;
@@ -202,7 +223,6 @@ export function beginAccountAuthorization() {
         domState.$("#providerImportSection").classList.toggle("hidden", providersState.accountCreateMethod !== "import");
         domState.$("#providerImportSection").open = providersState.accountCreateMethod === "import";
     }
-    domState.$('.account-create-body').scrollTop = 0;
 }
 
 export function clearAccountSensitiveFields() {
@@ -331,7 +351,7 @@ export function selectProvider(name) {
     domState.$("#mobileclawExportHelper").classList.toggle("hidden", name !== "mobileclaw");
     domState.$("#providerTraeDevice").classList.toggle("hidden", name !== "trae");
     domState.$("#providerTeleAgentHelper").classList.toggle("hidden", name !== "teleagent");
-    domState.$("#providerBrowserSteps").textContent = name === "awsquick" ? tr("在面板所在电脑的浏览器打开 AWS Quick 授权链接。完成后点击检查授权，再确认保存。") : name === "mobileclaw" ? tr("生成二维码或复制登录链接 → 使用手机蜂窝网络确认 → 自动显示账号预览 → 确认保存。无需粘贴回调地址。") : name === "teleagent" ? tr("点击浏览器登录 → 完成官方认证 → 自动显示账号预览 → 确认保存。") : tr("生成链接 → 在另一浏览器授权 → 检查账号预览 → 确认保存。关闭窗口不会自动保存账号。");
+    domState.$("#providerBrowserSteps").textContent = name === "awsquick" ? tr("在面板所在电脑的浏览器打开 AWS Quick 授权链接。完成后点击检查授权，再确认保存。") : name === "mobileclaw" ? tr("生成二维码或复制登录链接 → 使用手机蜂窝网络确认 → 自动显示账号预览 → 确认保存。无需粘贴回调地址。") : name === "teleagent" ? tr("点击浏览器登录 → 完成官方认证 → 自动显示账号预览 → 确认保存。") : tr("在官方页面完成登录，返回这里检查账号信息。");
     domState.$("#providerLoginCallback").type = name === "trae" || name === "teleagent" ? "password" : "text";
     domState.$("#providerLoginCallback").parentElement.classList.toggle("hidden", ["qoder", "kiro", "teleagent", "mobileclaw", "officeace", "awsquick"].includes(name));
     domState.$("#providerLoginURL").parentElement.classList.toggle("hidden", name === "teleagent");
@@ -354,7 +374,7 @@ export function selectProvider(name) {
         domState.$("#providerImportReplace").checked = false;
     }
     providersState.activeProvider = name;
-    domState.$("#providerLoginTitle").textContent = tr("添加 ") + providerLabel() + tr(" 账号");
+    domState.$("#providerLoginTitle").textContent = tr(providersState.accountCreateMethod === 'browser' ? '浏览器授权' : '凭据导入');
     domState.$("#providerImportTitle").textContent = apiOnly ? providerLabel() + " API Key" : tr("导入 ") + providerLabel() + tr(" 凭据 JSON");
     var scopeSelect = domState.$("#providerScope");
     var scopeValue = scopeSelect.value;
@@ -510,7 +530,12 @@ listen(domState.$('#accountChoose'), 'keydown', e => {
 on('#accountPlatformsMore', () => { providersState.expanded = true; renderExpansion(); domState.$('#accountExtraPlatforms [aria-checked="true"], #accountExtraPlatforms [data-account-platform]')?.focus(); });
 on('#accountPlatformsLess', () => { providersState.expanded = false; renderExpansion(); domState.$('#accountPlatformsMore').focus(); });
 on('#accountSelectedSummary', () => { providersState.expanded = true; renderExpansion(); const selected = domState.$('#accountExtraPlatforms [aria-checked="true"]'); selected?.focus(); selected?.scrollIntoView({block: 'nearest'}); });
-on('#accountSwitchCancel', () => { pendingSwitch = null; domState.$('#accountSwitchDialog').close(); });
+function cancelSwitch() {
+    pendingSwitch = null;
+    domState.$('#accountSwitchDialog').close();
+}
+on('#accountSwitchCancel', cancelSwitch);
+on('#accountSwitchClose', cancelSwitch);
 listen(domState.$('#accountSwitchDialog'), 'cancel', e => { if (providersState.accountCreateBusy) { e.preventDefault(); return; } pendingSwitch = null; });
 on('#accountSwitchConfirm', async () => {
     const target = pendingSwitch; if (!target) return;

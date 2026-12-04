@@ -3,6 +3,7 @@
 package websearch
 
 import (
+	"codearts2api/internal/egress"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -32,6 +33,40 @@ func (c *Client) External(ctx context.Context, kind, endpoint, apiKey string, in
 		return c.DeepSeek(ctx, apiKey, input)
 	case "searxng":
 		return c.Search(ctx, endpoint, input)
+	case "brave", "exa", "tavily":
+		var engine Provider
+		switch kind {
+		case "brave":
+			engine = NewBraveProvider(apiKey, c.HTTP)
+		case "exa":
+			engine = NewExaProvider(apiKey, c.HTTP)
+		case "tavily":
+			engine = NewTavilyProvider(apiKey, c.HTTP)
+		}
+		result, err := engine.Search(ctx, SearchRequest{Query: input.Query, MaxResults: input.MaxResults})
+		if err != nil {
+			if e := egress.Failure(err); e != nil {
+				return nil, e
+			}
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			return nil, failed(502, kind+" 搜索请求失败")
+		}
+		hits := []provider.SearchResult{}
+		seen := map[string]bool{}
+		for _, r := range result.Results {
+			u, e := url.Parse(r.URL)
+			if e != nil || u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil || seen[r.URL] {
+				continue
+			}
+			seen[r.URL] = true
+			hits = append(hits, provider.SearchResult{URL: r.URL, Title: r.Title, Snippet: r.Snippet})
+			if len(hits) >= input.MaxResults && input.MaxResults > 0 {
+				break
+			}
+		}
+		return &provider.SearchOutcome{Query: input.Query, Results: hits, TotalResults: len(hits)}, nil
 	default:
 		return nil, failed(503, "未知搜索服务商")
 	}
@@ -54,8 +89,11 @@ func (c *Client) Search(ctx context.Context, endpoint string, input provider.Sea
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
-	resp, err := c.HTTP.Do(req)
+	resp, err := egress.Do(c.HTTP, req)
 	if err != nil {
+		if egress.Failure(err) != nil {
+			return nil, egress.Failure(err)
+		}
 		return nil, failed(502, "SearXNG 搜索连接失败")
 	}
 	defer resp.Body.Close()
