@@ -94,7 +94,7 @@ func (c *Client) Stream(ctx context.Context, raw json.RawMessage, r provider.Req
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return providerhttp.Failure("TeleAgent", resp.StatusCode)
+		return providerhttp.FailureResponse("TeleAgent", resp)
 	}
 	typ, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 	if typ != "text/event-stream" {

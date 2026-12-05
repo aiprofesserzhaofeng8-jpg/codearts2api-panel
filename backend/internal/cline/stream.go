@@ -11,6 +11,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"time"
 )
 
 func (c *Client) Describe() provider.Descriptor {
@@ -35,15 +36,19 @@ func (c *Client) Stream(ctx context.Context, raw json.RawMessage, r provider.Req
 		return err
 	}
 	defer resp.Body.Close()
+	deadline := providerhttp.RetryAt(resp.Header, time.Now())
+	classify := func(b []byte, fallback error) error {
+		return providerhttp.WithRetryDeadline(classifyFailure(b, fallback), deadline)
+	}
 	if resp.StatusCode != 200 {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 16<<10))
-		return classifyFailure(b, providerhttp.FailureResponse("Cline", resp))
+		return classify(b, providerhttp.Failure("Cline", resp.StatusCode))
 	}
 	typ, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 	if typ != "text/event-stream" {
 		return providerhttp.Broken("Cline")
 	}
-	return chatwire.DecodeWithError(ctx, resp.Body, "Cline", func(b []byte) error { return classifyFailure(b, providerhttp.Broken("Cline")) }, func(b []byte) error {
+	return chatwire.DecodeWithError(ctx, resp.Body, "Cline", func(b []byte) error { return classify(b, providerhttp.Broken("Cline")) }, func(b []byte) error {
 		normalized, err := normalizeReasoning(b)
 		if err != nil {
 			return err

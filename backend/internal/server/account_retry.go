@@ -159,6 +159,16 @@ func (d *accountRetryDriver) Failed(a gateway.RetryAttempt, err error) gateway.R
 		d.s.persist()
 		return gateway.RetryDecision{Exclude: true}
 	}
+	var native *codearts.UpstreamError
+	if a.Model != "" && errors.As(err, &native) && native.RetryAt > 0 {
+		limited := native.Status == 429
+		if limited {
+			d.rateDeadlines = append(d.rateDeadlines, native.RetryAt)
+		}
+		d.s.Store.MarkModelFailure(a.Account.ID, a.Model, "上游限流或暂时不可用", 0, native.RetryAt, limited)
+		d.s.persist()
+		return gateway.RetryDecision{Exclude: true}
+	}
 	if codearts.IsTransientUpstream(err) {
 		cooldown := d.s.Store.Settings().Pool.RateCooldownSec
 		if apierr.From(err).Status >= 500 {

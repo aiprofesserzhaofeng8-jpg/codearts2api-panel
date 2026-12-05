@@ -140,7 +140,8 @@ func (c *Client) request(ctx context.Context, a credentials, method, target stri
 	return resp, nil
 }
 func bedrockHTTPError(resp *http.Response) error {
-	e := providerhttp.FailureResponse("Bedrock", resp).(*provider.Error)
+	deadline := providerhttp.RetryAt(resp.Header, time.Now())
+	e := providerhttp.Failure("Bedrock", resp.StatusCode).(*provider.Error)
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 16<<10))
 	var obj map[string]json.RawMessage
 	json.Unmarshal(b, &obj)
@@ -165,7 +166,7 @@ func bedrockHTTPError(resp *http.Response) error {
 		e.Code = code
 		e.AccountFault = false
 	}
-	return e
+	return providerhttp.WithRetryDeadline(e, deadline)
 }
 func (c *Client) Credit(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
 	if _, err := c.credential(raw); err != nil {

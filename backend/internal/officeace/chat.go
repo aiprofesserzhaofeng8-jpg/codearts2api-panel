@@ -11,6 +11,7 @@ import (
 	"mime"
 	"net/http"
 	"strings"
+	"time"
 
 	"codearts2api/internal/provider"
 	"codearts2api/internal/providerhttp"
@@ -163,6 +164,7 @@ func (c *Client) Stream(ctx context.Context, raw json.RawMessage, r provider.Req
 
 func (c *Client) classifyError(resp *http.Response) error {
 	status := resp.StatusCode
+	received := time.Now()
 	bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 16<<10))
 
 	var obj map[string]json.RawMessage
@@ -208,13 +210,17 @@ func (c *Client) classifyError(resp *http.Response) error {
 		displayMsg += "：" + msg
 	}
 
-	return &provider.Error{
+	failure := &provider.Error{
 		Status:         status,
 		Code:           code,
 		AccountFault:   fault,
 		ContentBlocked: blocked,
 		Message:        displayMsg,
 	}
+	if !fault && !blocked && (status == 429 || status == 503) {
+		failure.RetryAt = providerhttp.RetryAt(resp.Header, received)
+	}
+	return failure
 }
 
 func parseChunkError(raw json.RawMessage) error {
