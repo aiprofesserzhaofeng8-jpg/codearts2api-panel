@@ -408,6 +408,7 @@ func writeAPIErr(w http.ResponseWriter, style errStyle, err error) {
 	e := apierr.From(err)
 	if e.Status == http.StatusTooManyRequests || e.Status == http.StatusServiceUnavailable {
 		var until int64
+		var native *codearts.UpstreamError
 		var hint *requestRetryDeadline
 		var model *config.ModelError
 		var upstream *provider.Error
@@ -418,6 +419,8 @@ func writeAPIErr(w http.ResponseWriter, style errStyle, err error) {
 			until = model.RetryAt
 		case errors.As(err, &upstream):
 			until = upstream.RetryAt
+		case errors.As(err, &native):
+			until = native.RetryAt
 		}
 		if remaining := until - time.Now().Unix(); remaining > 0 {
 			w.Header().Set("Retry-After", strconv.FormatInt(remaining, 10))

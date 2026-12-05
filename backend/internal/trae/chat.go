@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"codearts2api/internal/provider"
+	"codearts2api/internal/providerhttp"
 )
 
 func invalid(message string) error {
@@ -448,8 +449,13 @@ func (c *Client) Stream(ctx context.Context, raw json.RawMessage, input provider
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		retryAt := providerhttp.RetryAt(resp.Header, time.Now())
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 16384))
-		return errorFrom(resp.StatusCode, b, true)
+		failure := errorFrom(resp.StatusCode, b, true)
+		if p, ok := failure.(*provider.Error); ok && (p.Status == 429 || p.Status == 503) && !p.AccountFault && !p.ContentBlocked {
+			p.RetryAt = retryAt
+		}
+		return failure
 	}
 	if !strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream") {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 16384))

@@ -45,6 +45,14 @@ func FailureResponse(name string, resp *http.Response) error {
 	return err
 }
 
+// WithRetryDeadline applies a received deadline after classifying a business error.
+func WithRetryDeadline(err error, deadline int64) error {
+	if e, ok := err.(*provider.Error); ok && !e.AccountFault && !e.ContentBlocked && (e.Status == 429 || e.Status == 503) {
+		e.RetryAt = deadline
+	}
+	return err
+}
+
 // RetryAt returns the first eligible Unix second, or zero for an unusable header.
 func RetryAt(headers http.Header, now time.Time) int64 {
 	value := strings.TrimSpace(headers.Get("Retry-After"))

@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"codearts2api/internal/providerhttp"
 	"codearts2api/internal/requestpolicy"
 )
 
@@ -311,8 +312,9 @@ func (c *Client) ChatStream(ctx context.Context, sess *Session, model string, bo
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
+		deadline := chatRetryDeadline(resp)
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-		return &UpstreamError{Status: resp.StatusCode, Message: truncate(sessionErrorText(string(raw), sess), 600)}
+		return &UpstreamError{Status: resp.StatusCode, RetryAt: deadline, Message: truncate(sessionErrorText(string(raw), sess), 600)}
 	}
 
 	finished := map[int]bool{}
@@ -378,12 +380,13 @@ func (c *Client) Chat(ctx context.Context, sess *Session, model string, body []b
 		return nil, err
 	}
 	defer resp.Body.Close()
+	deadline := chatRetryDeadline(resp)
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 	if err != nil {
 		return nil, err
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, &UpstreamError{Status: resp.StatusCode, Message: truncate(sessionErrorText(string(raw), sess), 600)}
+		return nil, &UpstreamError{Status: resp.StatusCode, RetryAt: deadline, Message: truncate(sessionErrorText(string(raw), sess), 600)}
 	}
 	// Validate only the Chat envelope before committing output. Keep successful
 	// response bytes intact and classify business failures in the same pass.
@@ -393,8 +396,16 @@ func (c *Client) Chat(ctx context.Context, sess *Session, model string, body []b
 	return raw, nil
 }
 
+func chatRetryDeadline(resp *http.Response) int64 {
+	if resp.StatusCode == 429 || resp.StatusCode == 503 {
+		return providerhttp.RetryAt(resp.Header, time.Now())
+	}
+	return 0
+}
+
 // UpstreamError 是上游返回的错误。
 type UpstreamError struct {
+	RetryAt int64
 	Status  int
 	Message string
 }
