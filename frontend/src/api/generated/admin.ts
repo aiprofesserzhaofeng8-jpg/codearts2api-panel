@@ -1474,6 +1474,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/api/logs/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Aggregate retained inference and summary records. Provider and model filters apply to the source breakdown. */
+        get: operations["getPassiveHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2452,6 +2469,35 @@ export interface components {
                 mode: "validated";
                 default_effort?: string;
             };
+        };
+        HealthCounts: {
+            known: number;
+            succeeded: number;
+        };
+        HealthDistribution: {
+            count: number;
+            p50_ms: number | null;
+            p95_ms: number | null;
+        };
+        SourceHealth: {
+            provider: string;
+            model: string;
+            first: components["schemas"]["HealthCounts"];
+            attempts: components["schemas"]["HealthCounts"];
+        };
+        HealthReport: {
+            from: number;
+            to: number;
+            actual_from: number;
+            attempts: number;
+            recovered: number;
+            client_rejected: number;
+            truncated: boolean;
+            final: components["schemas"]["HealthCounts"];
+            first: components["schemas"]["HealthCounts"];
+            first_token: components["schemas"]["HealthDistribution"];
+            latency: components["schemas"]["HealthDistribution"];
+            sources: components["schemas"]["SourceHealth"][];
         };
     };
     responses: never;
@@ -6687,6 +6733,42 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    getPassiveHealth: {
+        parameters: {
+            query?: {
+                from?: number;
+                to?: number;
+                group?: string;
+                protocol?: string;
+                provider?: string;
+                model?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Passive health of retained requests */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthReport"];
+                };
+            };
+            /** @description Existing HTTP/API error. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
         };
     };

@@ -130,13 +130,14 @@ func TestChatGPT429CarriesRetryTimeIntoModelHealth(t *testing.T) {
 		w.WriteHeader(429)
 	})
 	addSubscription(t, s, g, true, time.Now())
-	before := time.Now().Unix()
+	before := time.Now()
 	w := responseRequest(s, key, "/v1/chat/completions", `{"model":"chatgpt/global/actual-model","messages":[{"role":"user","content":"hello"}]}`)
 	if w.Code != 429 || calls != 1 {
 		t.Fatal(w.Code, calls, w.Body.String())
 	}
 	health := s.Store.ModelHealthSnapshot()["chatgpt-fixture"]["chatgpt/global/actual-model"]
-	if health.CooldownUntil < before+119 || health.CooldownUntil > time.Now().Unix()+120 {
+	deadline := time.Unix(health.CooldownUntil, 0)
+	if deadline.Before(before.Add(120*time.Second)) || !deadline.Before(time.Now().Add(121*time.Second)) {
 		t.Fatal("Retry-After lost across HTTP and admission", health)
 	}
 	if a := s.Store.Account("chatgpt-fixture"); a.Failures != 0 || a.CooldownUntil != 0 || s.Store.PoolSnapshot()[a.ID].InFlight != 0 {

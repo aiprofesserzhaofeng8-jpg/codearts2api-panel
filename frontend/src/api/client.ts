@@ -14,7 +14,7 @@ let disposed = false;
 let generation = 0;
 const queries = new Map<string, AbortController>();
 const reads = new Set<AbortController>();
-const scoped = /^\/(?:admin\/api\/(usage|logs|audit|pricing|model-policies|users)|user\/api\/usage)(?:\?|$)/;
+const scoped = /^\/(?:admin\/api\/(usage|logs(?:\/health)?|audit|pricing|model-policies|users)|user\/api\/usage)(?:\?|$)/;
 export const isAbortError = (error: unknown): boolean => typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError';
 export function configureClient(onExpired: () => void): void { expired = onExpired; disposed = false; generation++; }
 export function cancelPageQueries(): void { for (const controller of queries.values()) controller.abort(); queries.clear(); }

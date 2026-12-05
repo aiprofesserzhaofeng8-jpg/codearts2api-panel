@@ -172,7 +172,7 @@ func TestKiroAllCoolingReturnsRetryAfter(t *testing.T) {
 	}
 	w := call()
 	wait, err := strconv.Atoi(w.Header().Get("Retry-After"))
-	if w.Code != 503 || calls != 1 || err != nil || wait < 1 || wait > 5 || !strings.Contains(w.Body.String(), "model_sources_unavailable") {
+	if w.Code != 503 || calls != 1 || err != nil || wait < 59 || wait > 60 || !strings.Contains(w.Body.String(), "model_sources_unavailable") {
 		t.Fatal(w.Code, calls, wait, w.Body.String())
 	}
 }

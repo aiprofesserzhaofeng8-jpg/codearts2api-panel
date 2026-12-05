@@ -84,12 +84,12 @@ func TestResponsesFailureDelivery(t *testing.T) {
 				}
 				if tc.status == 429 {
 					first, _ := strconv.Atoi(res.Header().Get("Retry-After"))
-					if first < 40 || first > 45 {
+					if first < 40 || first > 46 {
 						t.Fatalf("semantic 429 dropped upstream deadline: %d", first)
 					}
 					res = responseRequest(s, key, path, request)
 					wait, err := strconv.Atoi(res.Header().Get("Retry-After"))
-					if res.Code != 429 || calls != 1 || err != nil || wait < 40 || wait > 45 || !strings.Contains(res.Body.String(), "model_sources_rate_limited") {
+					if res.Code != 429 || calls != 1 || err != nil || wait < 40 || wait > 46 || !strings.Contains(res.Body.String(), "model_sources_rate_limited") {
 						t.Fatalf("%d calls %d wait %d: %s", res.Code, calls, wait, res.Body.String())
 					}
 				}
@@ -141,7 +141,7 @@ func TestResponsesRateWindowScopeAndMixedCauses(t *testing.T) {
 		seconds, _ := strconv.Atoi(w.Header().Get("Retry-After"))
 		return w.Code, seconds
 	}
-	if status, wait := request(); status != 429 || wait < 85 || wait > 90 || calls != 2 {
+	if status, wait := request(); status != 429 || wait < 85 || wait > 91 || calls != 2 {
 		t.Fatalf("explicit rate hint: %d, %d, calls %d", status, wait, calls)
 	}
 	s.Store.ClearModelHealth("second")
@@ -163,7 +163,7 @@ func TestResponsesRateWindowScopeAndMixedCauses(t *testing.T) {
 			}
 		}
 	}
-	if status, wait := request(); status != 429 || wait < 85 || wait > 90 || calls != 2 {
+	if status, wait := request(); status != 429 || wait < 85 || wait > 91 || calls != 2 {
 		t.Fatalf("authorized window: %d, %d, calls %d", status, wait, calls)
 	}
 }

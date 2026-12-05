@@ -40,14 +40,20 @@ func Failure(name string, status int) error {
 func FailureResponse(name string, resp *http.Response) error {
 	err := Failure(name, resp.StatusCode).(*provider.Error)
 	if resp.StatusCode == 429 || resp.StatusCode == 503 {
-		err.RetryAt = retryTime(resp.Header, time.Now())
+		err.RetryAt = RetryAt(resp.Header, time.Now())
 	}
 	return err
 }
-func retryTime(headers http.Header, now time.Time) int64 {
+
+// RetryAt returns the first eligible Unix second, or zero for an unusable header.
+func RetryAt(headers http.Header, now time.Time) int64 {
 	value := strings.TrimSpace(headers.Get("Retry-After"))
 	if seconds, err := strconv.ParseInt(value, 10, 64); err == nil && seconds > 0 && seconds <= 7*86400 {
-		return now.Unix() + seconds
+		deadline := now.Unix() + seconds
+		if now.Nanosecond() != 0 {
+			deadline++
+		}
+		return deadline
 	}
 	if at, err := http.ParseTime(value); err == nil && at.After(now) && at.Sub(now) <= 7*24*time.Hour {
 		return at.Unix()

@@ -35,6 +35,7 @@ export function renderLogs(logs) {
 }
 
 export function refreshLogs() {
+    window.dispatchEvent(new Event("logs-health-refresh"));
     var limit = domState.$("#logLimit").value;
     return api("/admin/api/logs?limit=" + encodeURIComponent(limit)).then(function (d) {
         renderLogs(d.logs);

@@ -189,6 +189,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/admin/api/keys/reveal", s.withAdminAuth(s.handleAdminKeyReveal))
 	mux.HandleFunc("/admin/api/keys/models", s.withAdminAuth(s.keyUseModels(true)))
 	mux.HandleFunc("/admin/api/keys", s.withAdminAuth(s.handleAdminKeys))
+	mux.HandleFunc("/admin/api/logs/health", s.withAdminAuth(s.handlePassiveHealth))
 	mux.HandleFunc("/admin/api/logs", s.withAdminAuth(s.handleAdminLogs))
 	mux.HandleFunc("/admin/api/usage", s.withAdminAuth(s.handleAdminUsage))
 	mux.HandleFunc("/admin/api/pricing", s.withAdminAuth(s.handleAdminPricing))
@@ -324,7 +325,7 @@ func (s *Server) withAuthStyle(style errStyle, next http.HandlerFunc) http.Handl
 			reject("缺少 API 密钥")
 			return
 		}
-		userID, err := s.Store.AuthenticateKeyForRequest(key)
+		userID, groupID, err := s.Store.AuthenticateKeyIdentity(key)
 		if err == access.ErrGroupUnavailable {
 			if style == errAnthropic {
 				writeAnthropicErr(w, 403, "permission_error", err.Error(), "group_unavailable")
@@ -338,6 +339,7 @@ func (s *Server) withAuthStyle(style errStyle, next http.HandlerFunc) http.Handl
 			return
 		}
 		ctx := context.WithValue(r.Context(), groupKeyContext{}, key)
+		ctx = context.WithValue(ctx, inferenceGroupKey{}, groupID)
 		if userID != "" {
 			ctx = context.WithValue(ctx, inferenceUserKey{}, userID)
 		}
@@ -406,12 +408,15 @@ func writeAPIErr(w http.ResponseWriter, style errStyle, err error) {
 	e := apierr.From(err)
 	if e.Status == http.StatusTooManyRequests || e.Status == http.StatusServiceUnavailable {
 		var until int64
+		var hint *requestRetryDeadline
 		var model *config.ModelError
 		var upstream *provider.Error
 		switch {
+		case errors.As(err, &hint):
+			until = hint.until
 		case errors.As(err, &model):
 			until = model.RetryAt
-		case e.Status == http.StatusTooManyRequests && errors.As(err, &upstream):
+		case errors.As(err, &upstream):
 			until = upstream.RetryAt
 		}
 		if remaining := until - time.Now().Unix(); remaining > 0 {

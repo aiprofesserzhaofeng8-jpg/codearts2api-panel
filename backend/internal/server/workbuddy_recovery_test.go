@@ -390,9 +390,9 @@ func TestWorkBuddyRecoveryLeavesOtherErrorCooldownsUnchanged(t *testing.T) {
 		{provider.WorkBuddy, 501, 60},
 		{provider.WorkBuddy, 401, 300},
 		{provider.Trae, 500, 60},
-		{provider.Trae, 502, 5},
-		{provider.ChatGPT, 502, 5},
-		{provider.Kiro, 502, 5},
+		{provider.Trae, 502, 60},
+		{provider.ChatGPT, 502, 60},
+		{provider.Kiro, 502, 60},
 	} {
 		t.Run(fmt.Sprintf("%s/%d", tc.provider, tc.status), func(t *testing.T) {
 			s, _, _ := nativeWBServer(t, func(http.ResponseWriter, *http.Request) { t.Error("unexpected HTTP request") })

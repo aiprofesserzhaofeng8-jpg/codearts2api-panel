@@ -12,18 +12,23 @@ type ModelHealth struct {
 }
 
 func (s *Store) MarkModelResult(id, model string, ok bool, reason string, cooldown int) {
-	s.markModelResult(id, model, ok, reason, cooldown, false, false)
+	s.markModelResult(id, model, ok, reason, cooldown, 0, false, false)
 }
 
 func (s *Store) MarkModelRateLimited(id, model, reason string, cooldown int) {
-	s.markModelResult(id, model, false, reason, cooldown, true, false)
+	s.markModelResult(id, model, false, reason, cooldown, 0, true, false)
 }
 
 func (s *Store) MarkModelStreamCooldown(id, model, reason string, cooldown int) {
-	s.markModelResult(id, model, false, reason, cooldown, false, true)
+	s.markModelResult(id, model, false, reason, cooldown, 0, false, true)
 }
 
-func (s *Store) markModelResult(id, model string, ok bool, reason string, cooldown int, limited, stream bool) {
+// MarkModelFailure applies the upstream deadline against the scheduling clock.
+func (s *Store) MarkModelFailure(id, model, reason string, fallback int, retryAt int64, rateLimited bool) {
+	s.markModelResult(id, model, false, reason, fallback, retryAt, rateLimited, false)
+}
+
+func (s *Store) markModelResult(id, model string, ok bool, reason string, cooldown int, retryAt int64, limited, stream bool) {
 	if model == "" {
 		return
 	}
@@ -63,7 +68,9 @@ func (s *Store) markModelResult(id, model string, ok bool, reason string, cooldo
 		v.RateLimited = limited && (v.CooldownUntil <= v.UpdatedAt || v.RateLimited)
 		v.Failures++
 		v.LastError = reason
-		if cooldown > 0 {
+		if retryAt > v.UpdatedAt {
+			v.CooldownUntil = max(v.CooldownUntil, retryAt)
+		} else if cooldown > 0 {
 			v.CooldownUntil = max(v.CooldownUntil, v.UpdatedAt+int64(cooldown))
 		}
 	}

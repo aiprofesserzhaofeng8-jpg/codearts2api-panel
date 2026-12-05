@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import PassiveHealth from './PassiveHealth.vue';
 import { t as tr } from '../../i18n';
 </script>
 <template>
-<section v-once id="tab-logs" role="tabpanel" aria-labelledby="nav-logs">
+<section id="tab-logs" role="tabpanel" aria-labelledby="nav-logs">
+        <PassiveHealth />
         <div v-once class="card">
           <div v-once class="card-head">
             <div v-once>
