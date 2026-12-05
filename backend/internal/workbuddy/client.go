@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"codearts2api/internal/egress"
 	"codearts2api/internal/provider"
+	"codearts2api/internal/providerhttp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -187,6 +188,10 @@ func (c *Client) conversationHeaders(req *http.Request, sessionID, requestID str
 	}
 }
 func upstreamError(status int, raw []byte) error {
+	return upstreamErrorAt(status, raw, 0)
+}
+
+func upstreamErrorAt(status int, raw []byte, retryAt int64) error {
 	var e struct {
 		Code    json.RawMessage `json:"code"`
 		Message string          `json:"msg"`
@@ -232,7 +237,10 @@ func upstreamError(status int, raw []byte) error {
 		status = 404
 	}
 	pending := strings.Contains(strings.ToLower(e.Message), "login ing") || strings.Contains(strings.ToLower(e.Message), "pending") || strings.Contains(e.Message, "未登录") || strings.Contains(e.Message, "等待")
-	return &provider.Error{Status: status, Code: code, AccountFault: fault && !blocked, ContentBlocked: blocked, Pending: pending, Message: fmt.Sprintf("WorkBuddy 上游拒绝请求（HTTP %d，业务码 %s）", status, code)}
+	if status != 429 && status != 503 {
+		retryAt = 0
+	}
+	return &provider.Error{Status: status, RetryAt: retryAt, Code: code, AccountFault: fault && !blocked, ContentBlocked: blocked, Pending: pending, Message: fmt.Sprintf("WorkBuddy 上游拒绝请求（HTTP %d，业务码 %s）", status, code)}
 }
 func (c *Client) doJSON(ctx context.Context, a Credentials, method, endpoint string, body []byte, refresh bool) (json.RawMessage, error) {
 	req, err := http.NewRequestWithContext(ctx, method, endpoint, bytes.NewReader(body))
@@ -260,11 +268,12 @@ func (c *Client) doJSON(ctx context.Context, a Credentials, method, endpoint str
 		return nil, provider.NewTransportError("WorkBuddy", err)
 	}
 	defer resp.Body.Close()
+	retryAt := providerhttp.RetryAt(resp.Header, time.Now())
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
 		return nil, provider.NewTransportError("WorkBuddy", err)
 	}
-	if err = upstreamError(resp.StatusCode, raw); err != nil {
+	if err = upstreamErrorAt(resp.StatusCode, raw, retryAt); err != nil {
 		return nil, err
 	}
 	var env struct {
@@ -338,9 +347,10 @@ func (c *Client) Stream(ctx context.Context, credentials json.RawMessage, input 
 		return provider.NewTransportError("WorkBuddy", err)
 	}
 	defer resp.Body.Close()
+	retryAt := providerhttp.RetryAt(resp.Header, time.Now())
 	if resp.StatusCode >= 300 {
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 16384))
-		return upstreamError(resp.StatusCode, raw)
+		return upstreamErrorAt(resp.StatusCode, raw, retryAt)
 	}
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Buffer(make([]byte, 65536), 8<<20)
@@ -360,7 +370,7 @@ func (c *Client) Stream(ctx context.Context, credentials json.RawMessage, input 
 			done = true
 			return nil
 		}
-		if err := upstreamError(200, raw); err != nil {
+		if err := upstreamErrorAt(200, raw, retryAt); err != nil {
 			return err
 		}
 		var chunk struct {

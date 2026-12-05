@@ -40,16 +40,27 @@ func Failure(name string, status int) error {
 func FailureResponse(name string, resp *http.Response) error {
 	err := Failure(name, resp.StatusCode).(*provider.Error)
 	if resp.StatusCode == 429 || resp.StatusCode == 503 {
-		now := time.Now()
-		value := strings.TrimSpace(resp.Header.Get("Retry-After"))
-		if seconds, e := strconv.ParseInt(value, 10, 64); e == nil && seconds > 0 && seconds <= 7*86400 {
-			err.RetryAt = now.Unix() + seconds
-		} else if at, e := http.ParseTime(value); e == nil && at.After(now) && at.Sub(now) <= 7*24*time.Hour {
-			err.RetryAt = at.Unix()
-		}
+		err.RetryAt = RetryAt(resp.Header, time.Now())
 	}
 	return err
 }
+
+// RetryAt returns the first eligible Unix second, or zero for an unusable header.
+func RetryAt(headers http.Header, now time.Time) int64 {
+	value := strings.TrimSpace(headers.Get("Retry-After"))
+	if seconds, err := strconv.ParseInt(value, 10, 64); err == nil && seconds > 0 && seconds <= 7*86400 {
+		deadline := now.Unix() + seconds
+		if now.Nanosecond() != 0 {
+			deadline++
+		}
+		return deadline
+	}
+	if at, err := http.ParseTime(value); err == nil && at.After(now) && at.Sub(now) <= 7*24*time.Hour {
+		return at.Unix()
+	}
+	return 0
+}
+
 func Do(ctx context.Context, client *http.Client, name, method, endpoint string, headers http.Header, body any) (*http.Response, error) {
 	var data []byte
 	var err error

@@ -128,6 +128,9 @@ func From(err error) Error {
 		if upstream.AccountFault {
 			return Error{Status: 502, OpenAI: "credentials_error", Anthropic: "authentication_error"}
 		}
+		if upstream.Status == 503 && upstream.RetryAt > 0 {
+			return Error{Status: 503, OpenAI: "upstream_error", Anthropic: "overloaded_error"}
+		}
 		if upstream.Status >= 400 && upstream.Status < 500 {
 			return Error{Status: upstream.Status, OpenAI: "invalid_request_error", Anthropic: "invalid_request_error"}
 		}

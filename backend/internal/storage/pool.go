@@ -151,19 +151,30 @@ func (s *Store) acquireReasoningAccount(session string, models []string, exclude
 			return nil, "", func() {}, config.ModelFailure(400, "unsupported_reasoning_control", "没有支持请求思考控制的授权来源")
 		}
 	}
+	s.initPoolLocked()
+	now, cfg := s.poolNow(), s.st.Settings.Pool
+	// Pick the first ready authorized source on this account. If every
+	// compatible source is cooling, retain the earliest one for retry timing.
 	targetFor := func(a *accounts.Account) string {
+		var earliest int64
+		var cooling string
 		for _, t := range targets {
 			if m, managed := s.published[t.id]; managed && !m.SyncedOwners[a.ID] {
 				continue
 			}
-			if a.ProviderID() == t.platform && (t.platform == provider.CodeArts || a.Scope == t.scope) {
+			if a.ProviderID() != t.platform || (t.platform != provider.CodeArts && a.Scope != t.scope) {
+				continue
+			}
+			until := s.st.ModelHealth[a.ID][t.id].CooldownUntil
+			if until <= now.Unix() {
 				return t.id
 			}
+			if earliest == 0 || until < earliest {
+				earliest, cooling = until, t.id
+			}
 		}
-		return ""
+		return cooling
 	}
-	s.initPoolLocked()
-	now, cfg := s.poolNow(), s.st.Settings.Pool
 	if !now.Before(s.pool.gcAt) {
 		for k, b := range s.pool.bindings {
 			if !now.Before(b.expires) {
@@ -172,6 +183,8 @@ func (s *Store) acquireReasoningAccount(session string, models []string, exclude
 		}
 		s.pool.gcAt = now.Add(time.Minute)
 	}
+	var firstRetry int64
+	var otherBlock, nonRateCooldown bool
 	eligible := func(a *accounts.Account) bool {
 		if access.Restricted && !access.AccountIDs[a.ID] {
 			return false
@@ -180,7 +193,24 @@ func (s *Store) acquireReasoningAccount(session string, models []string, exclude
 		if model == "" && !(public == "" && len(models) == 1 && models[0] == "" && a.ProviderID() == provider.CodeArts) {
 			return false
 		}
-		return a.Enabled && !a.Paused && !exclude[a.ID] && a.CooldownUntil <= now.Unix() && s.st.ModelHealth[a.ID][model].CooldownUntil <= now.Unix() && s.pool.inFlight[a.ID] < accountMaxInFlight(a, cfg)
+		if !a.Enabled || a.Paused || exclude[a.ID] || s.pool.inFlight[a.ID] >= accountMaxInFlight(a, cfg) {
+			otherBlock = true
+			return false
+		}
+		h := s.st.ModelHealth[a.ID][model]
+		until := max(a.CooldownUntil, h.CooldownUntil)
+		if until > now.Unix() {
+			if a.CooldownUntil > now.Unix() || (!h.StreamCooldown && !h.RateLimited) {
+				otherBlock = true
+			} else if h.StreamCooldown {
+				nonRateCooldown = true
+			}
+			if firstRetry == 0 || until < firstRetry {
+				firstRetry = until
+			}
+			return false
+		}
+		return true
 	}
 	var selected *accounts.Account
 	if session != "" && cfg.StickyTTLSec > 0 {
@@ -199,6 +229,12 @@ func (s *Store) acquireReasoningAccount(session string, models []string, exclude
 			return eligible(a), s.pool.inFlight[a.ID]
 		})
 		if chosen < 0 {
+			if len(selections) > 0 && len(exclude) == 0 && !otherBlock && firstRetry > 0 {
+				if nonRateCooldown {
+					return nil, "", func() {}, &config.ModelError{Status: 503, Reason: "model_sources_unavailable", Message: "此统一模型的可用来源均在冷却中，请稍后重试", RetryAt: firstRetry}
+				}
+				return nil, "", func() {}, &config.ModelError{Status: 429, Reason: "model_sources_rate_limited", Message: "当前分组可用模型来源均在限流冷却中，请稍后重试", RetryAt: firstRetry}
+			}
 			return nil, "", func() {}, nil
 		}
 		selected = s.st.Accounts[chosen]

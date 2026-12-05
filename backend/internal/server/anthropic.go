@@ -163,7 +163,7 @@ func (s *Server) blockingAnthropic(w http.ResponseWriter, r *http.Request, body 
 	if err != nil {
 		e := apierr.From(err)
 		s.record(r.Context(), key, acct, model.ID, false, e.Status, start, promptLen, 0, err)
-		writeAnthropicErr(w, e.Status, e.Anthropic, err.Error(), apierr.Reason(err))
+		writeAPIErr(w, errAnthropic, err)
 		return
 	}
 
@@ -253,7 +253,11 @@ func (s *Server) streamAnthropic(w http.ResponseWriter, r *http.Request, body []
 			msg = err.Error()
 		}
 		s.record(r.Context(), key, acct, model.ID, true, e.Status, start, promptLen, outLen, err)
-		writeAnthropicErr(w, e.Status, e.Anthropic, msg, apierr.Reason(err))
+		if err != nil {
+			writeAPIErr(w, errAnthropic, err)
+		} else {
+			writeAnthropicErr(w, e.Status, e.Anthropic, msg, apierr.Reason(err))
+		}
 		return
 	}
 	if streamErr != nil {

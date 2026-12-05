@@ -6154,6 +6154,86 @@
           }
         }
       }
+    },
+    "/admin/api/logs/health": {
+      "get": {
+        "operationId": "getPassiveHealth",
+        "responses": {
+          "200": {
+            "description": "Passive health of retained requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Existing HTTP/API error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "adminCookie": []
+          },
+          {
+            "localPanelSession": []
+          }
+        ],
+        "description": "Aggregate retained inference and summary records. Provider and model filters apply to the source breakdown.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "protocol",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "provider",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "model",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -8498,6 +8578,10 @@
               "ready"
             ]
           },
+          "image_passthrough": {
+            "type": "boolean",
+            "description": "The adapter accepts images for an upstream capability decision."
+          },
           "capability_basis": {
             "type": "string",
             "enum": [
@@ -8591,6 +8675,10 @@
           },
           "supports_tools": {
             "type": "boolean"
+          },
+          "image_passthrough": {
+            "type": "boolean",
+            "description": "The adapter accepts images for an upstream capability decision."
           },
           "capability_basis": {
             "type": "string",
@@ -8775,6 +8863,10 @@
           },
           "supports_tools": {
             "type": "boolean"
+          },
+          "image_passthrough": {
+            "type": "boolean",
+            "description": "The adapter accepts images for an upstream capability decision."
           },
           "capability_basis": {
             "type": "string",
@@ -9773,6 +9865,127 @@
           "inherit_limits",
           "reasoning_policy"
         ]
+      },
+      "HealthCounts": {
+        "type": "object",
+        "required": [
+          "known",
+          "succeeded"
+        ],
+        "properties": {
+          "known": {
+            "type": "integer"
+          },
+          "succeeded": {
+            "type": "integer"
+          }
+        }
+      },
+      "HealthDistribution": {
+        "type": "object",
+        "required": [
+          "count",
+          "p50_ms",
+          "p95_ms"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "p50_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "p95_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "SourceHealth": {
+        "type": "object",
+        "required": [
+          "provider",
+          "model",
+          "first",
+          "attempts"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "first": {
+            "$ref": "#/components/schemas/HealthCounts"
+          },
+          "attempts": {
+            "$ref": "#/components/schemas/HealthCounts"
+          }
+        }
+      },
+      "HealthReport": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "actual_from",
+          "attempts",
+          "recovered",
+          "client_rejected",
+          "truncated",
+          "final",
+          "first",
+          "first_token",
+          "latency",
+          "sources"
+        ],
+        "properties": {
+          "from": {
+            "type": "integer"
+          },
+          "to": {
+            "type": "integer"
+          },
+          "actual_from": {
+            "type": "integer"
+          },
+          "attempts": {
+            "type": "integer"
+          },
+          "recovered": {
+            "type": "integer"
+          },
+          "client_rejected": {
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "final": {
+            "$ref": "#/components/schemas/HealthCounts"
+          },
+          "first": {
+            "$ref": "#/components/schemas/HealthCounts"
+          },
+          "first_token": {
+            "$ref": "#/components/schemas/HealthDistribution"
+          },
+          "latency": {
+            "$ref": "#/components/schemas/HealthDistribution"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceHealth"
+            }
+          }
+        }
       }
     },
     "securitySchemes": {

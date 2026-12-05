@@ -16,12 +16,13 @@ const MaxUnifiedModels = 16384
 type ModelError struct {
 	Status          int
 	Reason, Message string
+	RetryAt         int64 // Earliest local scheduling time, when known.
 }
 
 func (e *ModelError) Error() string             { return e.Message }
 func (e *ModelError) NonRetryableRequest() bool { return true }
 func ModelFailure(status int, reason, message string) error {
-	return &ModelError{status, reason, message}
+	return &ModelError{Status: status, Reason: reason, Message: message}
 }
 
 type ModelSource struct {

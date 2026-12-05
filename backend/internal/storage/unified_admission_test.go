@@ -4,7 +4,9 @@ import (
 	"codearts2api/internal/access"
 	"codearts2api/internal/accounts"
 	"codearts2api/internal/config"
+	"errors"
 	"testing"
+	"time"
 )
 
 func unifiedSelection(s *Store, m config.UnifiedModel) access.UnifiedSelection {
@@ -109,5 +111,50 @@ func TestUnifiedAtomicNeverAddsNewGrantCandidates(t *testing.T) {
 	r()
 	if err != nil || a != nil {
 		t.Fatal("newly authorized source entered old request", a, err)
+	}
+}
+
+func TestUnifiedSourceRetryTimeAndRecovery(t *testing.T) {
+	s := testPool(t, 0)
+	m := createUnified(t, s)
+	ids := []string{m.Sources[0].ID, m.Sources[1].ID}
+	for _, p := range []string{"workbuddy", "trae"} {
+		s.UpsertAccount(&accounts.Account{ID: p, Provider: p, Scope: "cn", Enabled: true})
+	}
+	g, err := s.SaveUnifiedGroup(AccountGroup{Name: "fixture", AccountIDs: []string{"workbuddy", "trae"}, UnifiedModels: []access.UnifiedGrant{{ModelID: m.ID, Callable: true, Visible: true, SourceMode: "all", SourceIDs: []string{}}}}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := s.AddKeyInGroupAndSave("fixture", g.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	selection := unifiedSelection(s, m)
+	now := time.Now()
+	s.pool.now = func() time.Time { return now }
+	take := func() (*accounts.Account, error) {
+		a, _, release, err := s.AcquireUnifiedAccount("", m.Name, ids, nil, key.Key, selection)
+		release()
+		return a, err
+	}
+	first, err := take()
+	if first == nil || err != nil {
+		t.Fatal(first, err)
+	}
+	s.MarkModelStreamCooldown("workbuddy", ids[0], "fixture", 5)
+	a, err := take()
+	if err != nil || a == nil || a.ID != "trae" {
+		t.Fatal(a, err)
+	}
+	s.MarkModelStreamCooldown("trae", ids[1], "fixture", 9)
+	a, err = take()
+	var me *config.ModelError
+	if a != nil || !errors.As(err, &me) || me.Status != 503 || me.RetryAt != now.Unix()+5 {
+		t.Fatal(a, err)
+	}
+	now = now.Add(5 * time.Second)
+	a, err = take()
+	if a == nil || a.ID != "workbuddy" || err != nil {
+		t.Fatal(a, err)
 	}
 }

@@ -308,19 +308,25 @@ func (s *Store) AuthenticateKey(key string) (string, bool) {
 }
 
 func (s *Store) AuthenticateKeyForRequest(key string) (string, error) {
+	owner, _, err := s.AuthenticateKeyIdentity(key)
+	return owner, err
+}
+
+// AuthenticateKeyIdentity captures the user and group of the same accepted key.
+func (s *Store) AuthenticateKeyIdentity(key string) (string, string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, k := range s.st.Keys {
 		if k.Key == key && k.Enabled {
 			if err := s.keyOwnerLocked(k); err != nil {
-				return "", err
+				return "", "", err
 			}
 			k.LastUsed = time.Now().Unix()
 			k.Requests++
-			return k.UserID, nil
+			return k.UserID, k.GroupID, nil
 		}
 	}
-	return "", access.ErrUserAuthentication
+	return "", "", access.ErrUserAuthentication
 }
 
 // HasKeys 报告是否已签发任何密钥。

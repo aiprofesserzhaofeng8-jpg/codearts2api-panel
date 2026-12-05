@@ -280,7 +280,7 @@ func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request) {
 		e := apierr.From(err)
 		s.record(r.Context(), key, acct, model.ID, req.Stream, e.Status, start, promptLen, outLen, err)
 		if !started {
-			writeErr(w, e.Status, err.Error(), e.OpenAI, apierr.Reason(err))
+			writeAPIErr(w, errOpenAI, err)
 			return
 		}
 		// Do not manufacture a successful terminal event or replay partial tool calls.
