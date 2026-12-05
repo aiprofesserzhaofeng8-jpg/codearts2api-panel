@@ -1,7 +1,10 @@
 package storage
 
 import (
+	"bufio"
+	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 )
@@ -24,14 +27,22 @@ func (s *Store) Save() error {
 		s.journalMu.Unlock()
 		return err
 	}
-	raw, err := json.MarshalIndent(s.st, "", "  ")
+	// Settled entries are immutable. Retention advances slice headers and new
+	// settlements append beyond this prefix. Capture both prefixes with their
+	// journal offset, and serialize mutable configuration while holding mu.
+	state := *s.st
+	logs, history := state.Logs, state.UsageRecords
+	state.Logs, state.UsageRecords = nil, nil
+	meta, err := state.MarshalJSON()
 	sequence, offset := s.st.UsageSequence, s.journalSize
 	s.mu.Unlock()
 	s.journalMu.Unlock()
 	if err != nil {
 		return err
 	}
-	if err := s.writeState(raw); err != nil {
+	if err := s.writeStateFile(func(f *os.File) error {
+		return writeHistorySnapshot(f, meta, logs, history)
+	}); err != nil {
 		return err
 	}
 	// The snapshot's rename must be durable before removing its journal prefix.
@@ -53,8 +64,74 @@ func (s *Store) Save() error {
 	return err
 }
 
+// Reuse the schema codec for account credentials and all metadata. The two
+// history arrays are appended incrementally to bound the encoding buffer.
+func writeHistorySnapshot(out io.Writer, meta []byte, logs, history []LogEntry) error {
+	if logs == nil && len(history) == 0 {
+		var indented bytes.Buffer
+		if err := json.Indent(&indented, meta, "", "  "); err != nil {
+			return err
+		}
+		_, err := indented.WriteTo(out)
+		return err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(meta, &fields); err != nil {
+		return err
+	}
+	delete(fields, "logs")
+	header, err := json.MarshalIndent(fields, "", "  ")
+	if err != nil {
+		return err
+	}
+	w := bufio.NewWriterSize(out, 64<<10)
+	if _, err = w.Write(header[:len(header)-1]); err != nil {
+		return err
+	}
+	writeEntries := func(field string, entries []LogEntry) error {
+		if _, err := w.WriteString(",\n  \"" + field + "\": "); err != nil {
+			return err
+		}
+		if entries == nil {
+			_, err := w.WriteString("null")
+			return err
+		}
+		if err := w.WriteByte('['); err != nil {
+			return err
+		}
+		enc := json.NewEncoder(w)
+		for i := range entries {
+			if i > 0 {
+				if err := w.WriteByte(','); err != nil {
+					return err
+				}
+			}
+			if err := enc.Encode(&entries[i]); err != nil {
+				return err
+			}
+		}
+		return w.WriteByte(']')
+	}
+	if err := writeEntries("logs", logs); err != nil {
+		return err
+	}
+	if len(history) > 0 {
+		if err := writeEntries("usage_records", history); err != nil {
+			return err
+		}
+	}
+	if _, err := w.WriteString("\n}"); err != nil {
+		return err
+	}
+	return w.Flush()
+}
+
 // writeState requires saveMu. Callers may additionally hold mu for a transaction.
 func (s *Store) writeState(raw []byte) error {
+	return s.writeStateFile(func(f *os.File) error { _, err := f.Write(raw); return err })
+}
+
+func (s *Store) writeStateFile(encode func(*os.File) error) error {
 	dir := filepath.Dir(s.path)
 	// 目录只给本人：状态文件里是 STS 凭据与 refresh_token，别让同机其他用户
 	// 通过目录遍历拿到文件名与备份。
@@ -70,7 +147,7 @@ func (s *Store) writeState(raw []byte) error {
 	tmp := f.Name()
 	defer func() { _ = os.Remove(tmp) }() // rename 成功后这里是 no-op
 
-	if _, err := f.Write(raw); err != nil {
+	if err := encode(f); err != nil {
 		_ = f.Close()
 		return err
 	}
