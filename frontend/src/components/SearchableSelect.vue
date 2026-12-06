@@ -45,7 +45,9 @@ async function toggle(event: ToggleEvent) {
     return;
   }
   sync();
-  available.value = Array.from(control().options, option => ({ id: option.value, name: option.label, disabled: option.matches(':disabled') }));
+  available.value = Array.from(control().options)
+    .filter(option => !option.hidden)
+    .map(option => ({ id: option.value, name: option.label, disabled: option.matches(':disabled') }));
   query.value = '';
   keyboardHighlight.value = false;
   active.value = props.searchable ? -1 : available.value.findIndex(option => option.id === value.value);

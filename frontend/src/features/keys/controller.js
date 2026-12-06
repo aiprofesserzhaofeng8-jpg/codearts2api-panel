@@ -93,6 +93,7 @@ export function renderKeys(d) {
         actions.setAttribute("aria-label", tr("更多"));
         actions.add(new Option(tr("更多"), ""));
         actions.options[0].disabled = true;
+        actions.options[0].hidden = true;
         actions.add(new Option(tr("预算"), "budget"));
         if (!k.user_id) actions.add(new Option(tr("分组"), "group"));
         actions.value = "";
