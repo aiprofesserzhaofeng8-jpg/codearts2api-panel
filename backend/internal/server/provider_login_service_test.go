@@ -132,6 +132,44 @@ func TestProviderLoginPersistenceFailureCanRetryWithoutExchange(t *testing.T) {
 	}
 }
 
+func TestOfficeAceProviderLoginStartThroughAdminAPI(t *testing.T) {
+	st, err := storage.Open(filepath.Join(t.TempDir(), "state.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.UpdateSettings(func(c *storage.Settings) { c.AdminPassword = "admin-fixture" })
+	s := newConfiguredServer(st)
+	cloud := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != officeace.AuthStatePath {
+			t.Error("unexpected OfficeAce route")
+			http.NotFound(w, r)
+			return
+		}
+		io.WriteString(w, `{"state":"fixture-state"}`)
+	}))
+	defer cloud.Close()
+	client := officeace.New()
+	client.CloudBase = cloud.URL
+	if err := s.Providers.Register(client); err != nil {
+		t.Fatal(err)
+	}
+	start := providerAdmin(s, `{"action":"start","provider":"officeace","scope":"cn"}`)
+	if start.Code != 200 {
+		t.Fatalf("officeace start failed: %d %s", start.Code, start.Body.String())
+	}
+	var res map[string]any
+	if err := json.Unmarshal(start.Body.Bytes(), &res); err != nil {
+		t.Fatal(err)
+	}
+	urlStr, _ := res["url"].(string)
+	if !strings.HasPrefix(urlStr, "https://auth.huaweicloud.com/authui/login.html?") {
+		t.Fatalf("unexpected authorization URL: %s", urlStr)
+	}
+	if res["provider"] != "officeace" || res["scope"] != "cn" {
+		t.Fatalf("unexpected start response: %+v", res)
+	}
+}
+
 func TestOfficeAceCallbackThroughAdminAPI(t *testing.T) {
 	for _, timeout := range []bool{false, true} {
 		name := "preview"

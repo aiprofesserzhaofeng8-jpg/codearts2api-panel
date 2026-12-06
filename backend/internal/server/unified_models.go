@@ -65,6 +65,10 @@ func decodeModelObject(w http.ResponseWriter, r *http.Request, limit int64, targ
 				return nil, false
 			}
 			if _, inherited := policy["inherit_limits"]; inherited {
+				if string(bytes.TrimSpace(policy["inherit_limits"])) == "true" && policy["declared_effort_levels"] != nil {
+					writeModelError(w, config.ModelFailure(409, "model_policy_conflict", "继承来源限额的统一模型请在精确来源上声明思考档位"), 409)
+					return nil, false
+				}
 				if key != "client_policy" || string(bytes.TrimSpace(policy["inherit_limits"])) != "true" || len(policy) != 2 || policy["reasoning_policy"] == nil {
 					writeErr(w, 400, "继承来源限额时仅可提供 reasoning_policy", "invalid_request_error", "invalid_model_definition")
 					return nil, false
@@ -168,6 +172,9 @@ func (s *Server) handleUnifiedModels(w http.ResponseWriter, r *http.Request) {
 				writeErr(w, 400, "创建时不能指定模型旧版本", "invalid_request_error", "invalid_model_definition")
 				return
 			}
+		}
+		if body.ClientPolicy != nil {
+			body.ClientPolicy.DateDeclaration()
 		}
 		model, err := s.UnifiedModels.Save(config.UnifiedModel{ID: id, Name: body.Name, Enabled: body.Enabled, Sources: body.Sources}, body.ClientPolicy, body.ExpectedRevision, body.ExpectedRoutingRevision)
 		if err != nil {

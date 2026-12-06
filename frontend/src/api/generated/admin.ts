@@ -2001,6 +2001,9 @@ export interface components {
             source: string;
             summary_fallback_model?: string;
             reasoning_policy?: components["schemas"]["ReasoningPolicy"];
+            declared_effort_levels?: ("minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
+            /** Format: date */
+            declared_at?: string;
         };
         UnifiedReference: {
             group_id?: string;
@@ -2350,6 +2353,8 @@ export interface components {
              * @enum {string}
              */
             disable_effort?: "none";
+            note?: string;
+            sources?: components["schemas"]["ReasoningEvidence"][];
         };
         ReasoningCapability: {
             output: string;

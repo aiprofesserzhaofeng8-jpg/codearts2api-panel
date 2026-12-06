@@ -36,8 +36,9 @@ def main():
             limits = model.get('limit', {})
             numeric = {field: limits[field] for field in ('context', 'output')
                        if type(limits.get(field)) is int and 0 < limits[field] <= 2097152}
-            if numeric:
-                models[key] = {'id': model.get('id', key), 'name': model.get('name', key), 'limit': numeric}
+            reasoning = {k: model[k] for k in ('reasoning', 'reasoning_options') if k in model}
+            if numeric or reasoning:
+                models[key] = {'id': model.get('id', key), 'name': model.get('name', key), 'limit': numeric, **reasoning}
         if models:
             selected[name] = {'id': name, 'models': models}
     if not selected:
@@ -50,7 +51,7 @@ def main():
     (DEST.parent / 'snapshot.json').write_text(json.dumps({
         'source': URL, 'retrieved_at': datetime.datetime.now(datetime.timezone.utc).isoformat(),
         'providers': list(selected), 'model_entries': count,
-        'fields': ['id', 'name', 'limit.context', 'limit.output'],
+        'fields': ['id', 'name', 'limit.context', 'limit.output', 'reasoning', 'reasoning_options'],
         'license': 'MIT', 'source_revision': args.source_revision,
         'acquisition': 'local generated API JSON' if args.source else 'public API',
     }, ensure_ascii=False, indent=2) + '\n')

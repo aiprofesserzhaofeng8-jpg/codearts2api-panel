@@ -13,12 +13,14 @@ type ReasoningCapability struct {
 	Controls map[Protocol]ReasoningControl `json:"controls"`
 }
 type ReasoningControl struct {
-	Status        string            `json:"status"`
-	EffortLevels  []string          `json:"effort_levels"`
-	Disable       string            `json:"disable"`
-	DisableEffort string            `json:"disable_effort,omitempty"`
-	Adaptive      string            `json:"adaptive"`
-	Evidence      ReasoningEvidence `json:"evidence"`
+	Sources       []ReasoningEvidence `json:"sources,omitempty"`
+	Note          string              `json:"note,omitempty"`
+	Status        string              `json:"status"`
+	EffortLevels  []string            `json:"effort_levels"`
+	Disable       string              `json:"disable"`
+	DisableEffort string              `json:"disable_effort,omitempty"`
+	Adaptive      string              `json:"adaptive"`
+	Evidence      ReasoningEvidence   `json:"evidence"`
 }
 type ReasoningEvidence struct {
 	Kind      string `json:"kind"`

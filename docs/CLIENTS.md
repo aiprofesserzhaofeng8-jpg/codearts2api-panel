@@ -1,5 +1,7 @@
 # 跨机器接入 Pi、Codex、Claude Code
 
+Pi 同步后可用 `/thinking` 选择目录声明的档位。模型详情的“上游声明，未验证”表示网关按声明展示选项。管理员可以通过完整模型策略的 `declared_effort_levels` 覆盖精确来源的档位。见 [ADR 0019](adr/0019-declared-reasoning-capability.md)。
+
 ## 能自动适配到什么程度
 
 服务端统一提供三种推理协议和账号池，客户端只使用网关 API key，不接触华为账号凭据。

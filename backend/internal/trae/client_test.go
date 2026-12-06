@@ -74,6 +74,10 @@ func TestNativeStreamTextUsageAndDone(t *testing.T) {
 			t.Error("wrong transport credentials")
 		}
 		body, _ := io.ReadAll(r.Body)
+		var sent map[string]json.RawMessage
+		if json.Unmarshal(body, &sent) != nil || string(sent["reasoning_effort"]) != `"high"` || string(sent["thinking"]) != `{"type":"enabled"}` {
+			t.Fatal("missing Trae reasoning fields")
+		}
 		if strings.Contains(string(body), "trae-fixture-refresh") {
 			t.Error("refresh token sent to inference")
 		}
@@ -81,7 +85,7 @@ func TestNativeStreamTextUsageAndDone(t *testing.T) {
 		io.WriteString(w, "event: output\ndata: {\"response\":\"Hello\",\"reasoning_content\":\"Thinking\"}\n\nevent: token_usage\ndata: {\"prompt_tokens\":10,\"completion_tokens\":5,\"reasoning_tokens\":2,\"cache_read_input_tokens\":4}\n\nevent: done\ndata: {\"finish_reason\":\"stop\"}")
 	})
 	var chunks []map[string]any
-	err := c.Stream(context.Background(), fixtureCredentials(), provider.Request{Model: "model-a", Body: []byte(`{"messages":[{"role":"user","content":"hello"}]}`)}, func(raw []byte) error {
+	err := c.Stream(context.Background(), fixtureCredentials(), provider.Request{Model: "model-a", Body: []byte(`{"reasoning_effort":"high","thinking":{"type":"enabled"},"messages":[{"role":"user","content":"hello"}]}`)}, func(raw []byte) error {
 		var x map[string]any
 		_ = json.Unmarshal(raw, &x)
 		chunks = append(chunks, x)

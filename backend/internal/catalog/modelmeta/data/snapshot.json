@@ -1,6 +1,6 @@
 {
   "source": "https://models.dev/api.json",
-  "retrieved_at": "2026-11-24T08:33:13.460365+00:00",
+  "retrieved_at": "2026-12-06T08:58:06.206073+00:00",
   "providers": [
     "opencode",
     "opencode-go",
@@ -21,14 +21,16 @@
     "volcengine",
     "tencent-tokenhub"
   ],
-  "model_entries": 523,
+  "model_entries": 551,
   "fields": [
     "id",
     "name",
     "limit.context",
-    "limit.output"
+    "limit.output",
+    "reasoning",
+    "reasoning_options"
   ],
   "license": "MIT",
-  "source_revision": "d43f0a24289c13545a2f71ecd47d39027d5f6e30",
+  "source_revision": "api-sha256:afc3b2fba9ee5025ad6f7e5646f786e8194ae8d102d97fe2b0c39dbb5bf576d6",
   "acquisition": "local generated API JSON"
 }

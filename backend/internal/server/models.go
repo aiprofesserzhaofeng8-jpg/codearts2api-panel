@@ -95,7 +95,11 @@ func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 			row["client_profile_error"] = map[string]any{"code": "client_profile_missing", "message": "该模型缺少可验证的客户端推荐参数"}
 		}
 		addImageCapability(row, resolved)
-		addReasoningProfile(row, resolved, &config.ModelPolicy{ReasoningPolicy: entry.ReasoningPolicy})
+		policy := config.ModelPolicy{ReasoningPolicy: entry.ReasoningPolicy}
+		if entry.Policy != nil {
+			policy = *entry.Policy
+		}
+		addReasoningProfile(row, resolved, &policy)
 		addClientCompatibility(row, entry.Compatibility)
 		data = append(data, row)
 	}

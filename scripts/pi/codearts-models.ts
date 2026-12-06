@@ -67,7 +67,7 @@ export default function register(pi: ExtensionAPI) {
             JSON.stringify(old.thinkingLevelMap) !== JSON.stringify(generated?.thinkingLevelMap) ||
             old.compat?.supportsReasoningEffort !== generated?.supportsReasoningEffort);
           if (!manual) {
-            m.reasoning = policy?.version === 1 && policy.mode === "validated" && control?.status === "supported" && !!control.effort_levels?.length;
+            m.reasoning = policy?.version === 1 && ((policy.mode === "validated" && control?.status === "supported") || control?.status === "declared") && !!control.effort_levels?.length;
             delete m.thinkingLevelMap;
             delete m.compat.supportsReasoningEffort;
             if (m.reasoning) {
