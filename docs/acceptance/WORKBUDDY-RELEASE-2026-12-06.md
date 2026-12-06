@@ -2,7 +2,7 @@
 
 本文记录来源分支。生产快照重建与本地发布包的验收见[生产线验收](LIVE-WORKBUDDY-2026-12-06.md)。
 
-分支 `release/workbuddy-health`，worktree `/tmp/wb-release`，基线 `f452bc3`，schema 17。此次只在隔离环境验证，未部署，未调用真实上游。[129 个文件的归属、排除项和各提交文件列表](WORKBUDDY-RELEASE-INVENTORY-2026-12-06.md)
+分支 `release/workbuddy-health`，独立 worktree，基线 `f452bc3`，schema 17。此次只在隔离环境验证，未部署，未调用真实上游。[129 个文件的归属、排除项和各提交文件列表](WORKBUDDY-RELEASE-INVENTORY-2026-12-06.md)
 
 四个实现提交依次为 `faf73df`（批次 1、2）、`36e9033`（批次 3）、`639cf8f`（批次 6）和 `06842fd`（桥接）。文档单独提交以记录这四个不可变版本。基线与第三个提交之间的 Responses 桥接包完全相同，第四个提交的补丁已在基线索引上通过独立应用检查。
 
@@ -22,7 +22,7 @@
 
 ## 命令、版本与结果
 
-Go 为 1.27.3。以下 `$GO` 为 `/home/white/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.27.3.linux-amd64/bin/go`，其目录已加入 PATH。Go 测试从 backend 执行，其余从仓库根执行。耗时为各次命令的墙钟整秒，包含 Go 的正常测试缓存。详细日志在 worktree 的 `artifacts/release/`。
+Go 为 1.27.3。以下 `$GO` 为 对应版本的 Go 可执行文件，其目录已加入 PATH。Go 测试从 backend 执行，其余从仓库根执行。耗时为各次命令的墙钟整秒，包含 Go 的正常测试缓存。详细日志在 worktree 的 `artifacts/release/`。
 
 | 版本 | 命令 | 结果 | 秒 |
 |---|---|---|---:|
@@ -47,6 +47,6 @@ Go 为 1.27.3。以下 `$GO` 为 `/home/white/go/pkg/mod/golang.org/toolchain@v0
 
 ## 部署前由运维确认
 
-1. 核对受管服务的 PID、可执行文件路径、cwd、监听端口、启动参数和实际状态文件。
+1. 核对受管服务的可执行文件路径、cwd、监听端口、启动参数和实际状态文件。
 2. 记录当前二进制版本和恢复入口，在同一一致性点私下备份状态与账本，确认恢复权限与路径。回滚使用兼容 schema 17 的旧二进制，保留最新凭据代际及结算记录。
 3. 确认管理登录页经 HTTPS 反代或隧道的公网暴露范围，按第五批安排双因素认证。
