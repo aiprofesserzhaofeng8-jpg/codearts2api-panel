@@ -78,7 +78,7 @@ func TestKiroTerminalThroughGateway(t *testing.T) {
 				if tc.reason == "MAX_TOKENS" && (!strings.Contains(out, "thought-marker") || !strings.Contains(out, "code-marker")) {
 					t.Fatal(out)
 				}
-				if tc.endpoint == "/v1/responses" && stream && !strings.Contains(out, "event: response.incomplete") {
+				if tc.endpoint == "/v1/responses" && stream && (!strings.Contains(out, "event: response.completed") || !strings.Contains(out, `"status":"incomplete"`)) {
 					t.Fatal(out)
 				}
 			})

@@ -1397,8 +1397,9 @@ func ChatCompletionsResponseToResponses(resp *ChatCompletionsResponse, model str
 
 	if len(resp.Choices) > 0 {
 		choice := resp.Choices[0]
-		out.Output = chatMessageToResponsesOutput(choice.Message, customTools, functionTools, toolSearch, namespaceTools)
-		if details := chatIncompleteDetails(choice.FinishReason); details != nil {
+		details := chatIncompleteDetails(choice.FinishReason)
+		out.Output = chatMessageToResponsesOutput(choice.Message, customTools, functionTools, toolSearch, namespaceTools, details != nil)
+		if details != nil {
 			out.Status = "incomplete"
 			out.IncompleteDetails = details
 		}
@@ -1419,7 +1420,7 @@ func chatServiceTier(resp *ChatCompletionsResponse) string {
 	return resp.ServiceTier
 }
 
-func chatMessageToResponsesOutput(message ChatMessage, customTools, functionTools map[string]bool, toolSearch bool, namespaceTools map[string]NamespacedToolName) []ResponsesOutput {
+func chatMessageToResponsesOutput(message ChatMessage, customTools, functionTools map[string]bool, toolSearch bool, namespaceTools map[string]NamespacedToolName, cutoff bool) []ResponsesOutput {
 	var outputs []ResponsesOutput
 	reasoning := message.reasoningText()
 	if reasoning != "" || len(message.ReasoningDetails) > 0 {
@@ -1453,10 +1454,14 @@ func chatMessageToResponsesOutput(message ChatMessage, customTools, functionTool
 
 	for _, toolCall := range message.ToolCalls {
 		arguments := toolCall.Function.Arguments
-		if strings.TrimSpace(arguments) == "" {
+		customName, custom := customToolCallName(toolCall.Function.Name, customTools, functionTools, namespaceTools)
+		search := toolSearch && toolCall.Function.Name == toolSearchProxyName
+		if cutoff && !completeCutoffArguments(arguments, custom, search) {
+			continue
+		} else if strings.TrimSpace(arguments) == "" {
 			arguments = "{}"
 		}
-		if customName, ok := customToolCallName(toolCall.Function.Name, customTools, functionTools, namespaceTools); ok {
+		if custom {
 			outputs = append(outputs, ResponsesOutput{
 				Type:         "custom_tool_call",
 				ID:           generateItemID(),
@@ -1468,7 +1473,7 @@ func chatMessageToResponsesOutput(message ChatMessage, customTools, functionTool
 			})
 			continue
 		}
-		if toolSearch && toolCall.Function.Name == toolSearchProxyName {
+		if search {
 			outputs = append(outputs, ResponsesOutput{
 				Type:         "tool_search_call",
 				ID:           generateItemID(),
@@ -1483,7 +1488,7 @@ func chatMessageToResponsesOutput(message ChatMessage, customTools, functionTool
 		// Do not mark a truncated non-streaming Chat tool call as completed;
 		// Codex would persist it and poison the next request in the same way as
 		// the streaming variant guarded by ValidateToolCallArguments.
-		if !json.Valid([]byte(arguments)) {
+		if !cutoff && !json.Valid([]byte(arguments)) {
 			continue
 		}
 		if ns, ok := namespaceTools[toolCall.Function.Name]; ok {
@@ -1795,7 +1800,6 @@ func ChatCompletionsChunkToResponsesEvents(
 				state.ToolCalls[idx] = &copyCall
 				stored = &copyCall
 				state.ToolItemIDs[idx] = generateItemID()
-				state.ToolOutputIndex[idx] = state.allocOutputIndex()
 			} else {
 				if toolCall.ID != "" {
 					stored.ID = toolCall.ID
@@ -1880,15 +1884,13 @@ func FinalizeChatCompletionsResponsesStream(state *ChatCompletionsToResponsesStr
 	events = append(events, closeChatToolItems(state)...)
 
 	status := "completed"
-	eventType := "response.completed"
 	incompleteDetails := chatIncompleteDetails(state.FinishReason)
 	if incompleteDetails != nil {
 		status = "incomplete"
-		eventType = "response.incomplete"
 	}
 
 	state.CompletedSent = true
-	events = append(events, chatToResponsesEvent(state, eventType, &ResponsesStreamEvent{
+	events = append(events, chatToResponsesEvent(state, "response.completed", &ResponsesStreamEvent{
 		Response: &ResponsesResponse{
 			ID:                state.ResponseID,
 			Object:            "response",
@@ -1992,7 +1994,7 @@ func synthesizeChatReasoningFallbackMessage(state *ChatCompletionsToResponsesStr
 
 	text := state.Reasoning.String()
 	if strings.TrimSpace(text) == "" {
-		return nil
+		return ensureChatToResponsesMessageItem(state)
 	}
 
 	var events []ResponsesStreamEvent
@@ -2057,6 +2059,7 @@ func announceChatToolItem(
 	if stored.ID == "" {
 		stored.ID = generateItemID()
 	}
+	state.ToolOutputIndex[idx] = state.allocOutputIndex()
 	state.toolAnnounced[idx] = true
 	customName, isCustom := customToolCallName(stored.Function.Name, state.CustomTools, state.FunctionTools, state.NamespaceTools)
 	isToolSearch := !isCustom && state.ToolSearchDeclared && stored.Function.Name == toolSearchProxyName
@@ -2214,10 +2217,31 @@ func closeChatToolItems(state *ChatCompletionsToResponsesStreamState) []Response
 	return events
 }
 
-// An explicit cutoff closes the item as incomplete. The partial argument
-// string must never become an executable function_call_arguments.done event.
+// Custom tools carry free-form text in the required string field "input".
+func completeCutoffArguments(arguments string, custom, search bool) bool {
+	if !custom && !search {
+		return json.Valid([]byte(arguments))
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal([]byte(arguments), &fields) != nil {
+		return false
+	}
+	key := "input"
+	if !custom {
+		key = "query"
+		if raw, ok := fields["limit"]; ok {
+			var limit *int64
+			if json.Unmarshal(raw, &limit) != nil || limit == nil {
+				return false
+			}
+		}
+	}
+	var value *string
+	return json.Unmarshal(fields[key], &value) == nil && value != nil
+}
+
 func (state *ChatCompletionsToResponsesStreamState) incompleteTool(i int, t *ChatToolCall) *ResponsesOutput {
-	if chatIncompleteDetails(state.FinishReason) == nil {
+	if chatIncompleteDetails(state.FinishReason) == nil || completeCutoffArguments(t.Function.Arguments, state.toolIsCustom[i], state.toolIsToolSearch[i]) {
 		return nil
 	}
 	item := &ResponsesOutput{Type: "function_call", ID: state.ToolItemIDs[i], CallID: t.ID, Name: t.Function.Name, Arguments: t.Function.Arguments, ExtraContent: t.ExtraContent, Status: "incomplete"}
@@ -2309,7 +2333,7 @@ func (state *ChatCompletionsToResponsesStreamState) chatOutput() []ResponsesOutp
 			Status:       "completed",
 		}
 	}
-	return outputs
+	return slices.DeleteFunc(outputs, func(item ResponsesOutput) bool { return item.Type == "" })
 }
 
 func chatToResponsesEvent(

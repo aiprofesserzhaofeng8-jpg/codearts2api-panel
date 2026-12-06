@@ -26,8 +26,8 @@
       "reason": "Preserve optional Gemini extra_content and Cline reasoning_details; see UPSTREAM.md and local regression tests."
     },
     "chatcompletions_responses_bridge.go": {
-      "sha256": "180b4ab184571b122d42456dba4fcf2e2b29ec9ed31d96487adc310d3d686f44",
-      "reason": "Preserve optional Gemini extra_content and Cline reasoning_details; see UPSTREAM.md and local regression tests."
+      "sha256": "39e1b5ff1655100e19a0e8569aad45d9e72e55da243997b0d152430cc79123b7",
+      "reason": "Preserve Gemini extra_content, Cline reasoning_details and tool announcement order. For cutoffs use response.completed with incomplete status, finalize valid tool inputs and omit invalid buffered calls."
     },
     "types.go": {
       "sha256": "8c9bc63bf1cc53268fd94c74d54b4508617ece9f6fa19cbb2f01f6ef83dfbae1",
