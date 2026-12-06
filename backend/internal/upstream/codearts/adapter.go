@@ -28,12 +28,7 @@ func (s Session) Chat(ctx context.Context, model string, body []byte) ([]byte, e
 }
 
 func (s Session) Stream(ctx context.Context, model string, body []byte, onChunk func([]byte) error) error {
-	return s.client.ChatStream(ctx, s.credentials, model, body, func(chunk []byte) error {
-		if message, status, bad := legacy.IsUpstreamBusinessError(chunk); bad {
-			return legacy.UpstreamBusinessError(status, message)
-		}
-		return onChunk(chunk)
-	})
+	return s.client.ChatStream(ctx, s.credentials, model, body, onChunk)
 }
 
 func (Session) NeedsStreamFallback(err error) bool { return legacy.IsEmptyRejection(err) }

@@ -14,7 +14,7 @@ func TestEmptyFramesDoNotCommitAndDamagedReasoningFails(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			var output [][]byte
-			err := convertStream(t.Context(), bytes.NewReader(stream), "fixture", func(b []byte) error { output = append(output, b); return nil })
+			err := (&streamReport{}).convertStream(t.Context(), bytes.NewReader(stream), "fixture", func(b []byte) error { output = append(output, b); return nil })
 			if err == nil || bytes.Contains(bytes.Join(output, nil), []byte(`"finish_reason":"stop"`)) {
 				t.Fatal("invalid stream completed", err)
 			}

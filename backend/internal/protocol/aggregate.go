@@ -59,6 +59,7 @@ func AggregateSSE(chunks [][]byte) ([]byte, error) {
 				Delta struct {
 					Refusal            *string           `json:"refusal"`
 					Content            string            `json:"content"`
+					Reasoning          string            `json:"reasoning"`
 					ReasoningContent   string            `json:"reasoning_content"`
 					ReasoningSignature string            `json:"reasoning_signature"`
 					NativeThinking     []json.RawMessage `json:"anthropic_thinking_blocks"`
@@ -104,7 +105,11 @@ func AggregateSSE(chunks [][]byte) ([]byte, error) {
 				choiceOrder = append(choiceOrder, ch.Index)
 			}
 			state.content.WriteString(ch.Delta.Content)
-			state.think.WriteString(ch.Delta.ReasoningContent)
+			if ch.Delta.ReasoningContent != "" {
+				state.think.WriteString(ch.Delta.ReasoningContent)
+			} else {
+				state.think.WriteString(ch.Delta.Reasoning)
+			}
 			state.signature.WriteString(ch.Delta.ReasoningSignature)
 			state.nativeThinking = append(state.nativeThinking, ch.Delta.NativeThinking...)
 			state.reasoningDetails = append(state.reasoningDetails, ch.Delta.ReasoningDetails...)

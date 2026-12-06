@@ -2,6 +2,7 @@ package teleagent
 
 import (
 	"bytes"
+	"codearts2api/internal/chatwire"
 	"codearts2api/internal/egress"
 	"context"
 	"encoding/json"
@@ -14,7 +15,7 @@ import (
 	"codearts2api/internal/providerhttp"
 )
 
-func (c *Client) Stream(ctx context.Context, raw json.RawMessage, r provider.Request, emit func([]byte) error) error {
+func (c *Client) Stream(ctx context.Context, raw json.RawMessage, r provider.Request, emit func([]byte) error) (streamErr error) {
 	a, e := decode(raw)
 	if e != nil {
 		return e
@@ -93,7 +94,7 @@ func (c *Client) Stream(ctx context.Context, raw json.RawMessage, r provider.Req
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return providerhttp.Failure("TeleAgent", resp.StatusCode)
+		return providerhttp.FailureResponse("TeleAgent", resp)
 	}
 	typ, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 	if typ != "text/event-stream" {
@@ -104,12 +105,13 @@ func (c *Client) Stream(ctx context.Context, raw json.RawMessage, r provider.Req
 		_ = o
 		return providerhttp.Broken("TeleAgent")
 	}
-	finished := false
-	seen := false
+	invalidFrame := func() error { return providerhttp.Broken("TeleAgent") }
+	gate := chatwire.NewStream(emit, invalidFrame)
+	defer gate.Finish(&streamErr)
 	return providerhttp.SSE(ctx, resp.Body, "TeleAgent", func(event string, b []byte) error {
 		if string(bytes.TrimSpace(b)) == "[DONE]" {
-			if !seen || !finished {
-				return providerhttp.Broken("TeleAgent")
+			if !gate.End(false) {
+				return gate.EndFailure(providerhttp.Broken("TeleAgent"))
 			}
 			return providerhttp.End
 		}
@@ -127,31 +129,17 @@ func (c *Client) Stream(ctx context.Context, raw json.RawMessage, r provider.Req
 		if code := chunk["code"]; len(code) > 0 && string(code) != "0" && string(code) != `"0"` {
 			return businessError(code)
 		}
-		var choices []struct {
-			Index  int                        `json:"index"`
-			Delta  map[string]json.RawMessage `json:"delta"`
-			Finish *string                    `json:"finish_reason"`
-		}
+		var choices []chatwire.Choice
 		if json.Unmarshal(chunk["choices"], &choices) != nil {
-			return providerhttp.Broken("TeleAgent")
+			return invalidFrame()
 		}
 		if len(choices) == 0 {
-			if !seen || len(chunk["usage"]) == 0 || string(chunk["usage"]) == "null" {
-				return providerhttp.Broken("TeleAgent")
+			if len(chunk["usage"]) == 0 || string(chunk["usage"]) == "null" {
+				return invalidFrame()
 			}
-		} else {
-			if len(choices) != 1 || choices[0].Index != 0 {
-				return providerhttp.Broken("TeleAgent")
-			}
-			ch := choices[0]
-			if finished || ch.Delta == nil && (ch.Finish == nil || *ch.Finish == "") {
-				return providerhttp.Broken("TeleAgent")
-			}
-			seen = true
-			if ch.Finish != nil && *ch.Finish != "" {
-				finished = true
-			}
+		} else if len(choices) != 1 || choices[0].Index != 0 {
+			return invalidFrame()
 		}
-		return emit(b)
+		return gate.Chunk(b, choices)
 	})
 }

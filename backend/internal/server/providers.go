@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"time"
 
 	"codearts2api/internal/accounts"
 	"codearts2api/internal/gateway"
@@ -105,18 +104,13 @@ func (s *Server) providerAccountError(ctx context.Context, acct *accounts.Accoun
 		s.Store.CooldownAccount(acct.ID, p.Error(), s.Store.Settings().Pool.BreakerCooldownSec)
 	} else if p.Status == 429 || p.Status >= 500 || p.Status == 404 {
 		cooldown := s.Store.Settings().Pool.RateCooldownSec
-		now := time.Now().Unix()
-		explicitRetry := p.RetryAt > now
-		if explicitRetry {
-			cooldown = int(min(p.RetryAt-now, 7*86400))
-		}
-		if !explicitRetry && (p.Status == 502 || acct.ProviderID() == provider.WorkBuddy && workBuddyTransientStatus(p.Status)) {
+		if p.RetryAt == 0 && acct.ProviderID() == provider.WorkBuddy && workBuddyTransientStatus(p.Status) {
 			cooldown = min(cooldown, 5)
 		}
-		if p.Status == 429 {
-			s.Store.MarkModelRateLimited(acct.ID, model, p.Error(), cooldown)
+		if acct.ProviderID() == provider.Kiro && p.Status == 502 && (p.Code == "kiro_invalid_stream" || p.Code == "kiro_invalid_state") {
+			s.Store.MarkModelStreamCooldown(acct.ID, model, p.Error(), cooldown)
 		} else {
-			s.Store.MarkModelResult(acct.ID, model, false, p.Error(), cooldown)
+			s.Store.MarkModelFailure(acct.ID, model, p.Error(), cooldown, p.RetryAt, p.Status == 429)
 		}
 	}
 

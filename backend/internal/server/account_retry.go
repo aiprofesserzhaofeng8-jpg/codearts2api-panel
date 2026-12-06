@@ -34,14 +34,38 @@ func (s *Server) withAccountRetry(ctx context.Context, timeout time.Duration, fn
 	if plan != nil && plan.Selection.ID != "" {
 		unavailable = config.ModelFailure(503, "model_sources_unavailable", "此统一模型暂无可调度账号，请检查来源与账号状态")
 	}
-	return gateway.RunAccountRetry(ctx, gateway.RetryOptions{Attempts: attempts, Timeout: timeout, Unavailable: unavailable, Wait: waitRetry}, &accountRetryDriver{s: s, fn: fn, session: session, model: model, plan: plan})
+	driver := &accountRetryDriver{s: s, fn: fn, session: session, model: model, plan: plan}
+	account, err := gateway.RunAccountRetry(ctx, gateway.RetryOptions{Attempts: attempts, Timeout: timeout, Unavailable: unavailable, Wait: waitRetry}, driver)
+	if err != nil && len(driver.rateDeadlines) > 0 && apierr.From(err).Status == 429 {
+		now := time.Now().Unix()
+		var earliest int64
+		for _, deadline := range driver.rateDeadlines {
+			if deadline > now && (earliest == 0 || deadline < earliest) {
+				earliest = deadline
+			}
+		}
+		if earliest > 0 {
+			err = &requestRetryDeadline{error: err, until: earliest}
+		}
+	}
+	return account, err
 }
 
+// requestRetryDeadline carries a client hint without changing individual attempt errors.
+type requestRetryDeadline struct {
+	error
+	until int64
+}
+
+func (e *requestRetryDeadline) Unwrap() error { return e.error }
+
 type accountRetryDriver struct {
+	rateDeadlines  []int64
 	s              *Server
 	fn             func(context.Context, *accounts.Account) error
 	session, model string
 	plan           *groupModelPlan
+	retriedEmpty   bool
 }
 
 func (d *accountRetryDriver) Acquire(ctx context.Context, tried map[string]bool) (gateway.RetryAttempt, error) {
@@ -94,6 +118,18 @@ func (d *accountRetryDriver) Canceled(a gateway.RetryAttempt) {
 }
 
 func (d *accountRetryDriver) Failed(a gateway.RetryAttempt, err error) gateway.RetryDecision {
+	var empty *provider.EmptyCompletion
+	if errors.As(err, &empty) {
+		// An empty turn says nothing about the health of this account/model.
+		// Re-enter normal admission at most once, using the existing attempt
+		// budget. A reported charge stays with this attempt.
+		usage := requestUsage(a.Context)
+		if d.retriedEmpty || usage.InputTokens > 0 || usage.OutputTokens > 0 {
+			return gateway.RetryDecision{Stop: true}
+		}
+		d.retriedEmpty = true
+		return gateway.RetryDecision{Backoff: true}
+	}
 	if egress.Failure(err) != nil {
 		d.s.Store.ForgetSession(d.session, a.Account.ID)
 		return gateway.RetryDecision{Exclude: true}
@@ -101,6 +137,9 @@ func (d *accountRetryDriver) Failed(a gateway.RetryAttempt, err error) gateway.R
 	var external *provider.Error
 	if errors.As(err, &external) {
 		d.s.providerAccountError(a.Context, a.Account, a.Model, err)
+		if external.Status == 429 && external.RetryAt > 0 {
+			d.rateDeadlines = append(d.rateDeadlines, external.RetryAt)
+		}
 		if external.ContentBlocked || !external.AccountFault && (external.Status == 400 || external.Status == 422 || external.Status == 403) {
 			return gateway.RetryDecision{Stop: true}
 		}
@@ -117,6 +156,16 @@ func (d *accountRetryDriver) Failed(a gateway.RetryAttempt, err error) gateway.R
 	}
 	if codearts.IsCreditExhausted(err) {
 		d.s.Store.CooldownAccount(a.Account.ID, "CodeArts 积分耗尽", d.s.Store.Settings().Pool.BreakerCooldownSec)
+		d.s.persist()
+		return gateway.RetryDecision{Exclude: true}
+	}
+	var native *codearts.UpstreamError
+	if a.Model != "" && errors.As(err, &native) && native.RetryAt > 0 {
+		limited := native.Status == 429
+		if limited {
+			d.rateDeadlines = append(d.rateDeadlines, native.RetryAt)
+		}
+		d.s.Store.MarkModelFailure(a.Account.ID, a.Model, "上游限流或暂时不可用", 0, native.RetryAt, limited)
 		d.s.persist()
 		return gateway.RetryDecision{Exclude: true}
 	}

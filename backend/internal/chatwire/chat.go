@@ -51,12 +51,13 @@ func Decode(ctx context.Context, reader io.Reader, name string, emit func([]byte
 }
 
 // DecodeWithError lets a provider classify its own structured SSE errors.
-func DecodeWithError(ctx context.Context, reader io.Reader, name string, classify func([]byte) error, emit func([]byte) error) error {
-	seen, finished := false, false
+func DecodeWithError(ctx context.Context, reader io.Reader, name string, classify func([]byte) error, emit func([]byte) error) (streamErr error) {
+	gate := NewStream(emit, func() error { return providerhttp.Broken(name) })
+	defer gate.Finish(&streamErr)
 	return providerhttp.SSE(ctx, reader, name, func(event string, b []byte) error {
 		if strings.TrimSpace(string(b)) == "[DONE]" {
-			if !seen || !finished {
-				return providerhttp.Broken(name)
+			if !gate.End(false) {
+				return gate.EndFailure(providerhttp.Broken(name))
 			}
 			return providerhttp.End
 		}
@@ -70,36 +71,17 @@ func DecodeWithError(ctx context.Context, reader io.Reader, name string, classif
 			}
 			return providerhttp.Broken(name)
 		}
-		var choices []struct {
-			Index  int                        `json:"index"`
-			Delta  map[string]json.RawMessage `json:"delta"`
-			Finish *string                    `json:"finish_reason"`
-		}
+		var choices []Choice
 		if json.Unmarshal(chunk["choices"], &choices) != nil || choices == nil {
 			return providerhttp.Broken(name)
 		}
 		if len(choices) == 0 {
-			if !seen || len(chunk["usage"]) == 0 || string(chunk["usage"]) == "null" {
+			if len(chunk["usage"]) == 0 || string(chunk["usage"]) == "null" {
 				return providerhttp.Broken(name)
 			}
-		} else {
-			if len(choices) != 1 || choices[0].Index != 0 || finished {
-				return providerhttp.Broken(name)
-			}
-			ch := choices[0]
-			if ch.Delta == nil && (ch.Finish == nil || *ch.Finish == "") {
-				return providerhttp.Broken(name)
-			}
-			// Role-only chunks followed by DONE are not a generation result.
-			for _, k := range []string{"content", "reasoning_content", "reasoning", "reasoning_details", "refusal", "tool_calls"} {
-				if v := ch.Delta[k]; len(v) > 0 && string(v) != "null" && string(v) != `""` && string(v) != "[]" {
-					seen = true
-				}
-			}
-			if ch.Finish != nil && *ch.Finish != "" {
-				finished = true
-			}
+		} else if len(choices) != 1 || choices[0].Index != 0 {
+			return providerhttp.Broken(name)
 		}
-		return emit(b)
+		return gate.Chunk(b, choices)
 	})
 }

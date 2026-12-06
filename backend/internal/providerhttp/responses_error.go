@@ -54,7 +54,7 @@ func InvalidResponseEvent(name string) error {
 // deadline from the start of the response, just as for a direct HTTP 429.
 func ResponsesRetryHint(err error, headers http.Header, received time.Time) error {
 	if failure, ok := err.(*provider.Error); ok && failure.Status == 429 && failure.RetryAt == 0 {
-		failure.RetryAt = retryTime(headers, received)
+		failure.RetryAt = RetryAt(headers, received)
 	}
 	return err
 }

@@ -14,7 +14,7 @@ const maxErrorResponse = 64 << 10
 
 // Some Kiro endpoints label binary EventStream as application/json. Inspect
 // the body without buffering the generation; readFrame still validates every CRC.
-func convertResponse(ctx context.Context, body io.Reader, model string, emit func([]byte) error) error {
+func (report *streamReport) convertResponse(ctx context.Context, body io.Reader, model string, emit func([]byte) error) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -32,7 +32,7 @@ func convertResponse(ctx context.Context, body io.Reader, model string, emit fun
 	// Valid frames start with zero (the existing maximum frame size is 8 MiB).
 	// Whitespace belongs to a possible JSON error and counts against its limit.
 	if !strings.ContainsRune("{ \t\r\n", rune(prefix[0])) {
-		return convertStream(ctx, reader, model, emit)
+		return report.convertStream(ctx, reader, model, emit)
 	}
 	data, err := io.ReadAll(io.LimitReader(reader, maxErrorResponse+1))
 	if err != nil {

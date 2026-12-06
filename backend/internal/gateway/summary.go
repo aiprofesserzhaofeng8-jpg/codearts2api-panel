@@ -80,6 +80,7 @@ func RunSummary(ctx context.Context, session StreamTransport, retry bool, hooks 
 			return nil
 		})
 		if err != nil {
+			observeUndelivered(err, func(frame []byte) { hooks.Usage(ctx, frame) })
 			hooks.Result(prepared.Model, err)
 			return nil, &SummaryFailure{"摘要请求失败，已停止自动换号重试：" + err.Error()}
 		}

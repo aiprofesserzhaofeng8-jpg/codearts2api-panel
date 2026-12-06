@@ -63,5 +63,5 @@ func canRecoverWorkBuddy(ctx context.Context, acct *accounts.Account, err error)
 	}
 	var upstream *provider.Error
 	return errors.As(err, &upstream) && !upstream.AccountFault && !upstream.ContentBlocked &&
-		workBuddyTransientStatus(upstream.Status) && time.Since(c.started)+workBuddyRetryWait <= workBuddyRetryWindow
+		upstream.RetryAt <= time.Now().Unix() && workBuddyTransientStatus(upstream.Status) && time.Since(c.started)+workBuddyRetryWait <= workBuddyRetryWindow
 }

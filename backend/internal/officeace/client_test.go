@@ -604,3 +604,38 @@ func TestTokenRatesWrapperAndBonusCurrentValue(t *testing.T) {
 		t.Fatalf("bonus current_value used math failed: total=%v used=%v remaining=%v", info.Total, info.Used, info.Remaining)
 	}
 }
+
+func TestStreamRetryDeadline(t *testing.T) {
+	until := time.Now().UTC().Truncate(time.Second).Add(95 * time.Second)
+	for _, tc := range []struct {
+		name, body   string
+		status, want int
+		deadline     int64
+	}{
+		{"rate", "{}", 429, 429, until.Unix()},
+		{"unavailable", "{}", 503, 503, until.Unix()},
+		{"business-rate", `{"error_code":"ModelArts.81111"}`, 400, 429, until.Unix()},
+		{"credentials", `{"error_code":"APIG.1001"}`, 503, 503, 0},
+		{"policy", `{"message":"blocked"}`, 503, 503, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Retry-After", until.Format(http.TimeFormat))
+				w.WriteHeader(tc.status)
+				fmt.Fprint(w, tc.body)
+			}))
+			defer server.Close()
+			c := New()
+			c.HTTP, c.MaaSBase = server.Client(), server.URL
+			raw, err := json.Marshal(Credentials{AccessKeyID: "fixture", SecretAccessKey: "fixture", SecurityToken: "fixture", ModelAppKey: "fixture", ModelAppSecret: "fixture"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = c.Stream(testproxy.Via(t), raw, provider.Request{Model: "shared", Body: []byte(`{"messages":[{"role":"user","content":"hi"}]}`)}, func([]byte) error { t.Fatal("unexpected output"); return nil })
+			var p *provider.Error
+			if !errors.As(err, &p) || p.Status != tc.want || p.RetryAt != tc.deadline {
+				t.Fatalf("failure=%+v, want status %d deadline %d", p, tc.want, tc.deadline)
+			}
+		})
+	}
+}

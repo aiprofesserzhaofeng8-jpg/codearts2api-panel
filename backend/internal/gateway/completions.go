@@ -3,6 +3,7 @@ package gateway
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"codearts2api/internal/protocol"
@@ -88,9 +89,20 @@ func (e *Completions) collectStream(ctx context.Context, session StreamTransport
 }
 
 func (e *Completions) Stream(ctx context.Context, session StreamTransport, model string, body []byte, observer Observer, onChunk func([]byte) error) error {
-	return session.Stream(ctx, model, body, func(chunk []byte) error {
+	err := session.Stream(ctx, model, body, func(chunk []byte) error {
 		observer.Observe()
 		observer.Usage(ctx, chunk)
 		return onChunk(chunk)
 	})
+	observeUndelivered(err, func(frame []byte) { observer.Observe(); observer.Usage(ctx, frame) })
+	return err
+}
+
+func observeUndelivered(err error, observe func([]byte)) {
+	var buffered interface{ UndeliveredFrames() [][]byte }
+	if err != nil && errors.As(err, &buffered) {
+		for _, frame := range buffered.UndeliveredFrames() {
+			observe(frame)
+		}
+	}
 }

@@ -5,8 +5,10 @@ package workbuddy
 import (
 	"bufio"
 	"bytes"
+	"codearts2api/internal/chatwire"
 	"codearts2api/internal/egress"
 	"codearts2api/internal/provider"
+	"codearts2api/internal/providerhttp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -187,6 +189,10 @@ func (c *Client) conversationHeaders(req *http.Request, sessionID, requestID str
 	}
 }
 func upstreamError(status int, raw []byte) error {
+	return upstreamErrorAt(status, raw, 0)
+}
+
+func upstreamErrorAt(status int, raw []byte, retryAt int64) error {
 	var e struct {
 		Code    json.RawMessage `json:"code"`
 		Message string          `json:"msg"`
@@ -232,7 +238,10 @@ func upstreamError(status int, raw []byte) error {
 		status = 404
 	}
 	pending := strings.Contains(strings.ToLower(e.Message), "login ing") || strings.Contains(strings.ToLower(e.Message), "pending") || strings.Contains(e.Message, "未登录") || strings.Contains(e.Message, "等待")
-	return &provider.Error{Status: status, Code: code, AccountFault: fault && !blocked, ContentBlocked: blocked, Pending: pending, Message: fmt.Sprintf("WorkBuddy 上游拒绝请求（HTTP %d，业务码 %s）", status, code)}
+	if status != 429 && status != 503 {
+		retryAt = 0
+	}
+	return &provider.Error{Status: status, RetryAt: retryAt, Code: code, AccountFault: fault && !blocked, ContentBlocked: blocked, Pending: pending, Message: fmt.Sprintf("WorkBuddy 上游拒绝请求（HTTP %d，业务码 %s）", status, code)}
 }
 func (c *Client) doJSON(ctx context.Context, a Credentials, method, endpoint string, body []byte, refresh bool) (json.RawMessage, error) {
 	req, err := http.NewRequestWithContext(ctx, method, endpoint, bytes.NewReader(body))
@@ -260,11 +269,12 @@ func (c *Client) doJSON(ctx context.Context, a Credentials, method, endpoint str
 		return nil, provider.NewTransportError("WorkBuddy", err)
 	}
 	defer resp.Body.Close()
+	retryAt := providerhttp.RetryAt(resp.Header, time.Now())
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
 		return nil, provider.NewTransportError("WorkBuddy", err)
 	}
-	if err = upstreamError(resp.StatusCode, raw); err != nil {
+	if err = upstreamErrorAt(resp.StatusCode, raw, retryAt); err != nil {
 		return nil, err
 	}
 	var env struct {
@@ -304,7 +314,7 @@ func (c *Client) Refresh(ctx context.Context, raw json.RawMessage) (json.RawMess
 	}
 	return json.Marshal(a)
 }
-func (c *Client) Stream(ctx context.Context, credentials json.RawMessage, input provider.Request, onChunk func([]byte) error) error {
+func (c *Client) Stream(ctx context.Context, credentials json.RawMessage, input provider.Request, onChunk func([]byte) error) (streamErr error) {
 	a, err := decode(credentials)
 	if err != nil {
 		return err
@@ -338,14 +348,18 @@ func (c *Client) Stream(ctx context.Context, credentials json.RawMessage, input 
 		return provider.NewTransportError("WorkBuddy", err)
 	}
 	defer resp.Body.Close()
+	retryAt := providerhttp.RetryAt(resp.Header, time.Now())
 	if resp.StatusCode >= 300 {
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 16384))
-		return upstreamError(resp.StatusCode, raw)
+		return upstreamErrorAt(resp.StatusCode, raw, retryAt)
 	}
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Buffer(make([]byte, 65536), 8<<20)
-	seen := map[int]bool{}
-	finished := map[int]bool{}
+	gate := chatwire.NewStream(onChunk, func() error {
+		return &provider.Error{Status: 502, Message: "WorkBuddy 响应缺少有效内容或工具调用不完整"}
+	})
+	defer gate.Finish(&streamErr)
+	seen := false
 	done := false
 	var event []string
 	eventBytes := 0
@@ -360,25 +374,17 @@ func (c *Client) Stream(ctx context.Context, credentials json.RawMessage, input 
 			done = true
 			return nil
 		}
-		if err := upstreamError(200, raw); err != nil {
+		if err := upstreamErrorAt(200, raw, retryAt); err != nil {
 			return err
 		}
 		var chunk struct {
-			Choices []struct {
-				Index  int     `json:"index"`
-				Finish *string `json:"finish_reason"`
-			} `json:"choices"`
-			Usage json.RawMessage `json:"usage"`
+			Choices []chatwire.Choice `json:"choices"`
+			Usage   json.RawMessage   `json:"usage"`
 		}
 		if json.Unmarshal(raw, &chunk) != nil {
 			return fmt.Errorf("WorkBuddy 流式数据无效")
 		}
-		for _, ch := range chunk.Choices {
-			seen[ch.Index] = true
-			if ch.Finish != nil && *ch.Finish != "" {
-				finished[ch.Index] = true
-			}
-		}
+		seen = seen || len(chunk.Choices) > 0
 		if len(chunk.Choices) == 0 && len(chunk.Usage) == 0 {
 			return nil
 		}
@@ -386,7 +392,7 @@ func (c *Client) Stream(ctx context.Context, credentials json.RawMessage, input 
 		_ = json.Unmarshal(raw, &obj)
 		obj["model"], _ = json.Marshal(provider.ModelID(provider.WorkBuddy, a.Realm, input.Model))
 		out, _ := json.Marshal(obj)
-		return onChunk(out)
+		return gate.Chunk(out, chunk.Choices)
 	}
 	for scanner.Scan() {
 		line := scanner.Text()
@@ -416,16 +422,18 @@ func (c *Client) Stream(ctx context.Context, credentials json.RawMessage, input 
 	if err := emit(); err != nil {
 		return err
 	}
-	if len(seen) == 0 {
+	if !seen {
 		if !done {
 			return provider.NewTransportError("WorkBuddy", io.ErrUnexpectedEOF)
 		}
 		return fmt.Errorf("WorkBuddy 返回空响应")
 	}
-	for i := range seen {
-		if !finished[i] {
-			return provider.NewTransportError("WorkBuddy", io.ErrUnexpectedEOF)
+	if !gate.End(false) {
+		err := provider.NewTransportError("WorkBuddy", io.ErrUnexpectedEOF)
+		if done {
+			return gate.EndFailure(err)
 		}
+		return err
 	}
 	return nil
 }

@@ -131,6 +131,9 @@ func From(err error) Error {
 		if upstream.AccountFault {
 			return Error{Status: 502, OpenAI: "credentials_error", Anthropic: "authentication_error"}
 		}
+		if upstream.Status == 503 && upstream.RetryAt > 0 {
+			return Error{Status: 503, OpenAI: "upstream_error", Anthropic: "overloaded_error"}
+		}
 		if upstream.Status >= 400 && upstream.Status < 500 {
 			return Error{Status: upstream.Status, OpenAI: "invalid_request_error", Anthropic: "invalid_request_error"}
 		}
@@ -163,6 +166,8 @@ func From(err error) Error {
 	}
 
 	switch {
+	case ue.Status == http.StatusServiceUnavailable && ue.RetryAt > 0:
+		return Error{Status: http.StatusServiceUnavailable, OpenAI: "upstream_error", Anthropic: "overloaded_error"}
 	case codearts.IsTransientUpstream(err):
 		// 上游 5xx 用 502；并发上限（上游用 400 表达）与 429 用 429，
 		// 让客户端知道「等一会再试」而不是「请求错了」。

@@ -21,6 +21,8 @@ export function installSelectMenus(root: HTMLElement) {
     });
     const menu = app.mount(host) as unknown as { showExternal(): void };
     const popup = host.querySelector<HTMLElement>('[popover]')!;
+    const rowActions = !!control.closest('.row-more');
+    if (rowActions) popup.classList.add('row-actions-popup');
     const observer = new ResizeObserver(position);
     function position() {
       if (!control.isConnected || !control.getClientRects().length || control.matches(':disabled')) {
@@ -28,8 +30,15 @@ export function installSelectMenus(root: HTMLElement) {
         return;
       }
       const rect = control.getBoundingClientRect();
-      popup.style.width = rect.width + 'px';
-      popup.style.left = rect.left + 'px';
+      if (rowActions) {
+        const gutter = 8;
+        const viewport = document.documentElement.clientWidth;
+        const left = Math.min(rect.right, viewport - gutter) - popup.offsetWidth;
+        popup.style.left = Math.max(gutter, left) + 'px';
+      } else {
+        popup.style.width = rect.width + 'px';
+        popup.style.left = rect.left + 'px';
+      }
       const below = window.innerHeight - rect.bottom - 6;
       const above = rect.top - 6;
       const upwards = below < Math.min(322, control.options.length * 39 + 10) && above > below;
@@ -57,6 +66,7 @@ export function installSelectMenus(root: HTMLElement) {
     control.setAttribute('aria-controls', popup.id);
     popup.addEventListener('toggle', () => { if (!popup.matches(':popover-open')) close(); });
     observer.observe(control);
+    if (rowActions) observer.observe(popup);
     window.addEventListener('resize', position);
     document.addEventListener('scroll', onScroll, true);
     position();

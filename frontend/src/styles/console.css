@@ -1659,6 +1659,9 @@ body.admin-locked .app { visibility: hidden; }
 .searchable-select-popup.external-select-popup {
   position:fixed; position-area:none; inset:auto; margin:0; min-width:0;
 }
+.external-select-popup.row-actions-popup {
+  width:max-content; min-width:min(8rem, calc(100% - 16px)); max-width:calc(100% - 16px);
+}
 .searchable-select-options [aria-disabled="true"] { opacity:.48; cursor:default }
 @media (prefers-reduced-motion:no-preference) {
   .searchable-select-popup:popover-open { animation:select-reveal .2s ease }

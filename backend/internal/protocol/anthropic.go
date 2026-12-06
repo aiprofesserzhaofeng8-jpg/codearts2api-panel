@@ -612,8 +612,11 @@ func FromOpenAI(raw []byte, model string) Reply {
 			content = append(content, entry)
 			stopReason = "tool_use"
 		}
-		if ch.FinishReason == "length" {
+		switch ch.FinishReason {
+		case "length":
 			stopReason = "max_tokens"
+		case "content_filter":
+			stopReason = "refusal"
 		}
 	}
 	if len(content) == 0 {

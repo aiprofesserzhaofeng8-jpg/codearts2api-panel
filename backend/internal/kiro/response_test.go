@@ -47,7 +47,7 @@ func TestResponseErrorsRemainFailuresAndPrivate(t *testing.T) {
 					body = frameWithHeaders(map[string]string{":message-type": "exception", ":exception-type": tc.code}, `{"message":"private-secret"}`)
 				}
 				n := 0
-				err := convertResponse(t.Context(), bytes.NewReader(body), "auto", func([]byte) error { n++; return nil })
+				err := (&streamReport{}).convertResponse(t.Context(), bytes.NewReader(body), "auto", func([]byte) error { n++; return nil })
 				var pe *provider.Error
 				if !errors.As(err, &pe) || pe.Status != tc.status || pe.AccountFault != tc.fault || n != 0 {
 					t.Fatalf("error=%+v chunks=%d", err, n)
@@ -59,7 +59,7 @@ func TestResponseErrorsRemainFailuresAndPrivate(t *testing.T) {
 		}
 	}
 	for _, body := range []string{"", `{"content":"not a stream"}`, `{"code":42}`, `{broken`, "<html>error</html>", strings.Repeat(" ", maxErrorResponse+1)} {
-		if err := convertResponse(t.Context(), strings.NewReader(body), "auto", func([]byte) error { t.Fatal("unexpected output"); return nil }); err == nil {
+		if err := (&streamReport{}).convertResponse(t.Context(), strings.NewReader(body), "auto", func([]byte) error { t.Fatal("unexpected output"); return nil }); err == nil {
 			t.Fatal("invalid response succeeded")
 		}
 	}
@@ -76,11 +76,11 @@ func TestResponseStreamsBeforeEOFAndPropagatesCancellation(t *testing.T) {
 		<-ctx.Done()
 	}()
 	sentinel := errors.New("consumer stopped")
-	err := convertResponse(ctx, reader, "auto", func([]byte) error { cancel(); return sentinel })
+	err := (&streamReport{}).convertResponse(ctx, reader, "auto", func([]byte) error { cancel(); return sentinel })
 	if !errors.Is(err, sentinel) {
 		t.Fatal(err)
 	}
-	if err := convertResponse(ctx, strings.NewReader(""), "auto", func([]byte) error { return nil }); !errors.Is(err, context.Canceled) {
+	if err := (&streamReport{}).convertResponse(ctx, strings.NewReader(""), "auto", func([]byte) error { return nil }); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }
@@ -91,7 +91,7 @@ func TestResponseDoesNotResynchronizeAfterCorruption(t *testing.T) {
 	damaged[len(damaged)-1] ^= 1
 	for _, body := range [][]byte{append(damaged, valid...), append(bytes.Clone(valid), damaged...), valid[:len(valid)-1]} {
 		var output []byte
-		err := convertResponse(t.Context(), bytes.NewReader(body), "auto", func(b []byte) error { output = append(output, b...); return nil })
+		err := (&streamReport{}).convertResponse(t.Context(), bytes.NewReader(body), "auto", func(b []byte) error { output = append(output, b...); return nil })
 		if err == nil || bytes.Contains(output, []byte(`"finish_reason":"stop"`)) {
 			t.Fatal("damaged response completed", err)
 		}
@@ -111,7 +111,7 @@ func (r *endlessWhitespace) Read(p []byte) (int, error) {
 }
 func TestJSONErrorReadIsBounded(t *testing.T) {
 	r := &endlessWhitespace{}
-	err := convertResponse(t.Context(), r, "auto", func([]byte) error { t.Fatal("unexpected output"); return nil })
+	err := (&streamReport{}).convertResponse(t.Context(), r, "auto", func([]byte) error { t.Fatal("unexpected output"); return nil })
 	if err == nil || r.read > maxErrorResponse+1 {
 		t.Fatalf("err=%v bytes=%d", err, r.read)
 	}

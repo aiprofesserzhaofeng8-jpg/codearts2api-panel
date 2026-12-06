@@ -43,6 +43,8 @@ type ConsumerCharge struct {
 }
 
 type LogEntry struct {
+	GroupID         string           `json:"group_id,omitempty"`
+	ClientRejected  bool             `json:"client_rejected,omitempty"`
 	SearchServiceID string           `json:"search_service_id,omitempty"`
 	ConsumerCharge  *ConsumerCharge  `json:"consumer_charge,omitempty"`
 	UserID          string           `json:"user_id,omitempty"`

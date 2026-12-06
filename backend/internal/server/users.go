@@ -15,6 +15,7 @@ import (
 )
 
 type userContextKey struct{}
+type inferenceGroupKey struct{}
 type inferenceUserKey struct{}
 
 func inferenceUser(ctx context.Context) string {

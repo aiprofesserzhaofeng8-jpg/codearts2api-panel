@@ -550,8 +550,11 @@ func Decode(ctx context.Context, r io.Reader, model, providerName string, emit f
 			delta = true
 			return nil
 		case "message_stop":
-			if !started || !delta || !observed {
+			if !started || !delta || (!observed && finish != "length" && finish != "content_filter") {
 				return providerhttp.Broken(providerName)
+			}
+			if e := c.Start(); e != nil {
+				return e
 			}
 			if e := c.Usage(input+cached+write, output, cached, write); e != nil {
 				return e
