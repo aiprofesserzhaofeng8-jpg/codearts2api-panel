@@ -32,11 +32,12 @@
 
 ```sh
 cd backend
-go test -c -o /tmp/wb-history-load.test ./internal/storage
+bin="$(mktemp -d)/wb-history-load.test"
+go test -c -o "$bin" ./internal/storage
 for rows in 10000 100000; do
   for mode in request mixed; do
     HISTORY_ROWS="$rows" HISTORY_MODE="$mode" GOMAXPROCS=4 \
-      /usr/bin/time -f 'peak_rss_kib=%M' /tmp/wb-history-load.test \
+      /usr/bin/time -f 'peak_rss_kib=%M' "$bin" \
       -test.run '^TestHistoryLoad$' -test.v
   done
 done
