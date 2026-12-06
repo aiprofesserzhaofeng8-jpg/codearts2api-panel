@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 )
@@ -1396,9 +1398,9 @@ func ChatCompletionsResponseToResponses(resp *ChatCompletionsResponse, model str
 	if len(resp.Choices) > 0 {
 		choice := resp.Choices[0]
 		out.Output = chatMessageToResponsesOutput(choice.Message, customTools, functionTools, toolSearch, namespaceTools)
-		if choice.FinishReason == "length" {
+		if details := chatIncompleteDetails(choice.FinishReason); details != nil {
 			out.Status = "incomplete"
-			out.IncompleteDetails = &ResponsesIncompleteDetails{Reason: "max_output_tokens"}
+			out.IncompleteDetails = details
 		}
 	}
 	if len(out.Output) == 0 {
@@ -1685,7 +1687,7 @@ func NewChatCompletionsToResponsesStreamState(model string) *ChatCompletionsToRe
 // persist it and replay it on the next turn, where a Chat Completions provider
 // rejects the whole request.
 func (state *ChatCompletionsToResponsesStreamState) ValidateToolCallArguments() error {
-	if state == nil {
+	if state == nil || chatIncompleteDetails(state.FinishReason) != nil {
 		return nil
 	}
 	for idx, toolCall := range state.ToolCalls {
@@ -1781,9 +1783,7 @@ func ChatCompletionsChunkToResponsesEvents(
 				// A tool call closes any open reasoning item first.
 				events = append(events, closeChatReasoningItem(state)...)
 				copyCall := toolCall
-				if copyCall.ID == "" {
-					copyCall.ID = generateItemID()
-				}
+
 				copyCall.Type = "function"
 				// Arguments are accumulated by the shared block below so the
 				// emitted delta and the stored value stay in sync. Some upstreams
@@ -1880,14 +1880,15 @@ func FinalizeChatCompletionsResponsesStream(state *ChatCompletionsToResponsesStr
 	events = append(events, closeChatToolItems(state)...)
 
 	status := "completed"
-	var incompleteDetails *ResponsesIncompleteDetails
-	if state.FinishReason == "length" {
+	eventType := "response.completed"
+	incompleteDetails := chatIncompleteDetails(state.FinishReason)
+	if incompleteDetails != nil {
 		status = "incomplete"
-		incompleteDetails = &ResponsesIncompleteDetails{Reason: "max_output_tokens"}
+		eventType = "response.incomplete"
 	}
 
 	state.CompletedSent = true
-	events = append(events, chatToResponsesEvent(state, "response.completed", &ResponsesStreamEvent{
+	events = append(events, chatToResponsesEvent(state, eventType, &ResponsesStreamEvent{
 		Response: &ResponsesResponse{
 			ID:                state.ResponseID,
 			Object:            "response",
@@ -2050,8 +2051,11 @@ func announceChatToolItem(
 	if state.toolAnnounced[idx] {
 		return nil
 	}
-	if !force && stored.Function.Name == "" && (len(state.CustomTools) > 0 || len(state.FunctionTools) > 0 || state.ToolSearchDeclared || len(state.NamespaceTools) > 0) {
+	if !force && (stored.ID == "" || stored.Function.Name == "") {
 		return nil
+	}
+	if stored.ID == "" {
+		stored.ID = generateItemID()
 	}
 	state.toolAnnounced[idx] = true
 	customName, isCustom := customToolCallName(stored.Function.Name, state.CustomTools, state.FunctionTools, state.NamespaceTools)
@@ -2109,7 +2113,7 @@ func closeChatToolItems(state *ChatCompletionsToResponsesStreamState) []Response
 		return nil
 	}
 	var events []ResponsesStreamEvent
-	for i := 0; i < len(state.ToolCalls); i++ {
+	for _, i := range slices.Sorted(maps.Keys(state.ToolCalls)) {
 		toolCall, ok := state.ToolCalls[i]
 		if !ok || toolCall == nil {
 			continue
@@ -2120,6 +2124,10 @@ func closeChatToolItems(state *ChatCompletionsToResponsesStreamState) []Response
 		}
 		// 名字始终未到导致尚未宣告的调用，收尾前按最终名字兜底宣告。
 		events = append(events, announceChatToolItem(state, i, toolCall, true)...)
+		if item := state.incompleteTool(i, toolCall); item != nil {
+			events = append(events, chatToResponsesEvent(state, "response.output_item.done", &ResponsesStreamEvent{OutputIndex: state.ToolOutputIndex[i], Item: item}))
+			continue
+		}
 		arguments := toolCall.Function.Arguments
 		if strings.TrimSpace(arguments) == "" {
 			arguments = "{}"
@@ -2206,21 +2214,41 @@ func closeChatToolItems(state *ChatCompletionsToResponsesStreamState) []Response
 	return events
 }
 
+// An explicit cutoff closes the item as incomplete. The partial argument
+// string must never become an executable function_call_arguments.done event.
+func (state *ChatCompletionsToResponsesStreamState) incompleteTool(i int, t *ChatToolCall) *ResponsesOutput {
+	if chatIncompleteDetails(state.FinishReason) == nil {
+		return nil
+	}
+	item := &ResponsesOutput{Type: "function_call", ID: state.ToolItemIDs[i], CallID: t.ID, Name: t.Function.Name, Arguments: t.Function.Arguments, ExtraContent: t.ExtraContent, Status: "incomplete"}
+	if ns, ok := state.toolNamespace[i]; ok {
+		item.Name, item.Namespace = ns.Name, ns.Namespace
+	}
+	if state.toolIsCustom[i] {
+		item.Type = "custom_tool_call"
+		item.Name = customNameForStreamTool(state, t.Function.Name)
+		item.Arguments = ""
+	}
+	if state.toolIsToolSearch[i] {
+		item.Type = "tool_search_call"
+	}
+	return item
+}
 func (state *ChatCompletionsToResponsesStreamState) chatOutput() []ResponsesOutput {
-	var outputs []ResponsesOutput
+	outputs := make([]ResponsesOutput, max(1, state.nextOutputIndex))
 	if state.Reasoning.Len() > 0 || len(state.ReasoningDetails) > 0 {
-		outputs = append(outputs, ResponsesOutput{
+		outputs[state.ReasoningIndex] = ResponsesOutput{
 			ReasoningDetails: state.ReasoningDetails,
 			Type:             "reasoning",
-			ID:               generateItemID(),
+			ID:               state.ReasoningItemID,
 			Summary: []ResponsesSummary{{
 				Type: "summary_text",
 				Text: state.Reasoning.String(),
 			}},
-		})
+		}
 	}
-	if state.MessageItemID != "" || len(state.ToolCalls) == 0 {
-		outputs = append(outputs, ResponsesOutput{
+	if state.MessageItemID != "" || state.nextOutputIndex == 0 {
+		outputs[state.MessageIndex] = ResponsesOutput{
 			Type: "message",
 			ID:   nonEmpty(state.MessageItemID, generateItemID()),
 			Role: "assistant",
@@ -2229,11 +2257,14 @@ func (state *ChatCompletionsToResponsesStreamState) chatOutput() []ResponsesOutp
 				Text: state.Text.String(),
 			}},
 			Status: "completed",
-		})
+		}
 	}
-	for i := 0; i < len(state.ToolCalls); i++ {
-		toolCall, ok := state.ToolCalls[i]
-		if !ok || toolCall == nil {
+	for i, toolCall := range state.ToolCalls {
+		if toolCall == nil {
+			continue
+		}
+		if item := state.incompleteTool(i, toolCall); item != nil {
+			outputs[state.ToolOutputIndex[i]] = *item
 			continue
 		}
 		arguments := toolCall.Function.Arguments
@@ -2241,42 +2272,42 @@ func (state *ChatCompletionsToResponsesStreamState) chatOutput() []ResponsesOutp
 			arguments = "{}"
 		}
 		if state.toolIsCustom[i] {
-			outputs = append(outputs, ResponsesOutput{
+			outputs[state.ToolOutputIndex[i]] = ResponsesOutput{
 				Type:         "custom_tool_call",
-				ID:           generateItemID(),
+				ID:           state.ToolItemIDs[i],
 				ExtraContent: toolCall.ExtraContent,
 				CallID:       toolCall.ID,
 				Name:         customNameForStreamTool(state, toolCall.Function.Name),
 				Input:        extractCustomToolCallInput(arguments),
 				Status:       "completed",
-			})
+			}
 			continue
 		}
 		if state.toolIsToolSearch[i] {
-			outputs = append(outputs, ResponsesOutput{
+			outputs[state.ToolOutputIndex[i]] = ResponsesOutput{
 				Type:         "tool_search_call",
-				ID:           generateItemID(),
+				ID:           state.ToolItemIDs[i],
 				ExtraContent: toolCall.ExtraContent,
 				CallID:       toolCall.ID,
 				Arguments:    arguments,
 				Status:       "completed",
-			})
+			}
 			continue
 		}
 		name, namespace := toolCall.Function.Name, ""
 		if ns, ok := state.toolNamespace[i]; ok {
 			name, namespace = ns.Name, ns.Namespace
 		}
-		outputs = append(outputs, ResponsesOutput{
+		outputs[state.ToolOutputIndex[i]] = ResponsesOutput{
 			Type:         "function_call",
-			ID:           generateItemID(),
+			ID:           state.ToolItemIDs[i],
 			ExtraContent: toolCall.ExtraContent,
 			CallID:       toolCall.ID,
 			Name:         name,
 			Namespace:    namespace,
 			Arguments:    arguments,
 			Status:       "completed",
-		})
+		}
 	}
 	return outputs
 }
@@ -2323,4 +2354,15 @@ func nonEmpty(value, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+func chatIncompleteDetails(finish string) *ResponsesIncompleteDetails {
+	switch finish {
+	case "length":
+		return &ResponsesIncompleteDetails{Reason: "max_output_tokens"}
+	case "content_filter":
+		return &ResponsesIncompleteDetails{Reason: "content_filter"}
+	default:
+		return nil
+	}
 }
