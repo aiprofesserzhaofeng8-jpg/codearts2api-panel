@@ -127,3 +127,17 @@ The external-query parser is a local implementation of Codex 0.172.0's captured
 `SearchRequest` subset. Protocol reference:
 https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/codex-api/src/search.rs
 No Rust implementation or tool descriptions are copied into production files.
+
+## Chat tool completion and output order (2026-12-06)
+
+The gateway receives partial arguments when generation ends with `length` or
+`content_filter`. The terminal event is `response.completed` with response status `incomplete`, as in pinned revision `ba81c7f`.
+Each function with complete JSON arguments emits its normal arguments-done
+event and completes. A custom tool requires a string-valued input field and
+emits its custom input-done event. Invalid or unfinished arguments close only
+the affected streaming tool item as incomplete and suppress its argument completion. Buffered responses omit invalid calls. Tool search accepts an object with a string query and an optional integer limit.
+The bridge waits for the tool name and call ID before
+announcing an item. At stream end it assigns a missing call ID once. Output
+indices are assigned at announcement and terminal items retain their IDs and
+order. Reserved but unfilled slots are omitted. The existing reasoning-only
+text fallback remains covered by the regression test.
