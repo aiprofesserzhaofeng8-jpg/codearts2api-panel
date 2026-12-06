@@ -3,22 +3,27 @@ package storage
 // Model failures are independent of account credentials. A cooling model must
 // not prevent the same account serving another model.
 type ModelHealth struct {
-	Failures      int    `json:"failures"`
-	CooldownUntil int64  `json:"cooldown_until"`
-	UpdatedAt     int64  `json:"updated_at"`
-	RateLimited   bool   `json:"rate_limited,omitempty"`
-	LastError     string `json:"last_error,omitempty"`
+	Failures       int    `json:"failures"`
+	CooldownUntil  int64  `json:"cooldown_until"`
+	UpdatedAt      int64  `json:"updated_at"`
+	StreamCooldown bool   `json:"stream_cooldown,omitempty"`
+	RateLimited    bool   `json:"rate_limited,omitempty"`
+	LastError      string `json:"last_error,omitempty"`
 }
 
 func (s *Store) MarkModelResult(id, model string, ok bool, reason string, cooldown int) {
-	s.markModelResult(id, model, ok, reason, cooldown, false)
+	s.markModelResult(id, model, ok, reason, cooldown, false, false)
 }
 
 func (s *Store) MarkModelRateLimited(id, model, reason string, cooldown int) {
-	s.markModelResult(id, model, false, reason, cooldown, true)
+	s.markModelResult(id, model, false, reason, cooldown, true, false)
 }
 
-func (s *Store) markModelResult(id, model string, ok bool, reason string, cooldown int, limited bool) {
+func (s *Store) MarkModelStreamCooldown(id, model, reason string, cooldown int) {
+	s.markModelResult(id, model, false, reason, cooldown, false, true)
+}
+
+func (s *Store) markModelResult(id, model string, ok bool, reason string, cooldown int, limited, stream bool) {
 	if model == "" {
 		return
 	}
@@ -47,12 +52,14 @@ func (s *Store) markModelResult(id, model string, ok bool, reason string, cooldo
 	v := models[model]
 	v.UpdatedAt = s.poolNow().Unix()
 	if ok {
+		v.StreamCooldown = false
 		v.RateLimited = false
 		v.Failures = 0
 		v.CooldownUntil = 0
 		v.LastError = ""
 	} else {
 		// Overlapping cooldowns with different causes are not a pure rate limit.
+		v.StreamCooldown = stream && (v.CooldownUntil <= v.UpdatedAt || v.StreamCooldown)
 		v.RateLimited = limited && (v.CooldownUntil <= v.UpdatedAt || v.RateLimited)
 		v.Failures++
 		v.LastError = reason

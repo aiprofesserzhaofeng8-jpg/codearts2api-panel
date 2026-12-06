@@ -404,14 +404,14 @@ func retryAfterSeconds(d time.Duration) int {
 // 状态码与两套 error.type 一律由 apierr.From 决定 —— 这里只选形状，不选语义。
 func writeAPIErr(w http.ResponseWriter, style errStyle, err error) {
 	e := apierr.From(err)
-	if e.Status == http.StatusTooManyRequests {
+	if e.Status == http.StatusTooManyRequests || e.Status == http.StatusServiceUnavailable {
 		var until int64
 		var model *config.ModelError
 		var upstream *provider.Error
 		switch {
 		case errors.As(err, &model):
 			until = model.RetryAt
-		case errors.As(err, &upstream):
+		case e.Status == http.StatusTooManyRequests && errors.As(err, &upstream):
 			until = upstream.RetryAt
 		}
 		if remaining := until - time.Now().Unix(); remaining > 0 {
