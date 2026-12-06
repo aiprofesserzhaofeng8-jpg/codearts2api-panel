@@ -37,7 +37,7 @@ python3 tools/check_api_types.py
 make check
 ```
 
-浏览器用例生成 `artifacts/passive-health/logs.png`。前端类型检查及 71 个前端测试通过。工作区的整体检查曾在第三方桥接代码的来源清单校验失败，涉及 `backend/internal/responsescompat/chatcompletions_responses_bridge.go` 的已有改动。基于计划基线单独组装两批改动后，完整 `make check` 和隔离 Chrome 验收均通过。可应用到干净的 `f452bc3` 的补丁位于 `artifacts/passive-health/workbuddy-health.patch`。当前混合工作区仍受上述桥接校验影响。
+浏览器用例生成 `artifacts/passive-health/logs.png`。前两批发布提交为 `faf73df`。前端、Go 与 Chrome 的发布验收见[分支报告](WORKBUDDY-RELEASE-2026-12-06.md)。
 
 [结算入口归类表](../../backend/internal/server/health_inventory_test.go)覆盖 Chat、Messages、Responses、SystemOne、两类搜索、成长和前置拒绝路径。新增结算入口须登记其统计归属。统一模型有两个获准 WorkBuddy 来源时，网关在两者都限流、其中之一停用、并发已满、处于流冷却四种情况下均产生零次上游调用。只有纯限流返回 429，等待值取两个来源中的较早期限。
 

@@ -1,12 +1,17 @@
 # WorkBuddy 限流恢复、被动健康统计与后续路线
 
-第一、二批已实现，验收结果见[实测记录](../acceptance/WORKBUDDY-HEALTH-2026-12-06.md)。基线为`f452bc3`（2026-12-04），状态 schema 17。
+发布分支为 `release/workbuddy-health`，基线 `f452bc3`，状态 schema 17。
 
-第一批修复 WorkBuddy 限流恢复，第二批提供被动健康统计，两批是当前承诺范围。第三至第六批是按启动条件排期的路线，各自独立立项与验收，不随前两批交付。公网管理入口的安全工作按开放日期提前，协议扩展按客户端需求启动。
+| 批次 | 状态 | 验收依据 |
+|---|---|---|
+| 1、2 | 已完成 | [限流恢复与健康统计](../acceptance/WORKBUDDY-HEALTH-2026-12-06.md) |
+| 3 | 已完成 | [用量快照性能](../acceptance/HISTORY-STORAGE-BASELINE-2026-12-06.md) |
+| 4、5 | 待启动 | 分别按余额硬上限承诺和管理入口暴露范围决定。 |
+| 6 | 部分完成 | 六个平台已验证限流与到期恢复。延迟调度、WS、支付与多实例按需求启动。[发布验收](../acceptance/WORKBUDDY-RELEASE-2026-12-06.md) |
 
 ## 第一批：按上游给出的时间恢复调度
 
-### 现状
+### 修复前的基线
 
 - `workbuddy.upstreamError` 只看状态码和响应体，把业务码 6004 映射为 429，6021 映射为 503，原始 HTTP 状态可以是 200 或 4xx。`Stream` 与 `doJSON` 都不读取 `Retry-After`，`provider.Error.RetryAt` 恒为 0。
 - `providerhttp.retryTime` 未导出，使用 `now.Unix()+seconds`，接收时刻向下取整，截止时间最多提前约 1 秒。
