@@ -25,7 +25,12 @@ func SourceReasoning(m provider.Model, p config.ModelPolicy) *provider.Reasoning
 		return nil
 	}
 	control.Status = "declared"
-	control.Disable = "unknown"
+	// Older cached registry declarations omitted Disable and never exported off.
+	if control.Evidence.Kind == "public_registry" && control.Disable == "" {
+		control.Disable = "unsupported"
+	} else if control.Disable != "unsupported" {
+		control.Disable = "unknown"
+	}
 	control.Adaptive = "unknown"
 	control.EffortLevels = slices.Clone(control.EffortLevels)
 	control.DisableEffort = ""
@@ -63,6 +68,11 @@ func declarationFromReference(ref modelmeta.UpstreamModelMetadata, date string) 
 		return nil
 	}
 	c := provider.ReasoningControl{Evidence: provider.ReasoningEvidence{Kind: "public_registry", Reference: modelmeta.RegistryURL + "#" + ref.ID, CheckedAt: date}}
+	c.Disable = "unsupported"
+	if slices.Contains(ref.SupportedReasoningLevels, "none") {
+		// A registry option alone does not verify the transport's off encoding.
+		c.Disable = "unknown"
+	}
 	for _, level := range ref.SupportedReasoningLevels {
 		switch level {
 		case "minimal", "low", "medium", "high", "xhigh", "max":

@@ -17,12 +17,13 @@ try {
   const {default:register}=await import('./codearts-models.ts');
   let provider;
   register({on(){},registerProvider(_id,p){provider=p}});
-  const levels=['low','medium','high'];
+  const levels=['low','medium','high','xhigh','max'];
   globalThis.fetch=async()=>Response.json({data:[{id,client_profile:{context_window:32768,max_output_tokens:4096},
-    reasoning_control:{version:1,mode:'legacy',capability:{controls:{chat_completions:{status:'declared',effort_levels:levels}}}}}]});
+    reasoning_control:{version:1,mode:'legacy',capability:{controls:{chat_completions:{status:'declared',disable:'unsupported',effort_levels:levels}}}}}]});
   const [model]=await provider.refreshModels({allowNetwork:true,baseUrl:base,credential:{type:'api_key',key:'fixture'},signal:new AbortController().signal});
   assert.equal(model.reasoning,true);
   assert.equal(model.compat.supportsReasoningEffort,true);
+  assert.equal(model.thinkingLevelMap.off,null);
   assert.deepEqual(Object.values(model.thinkingLevelMap).filter(Boolean),levels);
-  console.log('PASS Pi model discovery: declared M4 low/medium/high');
+  console.log('PASS Pi model discovery: declared M4 five levels, off hidden');
 } finally {rmSync(folder,{recursive:true,force:true})}

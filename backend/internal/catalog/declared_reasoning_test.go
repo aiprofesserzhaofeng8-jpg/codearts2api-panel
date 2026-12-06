@@ -19,11 +19,18 @@ func TestDeclaredReasoningEvidence(t *testing.T) {
 	if len(c.EffortLevels) != 0 || !strings.Contains(c.Note, "未声明档位") {
 		t.Fatal(c)
 	}
+	const five = "low,medium,high,xhigh,max"
+	for _, vendor := range []string{"minimax", "minimax-cn"} {
+		ref, ok := modelmeta.Bundled.Lookup("MiniMax-M4", []string{vendor})
+		if !ok || ref.Reasoning == nil || !*ref.Reasoning || strings.Join(ref.SupportedReasoningLevels, ",") != five {
+			t.Fatalf("%s MiniMax-M4 metadata: %+v", vendor, ref)
+		}
+	}
 	r, _, _ := runtimeFixture(t)
 	m = r.withClientReferences("trae", "cn", []provider.Model{{ID: "minimax-m4", Name: "MiniMax-M4"}})[0]
 	m.ID = "trae/cn/minimax-m4"
 	c = SourceReasoning(m, config.ModelPolicy{}).Controls[provider.ChatProtocol]
-	if c.Evidence.Kind != "public_registry" || len(c.EffortLevels) == 0 || c.Status != "declared" {
+	if c.Evidence.Kind != "public_registry" || strings.Join(c.EffortLevels, ",") != five || c.Status != "declared" || c.Disable != "unsupported" || c.DisableEffort != "" {
 		t.Fatal(c)
 	}
 	verified := "teleagent/cn/chat-flash"

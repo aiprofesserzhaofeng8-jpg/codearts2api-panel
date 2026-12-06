@@ -80,3 +80,9 @@
 - `scripts/reasoning-smoke.cjs`
 - `scripts/test_connect_client.py`
 - `scripts/update-model-reference.py`
+
+## 2026-12-06 快照复核
+
+重新拉取的 API 数据与提交 `0c0a845` 的来源版本相同，刷新后新增 0 个模型。两份官方目录 `minimax`、`minimax-cn` 的 `MiniMax-M4` 都明确列出 low、medium、high、xhigh、max。空管理员策略下，Trae 精确来源从离线快照获得五档和 public_registry 证据。关闭能力为 unsupported，Pi 的 off 映射为 null。
+
+[全部 129 个可获得快照档位的型号](DECLARED-REASONING-SNAPSHOT.csv)以忽略大小写后的上游 ID 去重，包含审核别名。清单使用本版目录投影在七个可转发平台的代表范围运行，列出命中的平台、档位和参考 ID。平台目录实际同步到相应型号、使用者有访问权限时才会显示。已有 verified 证据的精确来源优先采用该证据。

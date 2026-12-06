@@ -2,6 +2,7 @@
 """Refresh the vendored models.dev reference; does not change runtime policies or Pi."""
 import argparse
 import datetime
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -52,8 +53,8 @@ def main():
         'source': URL, 'retrieved_at': datetime.datetime.now(datetime.timezone.utc).isoformat(),
         'providers': list(selected), 'model_entries': count,
         'fields': ['id', 'name', 'limit.context', 'limit.output', 'reasoning', 'reasoning_options'],
-        'license': 'MIT', 'source_revision': args.source_revision,
-        'acquisition': 'local generated API JSON' if args.source else 'public API',
+        'license': 'MIT', 'source_revision': args.source_revision or 'api-sha256:' + hashlib.sha256(body).hexdigest(),
+        'acquisition': 'local API JSON' if args.source else 'public API',
     }, ensure_ascii=False, indent=2) + '\n')
     print(f'Updated {count} reference entries across {len(selected)} providers: {DEST}')
 

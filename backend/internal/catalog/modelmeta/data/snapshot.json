@@ -1,6 +1,6 @@
 {
   "source": "https://models.dev/api.json",
-  "retrieved_at": "2026-12-06T08:58:06.206073+00:00",
+  "retrieved_at": "2026-12-06T09:42:14.346416+00:00",
   "providers": [
     "opencode",
     "opencode-go",
@@ -32,5 +32,5 @@
   ],
   "license": "MIT",
   "source_revision": "api-sha256:afc3b2fba9ee5025ad6f7e5646f786e8194ae8d102d97fe2b0c39dbb5bf576d6",
-  "acquisition": "local generated API JSON"
+  "acquisition": "local API JSON"
 }
