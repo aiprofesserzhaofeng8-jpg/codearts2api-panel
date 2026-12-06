@@ -42,6 +42,7 @@ type accountRetryDriver struct {
 	fn             func(context.Context, *accounts.Account) error
 	session, model string
 	plan           *groupModelPlan
+	retriedEmpty   bool
 }
 
 func (d *accountRetryDriver) Acquire(ctx context.Context, tried map[string]bool) (gateway.RetryAttempt, error) {
@@ -94,6 +95,18 @@ func (d *accountRetryDriver) Canceled(a gateway.RetryAttempt) {
 }
 
 func (d *accountRetryDriver) Failed(a gateway.RetryAttempt, err error) gateway.RetryDecision {
+	var empty *provider.EmptyCompletion
+	if errors.As(err, &empty) {
+		// An empty turn says nothing about the health of this account/model.
+		// Re-enter normal admission at most once, using the existing attempt
+		// budget. A reported charge stays with this attempt.
+		usage := requestUsage(a.Context)
+		if d.retriedEmpty || usage.InputTokens > 0 || usage.OutputTokens > 0 {
+			return gateway.RetryDecision{Stop: true}
+		}
+		d.retriedEmpty = true
+		return gateway.RetryDecision{Backoff: true}
+	}
 	if egress.Failure(err) != nil {
 		d.s.Store.ForgetSession(d.session, a.Account.ID)
 		return gateway.RetryDecision{Exclude: true}

@@ -205,15 +205,16 @@ func Encode(r provider.Request, codex bool, providerName string) (any, error) {
 }
 
 type responseTool struct {
-	ID, Name, Args string
-	Index          int
-	Done           bool
+	ID, Name string
+	Args     strings.Builder
+	Index    int
+	Done     bool
 }
 
 func Decode(ctx context.Context, r io.Reader, model, providerName string, emit func([]byte) error) error {
 	c := providerhttp.Chunks{Model: model, Emit: emit}
 	tools := map[string]*responseTool{}
-	observed := false
+	texts := newTextReplay(&c, providerName)
 	toolBytes := 0
 	toolStart := func(item map[string]json.RawMessage) (*responseTool, error) {
 		id := providerhttp.Field(item, "id")
@@ -238,7 +239,6 @@ func Decode(ctx context.Context, r io.Reader, model, providerName string, emit f
 			}
 		}
 		tools[id] = t
-		observed = true
 		if e := c.Start(); e != nil {
 			return nil, e
 		}
@@ -246,19 +246,50 @@ func Decode(ctx context.Context, r io.Reader, model, providerName string, emit f
 		return t, e
 	}
 	appendArgs := func(t *responseTool, part string) error {
-		if t == nil || t.Done || len(t.Args)+len(part) > 4<<20 || toolBytes+len(part) > 8<<20 {
+		if t == nil || t.Done || t.Args.Len()+len(part) > 4<<20 || toolBytes+len(part) > 8<<20 {
 			return providerhttp.InvalidResponseEvent(providerName)
 		}
-		t.Args += part
+		t.Args.WriteString(part)
 		toolBytes += len(part)
 		return c.Send(map[string]any{"tool_calls": []any{map[string]any{"index": t.Index, "function": map[string]string{"arguments": part}}}}, nil)
 	}
-	validate := func(t *responseTool) error {
-		var o map[string]json.RawMessage
-		if t == nil || json.Unmarshal([]byte(t.Args), &o) != nil || o == nil {
+	syncArgs := func(t *responseTool, raw json.RawMessage) error {
+		if t == nil {
 			return providerhttp.InvalidResponseEvent(providerName)
 		}
-		t.Done = true
+		if len(raw) == 0 {
+			return nil
+		}
+		var full string
+		if json.Unmarshal(raw, &full) != nil {
+			return providerhttp.InvalidResponseEvent(providerName)
+		}
+		suffix, ok := strings.CutPrefix(full, t.Args.String())
+		if !ok {
+			return providerhttp.InvalidResponseEvent(providerName)
+		}
+		if suffix != "" {
+			return appendArgs(t, suffix)
+		}
+		return nil
+	}
+	snapshot := func(item map[string]json.RawMessage, index int) error {
+		switch providerhttp.Field(item, "type") {
+		case "message", "reasoning":
+			return texts.snapshot(item, index)
+		case "function_call":
+			if _, e := texts.bind(providerhttp.Field(item, "id"), index); e != nil {
+				return e
+			}
+			t, e := toolStart(item)
+			if e != nil {
+				return e
+			}
+			if e = syncArgs(t, item["arguments"]); e != nil {
+				return e
+			}
+			t.Done = true
+		}
 		return nil
 	}
 	return providerhttp.SSE(ctx, r, providerName, func(event string, b []byte) error {
@@ -279,27 +310,31 @@ func Decode(ctx context.Context, r io.Reader, model, providerName string, emit f
 			if json.Unmarshal(o["response"], &response) == nil {
 				c.ID = providerhttp.Field(response, "id")
 			}
-		case "response.output_text.delta", "response.refusal.delta", "response.reasoning_summary_text.delta", "response.reasoning_text.delta":
-			text := providerhttp.Field(o, "delta")
-			if text == "" {
-				return nil
+		case "response.output_text.delta", "response.refusal.delta", "response.reasoning_summary_text.delta", "response.reasoning_text.delta",
+			"response.output_text.done", "response.refusal.done", "response.reasoning_summary_text.done", "response.reasoning_text.done":
+			parts := strings.Split(typ, ".")
+			kind := parts[1]
+			partKey := "content_index"
+			if parts[1] == "reasoning_summary_text" {
+				kind = "summary_text"
+				partKey = "summary_index"
 			}
-			observed = true
-			key := "content"
-			if typ == "response.refusal.delta" {
-				key = "refusal"
+			full := parts[2] == "done"
+			field := "delta"
+			if full {
+				field = "text"
+				if kind == "refusal" {
+					field = "refusal"
+				}
 			}
-			if strings.Contains(typ, "reasoning") {
-				key = "reasoning_content"
-			}
-			if e := c.Start(); e != nil {
-				return e
-			}
-			return c.Send(map[string]string{key: text}, nil)
+			return texts.write(providerhttp.Field(o, "item_id"), eventIndex(o["output_index"], -1), eventIndex(o[partKey], 0), kind, providerhttp.Field(o, field), full)
 		case "response.output_item.added":
 			var item map[string]json.RawMessage
 			if json.Unmarshal(o["item"], &item) != nil {
 				return providerhttp.InvalidResponseEvent(providerName)
+			}
+			if _, err := texts.bind(providerhttp.Field(item, "id"), eventIndex(o["output_index"], -1)); err != nil {
+				return err
 			}
 			if providerhttp.Field(item, "type") == "function_call" {
 				_, e := toolStart(item)
@@ -312,35 +347,16 @@ func Decode(ctx context.Context, r io.Reader, model, providerName string, emit f
 			if t == nil {
 				return providerhttp.InvalidResponseEvent(providerName)
 			}
-			full := providerhttp.Field(o, "arguments")
-			if full != "" && t.Args == "" {
-				if e := appendArgs(t, full); e != nil {
-					return e
-				}
-			} else if full != "" && full != t.Args {
-				return providerhttp.InvalidResponseEvent(providerName)
+			if err := syncArgs(t, o["arguments"]); err != nil {
+				return err
 			}
-			return validate(t)
+			t.Done = true
 		case "response.output_item.done":
 			var item map[string]json.RawMessage
 			if json.Unmarshal(o["item"], &item) != nil {
 				return providerhttp.InvalidResponseEvent(providerName)
 			}
-			if providerhttp.Field(item, "type") == "function_call" {
-				t, e := toolStart(item)
-				if e != nil {
-					return e
-				}
-				full := providerhttp.Field(item, "arguments")
-				if t.Args == "" && full != "" {
-					if e = appendArgs(t, full); e != nil {
-						return e
-					}
-				} else if full != "" && full != t.Args {
-					return providerhttp.InvalidResponseEvent(providerName)
-				}
-				return validate(t)
-			}
+			return snapshot(item, eventIndex(o["output_index"], -1))
 		case "response.completed", "response.incomplete":
 			var response map[string]json.RawMessage
 			if json.Unmarshal(o["response"], &response) != nil || response == nil || len(response["error"]) > 0 && string(response["error"]) != "null" {
@@ -350,67 +366,18 @@ func Decode(ctx context.Context, r io.Reader, model, providerName string, emit f
 			if typ == "response.completed" && status != "completed" || typ == "response.incomplete" && status != "incomplete" {
 				return providerhttp.InvalidResponseEvent(providerName)
 			}
-			if !observed {
+			if raw := response["output"]; len(raw) > 0 {
 				var output []map[string]json.RawMessage
-				if json.Unmarshal(response["output"], &output) != nil {
+				if json.Unmarshal(raw, &output) != nil {
 					return providerhttp.InvalidResponseEvent(providerName)
 				}
-				for _, item := range output {
-					switch providerhttp.Field(item, "type") {
-					case "function_call":
-						t, e := toolStart(item)
-						if e != nil {
-							return e
-						}
-						if e = appendArgs(t, providerhttp.Field(item, "arguments")); e != nil {
-							return e
-						}
-						if e = validate(t); e != nil {
-							return e
-						}
-					case "message", "reasoning":
-						key := "content"
-						partsKey := "content"
-						if providerhttp.Field(item, "type") == "reasoning" {
-							key = "reasoning_content"
-							partsKey = "summary"
-						}
-						var parts []map[string]json.RawMessage
-						if json.Unmarshal(item[partsKey], &parts) != nil {
-							return providerhttp.InvalidResponseEvent(providerName)
-						}
-						for _, part := range parts {
-							text := providerhttp.Field(part, "text")
-							k := key
-							if providerhttp.Field(part, "type") == "refusal" {
-								text = providerhttp.Field(part, "refusal")
-								k = "refusal"
-							}
-							if text != "" {
-								observed = true
-								if e := c.Start(); e != nil {
-									return e
-								}
-								if e := c.Send(map[string]string{k: text}, nil); e != nil {
-									return e
-								}
-							}
-						}
+				for i, item := range output {
+					if err := snapshot(item, i); err != nil {
+						return err
 					}
 				}
-			}
-			if !observed {
-				return providerhttp.InvalidResponseEvent(providerName)
 			}
 			finish := "stop"
-			if len(tools) > 0 {
-				finish = "tool_calls"
-				for _, t := range tools {
-					if !t.Done {
-						return providerhttp.InvalidResponseEvent(providerName)
-					}
-				}
-			}
 			if typ == "response.incomplete" {
 				var detail map[string]json.RawMessage
 				_ = json.Unmarshal(response["incomplete_details"], &detail)
@@ -422,6 +389,23 @@ func Decode(ctx context.Context, r io.Reader, model, providerName string, emit f
 				default:
 					return providerhttp.InvalidResponseEvent(providerName)
 				}
+			}
+			if typ == "response.completed" {
+				if texts.size == 0 && len(tools) == 0 {
+					return providerhttp.InvalidResponseEvent(providerName)
+				}
+				if len(tools) > 0 {
+					for _, t := range tools {
+						args := strings.TrimSpace(t.Args.String())
+						if !t.Done || len(args) == 0 || args[0] != '{' || !json.Valid([]byte(args)) {
+							return providerhttp.InvalidResponseEvent(providerName)
+						}
+					}
+					finish = "tool_calls"
+				}
+			}
+			if e := c.Start(); e != nil {
+				return e
 			}
 			if u := response["usage"]; len(u) > 0 && string(u) != "null" {
 				var usage struct {

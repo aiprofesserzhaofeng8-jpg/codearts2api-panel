@@ -14,6 +14,25 @@ import (
 
 func Decode(ctx context.Context, reader io.Reader, name, model string, emit func([]byte) error) error {
 	chunks := providerhttp.Chunks{Model: model, Emit: emit}
+	var pendingUsage map[string]any
+	sendUsage := func(usage map[string]any) error {
+		b, err := json.Marshal(map[string]any{"id": chunks.ID, "object": "chat.completion.chunk", "model": model, "choices": []any{}, "usage": usage})
+		if err != nil {
+			return err
+		}
+		return emit(b)
+	}
+	start := func() error {
+		if e := chunks.Start(); e != nil {
+			return e
+		}
+		if pendingUsage != nil {
+			e := sendUsage(pendingUsage)
+			pendingUsage = nil
+			return e
+		}
+		return nil
+	}
 	seen := false
 	toolIndex := 0
 	return providerhttp.SSE(ctx, reader, name, func(event string, data []byte) error {
@@ -73,14 +92,14 @@ func Decode(ctx context.Context, reader io.Reader, name, model string, emit func
 		default:
 			return providerhttp.Broken(name)
 		}
-		if err := chunks.Start(); err != nil {
-			return err
-		}
 		for _, p := range candidate.Content.Parts {
 			if len(p.Inline) > 0 {
 				return providerhttp.Invalid(name, "CLI 生成的媒体输出尚未接入")
 			}
 			if p.Text != "" {
+				if err := start(); err != nil {
+					return err
+				}
 				key := "content"
 				if p.Thought {
 					key = "reasoning_content"
@@ -96,6 +115,9 @@ func Decode(ctx context.Context, reader io.Reader, name, model string, emit func
 				}
 				if p.Call.Name == "" || !json.Valid(p.Call.Args) || !strings.HasPrefix(strings.TrimSpace(string(p.Call.Args)), "{") {
 					return providerhttp.Broken(name)
+				}
+				if err := start(); err != nil {
+					return err
 				}
 				call := map[string]any{"index": toolIndex, "id": fmt.Sprintf("%s-tool-%d", chunks.ID, toolIndex), "type": "function", "function": map[string]string{"name": p.Call.Name, "arguments": string(p.Call.Args)}}
 				if p.Signature != "" {
@@ -114,27 +136,25 @@ func Decode(ctx context.Context, reader io.Reader, name, model string, emit func
 			}
 			output := *u.Output + u.Thought
 			usage := map[string]any{"prompt_tokens": *u.Input, "completion_tokens": output, "total_tokens": *u.Input + output, "prompt_tokens_details": map[string]int64{"cached_tokens": u.Cached}, "completion_tokens_details": map[string]int64{"reasoning_tokens": u.Thought}}
-			b, _ := json.Marshal(map[string]any{"id": chunks.ID, "object": "chat.completion.chunk", "model": model, "choices": []any{}, "usage": usage})
-			if err := emit(b); err != nil {
+
+			if !chunks.Started {
+				pendingUsage = usage
+			} else if err := sendUsage(usage); err != nil {
 				return err
 			}
 		}
 		if candidate.Finish != "" {
-			if !seen {
+			if !seen && candidate.Finish != "MAX_TOKENS" {
 				return providerhttp.Broken(name)
 			}
 			finish := "stop"
-			switch candidate.Finish {
-			case "STOP":
-				if toolIndex > 0 {
-					finish = "tool_calls"
-				}
-			case "MAX_TOKENS":
+			if candidate.Finish == "MAX_TOKENS" {
 				finish = "length"
-			case "SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII":
-				return &provider.Error{Status: 400, ContentBlocked: true, Message: name + " 拦截了响应内容"}
-			default:
-				return providerhttp.Broken(name)
+			} else if toolIndex > 0 {
+				finish = "tool_calls"
+			}
+			if err := start(); err != nil {
+				return err
 			}
 			if err := chunks.Send(map[string]any{}, finish); err != nil {
 				return err

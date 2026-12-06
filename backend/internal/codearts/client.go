@@ -3,6 +3,7 @@ package codearts
 import (
 	"bufio"
 	"bytes"
+	"codearts2api/internal/chatwire"
 	"codearts2api/internal/egress"
 	"context"
 	"encoding/json"
@@ -302,7 +303,7 @@ func (c *Client) FetchBuiltinModels(ctx context.Context, sess *Session) ([]Built
 //
 // 上游返回标准 OpenAI SSE（data: {chat.completion.chunk}），
 // 因此这里只做「拆包 + 错误识别」，不做任何协议转换。
-func (c *Client) ChatStream(ctx context.Context, sess *Session, model string, body []byte, onChunk func([]byte) error) error {
+func (c *Client) ChatStream(ctx context.Context, sess *Session, model string, body []byte, onChunk func([]byte) error) (streamErr error) {
 	h := c.baseHeaders(sess, model)
 	resp, err := c.do(ctx, sess, http.MethodPost, SnapHost, ChatPath, body, h)
 	if err != nil {
@@ -315,15 +316,15 @@ func (c *Client) ChatStream(ctx context.Context, sess *Session, model string, bo
 		return &UpstreamError{Status: resp.StatusCode, Message: truncate(sessionErrorText(string(raw), sess), 600)}
 	}
 
-	finished := map[int]bool{}
+	invalidFrame := func() error {
+		return &UpstreamError{Status: 502, Message: "上游流缺少有效内容或结束原因，或工具调用不完整"}
+	}
+	gate := chatwire.NewStream(onChunk, invalidFrame)
+	defer gate.Finish(&streamErr)
+	gate.AllowEmptyArguments = true
 	validateEnd := func() error {
-		if len(finished) == 0 {
-			return &UpstreamError{Status: 502, Message: "上游流未包含有效回答或结束原因"}
-		}
-		for _, done := range finished {
-			if !done {
-				return &UpstreamError{Status: 502, Message: "上游流提前中断，缺少 finish_reason"}
-			}
+		if !gate.End(false) {
+			return gate.EndFailure(invalidFrame())
 		}
 		return nil
 	}
@@ -345,22 +346,17 @@ func (c *Client) ChatStream(ctx context.Context, sess *Session, model string, bo
 			return validateEnd()
 		}
 		var frame struct {
-			Choices []struct {
-				Index  int    `json:"index"`
-				Finish string `json:"finish_reason"`
-			} `json:"choices"`
+			Choices   []chatwire.Choice `json:"choices"`
+			ErrorCode string            `json:"error_code"`
+			ErrorMsg  string            `json:"error_msg"`
 		}
 		if json.Unmarshal(payload, &frame) != nil {
 			return &UpstreamError{Status: 502, Message: "上游流包含无效 JSON"}
 		}
-		for _, choice := range frame.Choices {
-			if choice.Finish != "" {
-				finished[choice.Index] = true
-			} else if _, seen := finished[choice.Index]; !seen {
-				finished[choice.Index] = false
-			}
+		if msg, status, bad := classifyBusinessErrorFields(frame.ErrorCode, frame.ErrorMsg); bad {
+			return UpstreamBusinessError(status, msg)
 		}
-		if err := onChunk(payload); err != nil {
+		if err := gate.Chunk(payload, frame.Choices); err != nil {
 			return err
 		}
 	}

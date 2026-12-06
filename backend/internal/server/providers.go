@@ -115,6 +115,8 @@ func (s *Server) providerAccountError(ctx context.Context, acct *accounts.Accoun
 		}
 		if p.Status == 429 {
 			s.Store.MarkModelRateLimited(acct.ID, model, p.Error(), cooldown)
+		} else if acct.ProviderID() == provider.Kiro && p.Status == 502 && (p.Code == "kiro_invalid_stream" || p.Code == "kiro_invalid_state") {
+			s.Store.MarkModelStreamCooldown(acct.ID, model, p.Error(), cooldown)
 		} else {
 			s.Store.MarkModelResult(acct.ID, model, false, p.Error(), cooldown)
 		}

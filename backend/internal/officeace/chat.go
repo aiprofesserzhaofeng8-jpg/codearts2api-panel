@@ -2,6 +2,7 @@ package officeace
 
 import (
 	"bytes"
+	"codearts2api/internal/chatwire"
 	"codearts2api/internal/egress"
 	"context"
 	"encoding/json"
@@ -21,7 +22,7 @@ func quirksFor(model string) bool {
 	return strings.HasPrefix(m, "glm-5.3") || strings.HasPrefix(m, "glm-5-test")
 }
 
-func (c *Client) Stream(ctx context.Context, raw json.RawMessage, r provider.Request, emit func([]byte) error) error {
+func (c *Client) Stream(ctx context.Context, raw json.RawMessage, r provider.Request, emit func([]byte) error) (streamErr error) {
 	norm, _, err := c.Normalize(raw)
 	if err != nil {
 		return err
@@ -122,14 +123,15 @@ func (c *Client) Stream(ctx context.Context, raw json.RawMessage, r provider.Req
 		return providerhttp.Broken("OfficeAce")
 	}
 
-	seen := false
-	finished := false
+	invalidFrame := func() error { return providerhttp.Broken("OfficeAce") }
+	gate := chatwire.NewStream(emit, invalidFrame)
+	defer gate.Finish(&streamErr)
 
 	return providerhttp.SSE(ctx, resp.Body, "OfficeAce", func(event string, b []byte) error {
 		trimmed := strings.TrimSpace(string(b))
 		if trimmed == "[DONE]" {
-			if !seen || !finished {
-				return providerhttp.Broken("OfficeAce")
+			if !gate.End(false) {
+				return gate.EndFailure(providerhttp.Broken("OfficeAce"))
 			}
 			return providerhttp.End
 		}
@@ -144,35 +146,18 @@ func (c *Client) Stream(ctx context.Context, raw json.RawMessage, r provider.Req
 			return parseChunkError(errRaw)
 		}
 
-		var choices []struct {
-			Index  int                        `json:"index"`
-			Delta  map[string]json.RawMessage `json:"delta"`
-			Finish *string                    `json:"finish_reason"`
+		var choices []chatwire.Choice
+		if json.Unmarshal(chunk["choices"], &choices) != nil {
+			return invalidFrame()
 		}
-		if err := json.Unmarshal(chunk["choices"], &choices); err != nil {
-			return providerhttp.Broken("OfficeAce")
-		}
-
 		if len(choices) == 0 {
-			// Usage chunk
-			if !seen || len(chunk["usage"]) == 0 || string(chunk["usage"]) == "null" {
-				return providerhttp.Broken("OfficeAce")
+			if len(chunk["usage"]) == 0 || string(chunk["usage"]) == "null" {
+				return invalidFrame()
 			}
-		} else {
-			if len(choices) != 1 || choices[0].Index != 0 {
-				return providerhttp.Broken("OfficeAce")
-			}
-			ch := choices[0]
-			if finished || ch.Delta == nil && (ch.Finish == nil || *ch.Finish == "") {
-				return providerhttp.Broken("OfficeAce")
-			}
-			seen = true
-			if ch.Finish != nil && *ch.Finish != "" {
-				finished = true
-			}
+		} else if len(choices) != 1 || choices[0].Index != 0 {
+			return invalidFrame()
 		}
-
-		return emit(b)
+		return gate.Chunk(b, choices)
 	})
 }
 

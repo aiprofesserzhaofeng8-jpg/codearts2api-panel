@@ -196,7 +196,7 @@ func TestBinaryStreamPreservesToolsRefusalUsageAndRejectsDamage(t *testing.T) {
 	}
 	stream = append(stream, eventFrame("meteringEvent", `{"usage":0.5,"inputTokens":12,"outputTokens":4,"cacheReadInputTokens":3}`)...)
 	var chunks [][]byte
-	e := convertStream(t.Context(), bytes.NewReader(stream), "kiro/us-east-1/test", func(b []byte) error { chunks = append(chunks, b); return nil })
+	e := (&streamReport{}).convertStream(t.Context(), bytes.NewReader(stream), "kiro/us-east-1/test", func(b []byte) error { chunks = append(chunks, b); return nil })
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -226,7 +226,7 @@ func TestBinaryStreamPreservesToolsRefusalUsageAndRejectsDamage(t *testing.T) {
 				b = frameWithHeaders(map[string]string{":message-type": "exception", ":exception-type": "throttlingException"}, `{"message":"private token must not leak"}`)
 			}
 			var output [][]byte
-			e := convertStream(t.Context(), bytes.NewReader(b), "test", func(b []byte) error { output = append(output, b); return nil })
+			e := (&streamReport{}).convertStream(t.Context(), bytes.NewReader(b), "test", func(b []byte) error { output = append(output, b); return nil })
 			if e == nil || strings.Contains(string(bytes.Join(output, nil)), `"finish_reason":"stop"`) {
 				t.Fatal("damaged stream reported success")
 			}
@@ -237,11 +237,11 @@ func TestBinaryStreamPreservesToolsRefusalUsageAndRejectsDamage(t *testing.T) {
 	}
 	creditOnly := append(eventFrame("assistantResponseEvent", `{"content":"ok"}`), eventFrame("meteringEvent", `{"usage":1.5}`)...)
 	var output [][]byte
-	if e := convertStream(t.Context(), bytes.NewReader(creditOnly), "test", func(b []byte) error { output = append(output, b); return nil }); e != nil || strings.Contains(string(bytes.Join(output, nil)), `"usage"`) {
+	if e := (&streamReport{}).convertStream(t.Context(), bytes.NewReader(creditOnly), "test", func(b []byte) error { output = append(output, b); return nil }); e != nil || strings.Contains(string(bytes.Join(output, nil)), `"usage"`) {
 		t.Fatal("credits fabricated token usage", e)
 	}
 	sentinel := errors.New("consumer disconnected")
-	if e := convertStream(t.Context(), bytes.NewReader(stream), "test", func([]byte) error { return sentinel }); !errors.Is(e, sentinel) {
+	if e := (&streamReport{}).convertStream(t.Context(), bytes.NewReader(stream), "test", func([]byte) error { return sentinel }); !errors.Is(e, sentinel) {
 		t.Fatal("emit cancellation swallowed")
 	}
 }

@@ -3,6 +3,7 @@ package qoder
 import (
 	"bufio"
 	"bytes"
+	"codearts2api/internal/chatwire"
 	"context"
 	"encoding/json"
 	"errors"
@@ -102,7 +103,7 @@ func normalizeEmptyToolContent(messages []map[string]json.RawMessage) bool {
 	return changed
 }
 
-func (c *Client) Stream(ctx context.Context, raw json.RawMessage, request provider.Request, emit func([]byte) error) error {
+func (c *Client) Stream(ctx context.Context, raw json.RawMessage, request provider.Request, emit func([]byte) error) (streamErr error) {
 	a, err := decode(raw)
 	if err != nil {
 		return err
@@ -126,12 +127,14 @@ func (c *Client) Stream(ctx context.Context, raw json.RawMessage, request provid
 	scanner.Buffer(make([]byte, 65536), 4<<20)
 	event := ""
 	data := []string{}
-	dataSize, finished, observed := 0, false, false
+	dataSize, finished := 0, false
+	gate := chatwire.NewStream(emit, func() error { return failure(502) })
+	defer gate.Finish(&streamErr)
 	flush := func() error {
 		defer func() { event = ""; data = data[:0]; dataSize = 0 }()
 		if event == "finish" {
-			if !observed {
-				return failure(502)
+			if !gate.End(true) {
+				return gate.EndFailure(failure(502))
 			}
 			finished = true
 			return nil
@@ -161,7 +164,7 @@ func (c *Client) Stream(ctx context.Context, raw json.RawMessage, request provid
 		if json.Unmarshal(inner, &chunk) != nil || chunk == nil || len(chunk["error"]) > 0 {
 			return failure(502)
 		}
-		var choices []json.RawMessage
+		var choices []chatwire.Choice
 		if json.Unmarshal(chunk["choices"], &choices) != nil {
 			return failure(502)
 		}
@@ -173,8 +176,7 @@ func (c *Client) Stream(ctx context.Context, raw json.RawMessage, request provid
 		if err != nil {
 			return failure(502)
 		}
-		observed = observed || len(choices) > 0
-		return emit(b)
+		return gate.Chunk(b, choices)
 	}
 	for scanner.Scan() {
 		if err := ctx.Err(); err != nil {

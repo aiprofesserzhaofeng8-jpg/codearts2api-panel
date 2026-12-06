@@ -232,8 +232,11 @@ func (s *Server) streamAnthropic(w http.ResponseWriter, r *http.Request, body []
 		})
 		if err == nil {
 			reason := ""
-			if requestFinish(ctx) == "length" {
+			switch requestFinish(ctx) {
+			case "length":
 				reason = "max_tokens"
+			case "content_filter":
+				reason = "refusal"
 			}
 			if u := currentAttemptUsage(ctx); u.Known {
 				st.inTok = max(0, int(u.InputTokens-u.CachedTokens)-st.cacheWriteTok)

@@ -5,6 +5,7 @@ package workbuddy
 import (
 	"bufio"
 	"bytes"
+	"codearts2api/internal/chatwire"
 	"codearts2api/internal/egress"
 	"codearts2api/internal/provider"
 	"context"
@@ -304,7 +305,7 @@ func (c *Client) Refresh(ctx context.Context, raw json.RawMessage) (json.RawMess
 	}
 	return json.Marshal(a)
 }
-func (c *Client) Stream(ctx context.Context, credentials json.RawMessage, input provider.Request, onChunk func([]byte) error) error {
+func (c *Client) Stream(ctx context.Context, credentials json.RawMessage, input provider.Request, onChunk func([]byte) error) (streamErr error) {
 	a, err := decode(credentials)
 	if err != nil {
 		return err
@@ -344,8 +345,11 @@ func (c *Client) Stream(ctx context.Context, credentials json.RawMessage, input 
 	}
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Buffer(make([]byte, 65536), 8<<20)
-	seen := map[int]bool{}
-	finished := map[int]bool{}
+	gate := chatwire.NewStream(onChunk, func() error {
+		return &provider.Error{Status: 502, Message: "WorkBuddy 响应缺少有效内容或工具调用不完整"}
+	})
+	defer gate.Finish(&streamErr)
+	seen := false
 	done := false
 	var event []string
 	eventBytes := 0
@@ -364,21 +368,13 @@ func (c *Client) Stream(ctx context.Context, credentials json.RawMessage, input 
 			return err
 		}
 		var chunk struct {
-			Choices []struct {
-				Index  int     `json:"index"`
-				Finish *string `json:"finish_reason"`
-			} `json:"choices"`
-			Usage json.RawMessage `json:"usage"`
+			Choices []chatwire.Choice `json:"choices"`
+			Usage   json.RawMessage   `json:"usage"`
 		}
 		if json.Unmarshal(raw, &chunk) != nil {
 			return fmt.Errorf("WorkBuddy 流式数据无效")
 		}
-		for _, ch := range chunk.Choices {
-			seen[ch.Index] = true
-			if ch.Finish != nil && *ch.Finish != "" {
-				finished[ch.Index] = true
-			}
-		}
+		seen = seen || len(chunk.Choices) > 0
 		if len(chunk.Choices) == 0 && len(chunk.Usage) == 0 {
 			return nil
 		}
@@ -386,7 +382,7 @@ func (c *Client) Stream(ctx context.Context, credentials json.RawMessage, input 
 		_ = json.Unmarshal(raw, &obj)
 		obj["model"], _ = json.Marshal(provider.ModelID(provider.WorkBuddy, a.Realm, input.Model))
 		out, _ := json.Marshal(obj)
-		return onChunk(out)
+		return gate.Chunk(out, chunk.Choices)
 	}
 	for scanner.Scan() {
 		line := scanner.Text()
@@ -416,16 +412,18 @@ func (c *Client) Stream(ctx context.Context, credentials json.RawMessage, input 
 	if err := emit(); err != nil {
 		return err
 	}
-	if len(seen) == 0 {
+	if !seen {
 		if !done {
 			return provider.NewTransportError("WorkBuddy", io.ErrUnexpectedEOF)
 		}
 		return fmt.Errorf("WorkBuddy 返回空响应")
 	}
-	for i := range seen {
-		if !finished[i] {
-			return provider.NewTransportError("WorkBuddy", io.ErrUnexpectedEOF)
+	if !gate.End(false) {
+		err := provider.NewTransportError("WorkBuddy", io.ErrUnexpectedEOF)
+		if done {
+			return gate.EndFailure(err)
 		}
+		return err
 	}
 	return nil
 }
