@@ -9,7 +9,7 @@ import tempfile
 
 root = Path(__file__).resolve().parents[1]
 go = os.environ.get("CODEARTS_GO_BIN", "go")
-baseline = "f452bc3"
+baseline = "5a70ca1"  # Source snapshot of v0.5.6-local.20261205224616.
 writer = """
 func TestWriteHealthFixture(t *testing.T) {
  s,err:=Open(os.Getenv("HEALTH_FIXTURE"));if err!=nil{t.Fatal(err)}

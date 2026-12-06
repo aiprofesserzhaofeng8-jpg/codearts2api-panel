@@ -1,5 +1,7 @@
 # WorkBuddy 发布分支验收
 
+本文记录来源分支。生产快照重建与本地发布包的验收见[生产线验收](LIVE-WORKBUDDY-2026-12-06.md)。
+
 分支 `release/workbuddy-health`，worktree `/tmp/wb-release`，基线 `f452bc3`，schema 17。此次只在隔离环境验证，未部署，未调用真实上游。[129 个文件的归属、排除项和各提交文件列表](WORKBUDDY-RELEASE-INVENTORY-2026-12-06.md)
 
 四个实现提交依次为 `faf73df`（批次 1、2）、`36e9033`（批次 3）、`639cf8f`（批次 6）和 `06842fd`（桥接）。文档单独提交以记录这四个不可变版本。基线与第三个提交之间的 Responses 桥接包完全相同，第四个提交的补丁已在基线索引上通过独立应用检查。
