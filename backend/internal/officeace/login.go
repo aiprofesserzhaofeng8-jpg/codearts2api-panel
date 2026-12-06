@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"codearts2api/internal/egress"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"codearts2api/internal/provider"
@@ -17,6 +19,10 @@ import (
 )
 
 type loginSession struct {
+	mu           sync.Mutex
+	submitted    bool
+	codeDigest   [sha256.Size]byte
+	result       json.RawMessage
 	ID           string
 	State        string
 	CodeVerifier string
@@ -107,44 +113,121 @@ func (c *Client) ReleaseLogin(state string) {
 // CheckLogin polls the cloud auth endpoint /v1/claw/auth/code?state=<state>.
 // Returns ready=false when pending (202), exchanges code at STS once 200 is returned.
 func (c *Client) CheckLogin(ctx context.Context, scope, state string) (json.RawMessage, bool, error) {
-	c.loginMu.Lock()
-	s, ok := c.logins[state]
-	c.loginMu.Unlock()
+	return c.CheckCallback(ctx, scope, state, "")
+}
 
-	if !ok || time.Now().After(s.Expires) {
+func (c *Client) CheckCallback(ctx context.Context, scope, state, input string) (json.RawMessage, bool, error) {
+	c.loginMu.Lock()
+	s := c.logins[state]
+	c.loginMu.Unlock()
+	if s == nil {
 		return nil, false, invalid("OfficeAce 授权已失效或过期，请重新生成链接")
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !time.Now().Before(s.Expires) {
+		return nil, false, invalid("OfficeAce 授权已失效或过期，请重新生成链接")
+	}
+	var code string
+	var err error
+	if input != "" {
+		code, err = c.callbackCode(state, input)
+	} else if !s.submitted {
+		code, err = c.pollCode(ctx, s)
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	if s.submitted {
+		if code != "" && sha256.Sum256([]byte(code)) != s.codeDigest {
+			return nil, false, provider.ErrLoginCallbackConflict
+		}
+		if s.result == nil {
+			return nil, false, invalid("授权码已提交但未取得凭据，请重新生成登录链接")
+		}
+		return bytes.Clone(s.result), true, nil
+	}
+	if code == "" {
+		return nil, false, nil
+	}
+	// A timeout can occur after STS has consumed the code.
+	s.submitted = true
+	s.codeDigest = sha256.Sum256([]byte(code))
+	s.result, err = c.finishLogin(ctx, s, code)
+	if err != nil {
+		return nil, false, err
+	}
+	return bytes.Clone(s.result), true, nil
+}
 
+func (c *Client) callbackCode(state, input string) (string, error) {
+	base, err := url.Parse(c.CloudBase)
+	if err != nil {
+		return "", invalid("OfficeAce 云端地址无效")
+	}
+	hint := invalid("请粘贴本次授权停留在 " + base.Host + AuthCallbackPath + " 的完整地址")
+	u, err := url.Parse(input)
+	if err != nil || u.Scheme != "https" || !strings.EqualFold(u.Host, base.Host) || u.EscapedPath() != AuthCallbackPath || u.User != nil || strings.Contains(input, "#") {
+		return "", hint
+	}
+	q, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		return "", hint
+	}
+	for _, values := range q {
+		if len(values) != 1 {
+			return "", hint
+		}
+	}
+	if q.Get("state") != state {
+		return "", hint
+	}
+	if q.Has("error") || q.Has("error_description") {
+		return "", invalid("华为云授权失败，请重新生成登录链接")
+	}
+	code := q.Get("code")
+	if len(code) == 0 || len(code) > 512 {
+		return "", hint
+	}
+	for i := 0; i < len(code); i++ {
+		if code[i] < 0x20 || code[i] > 0x7e {
+			return "", hint
+		}
+	}
+	return code, nil
+}
+
+func (c *Client) pollCode(ctx context.Context, s *loginSession) (string, error) {
 	codeURL := fmt.Sprintf("%s%s?state=%s", c.CloudBase, AuthCodePath, url.QueryEscape(s.State))
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, codeURL, nil)
 	if err != nil {
-		return nil, false, err
+		return "", err
 	}
 	req.Header.Set("Accept", "application/json")
 
 	resp, err := egress.Do(c.HTTP, req)
 	if err != nil {
 		if ctx.Err() != nil {
-			return nil, false, ctx.Err()
+			return "", ctx.Err()
 		}
-		return nil, false, provider.NewTransportError("OfficeAce", err)
+		return "", provider.NewTransportError("OfficeAce", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode == 202 {
 		// Not ready yet
-		return nil, false, nil
+		return "", nil
 	}
 	if resp.StatusCode == 404 {
-		return nil, false, invalid("授权码已过期或未知 state，请重新发起登录")
+		return "", invalid("授权码已过期或未知 state，请重新发起登录")
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, false, providerhttp.Failure("OfficeAce", resp.StatusCode)
+		return "", providerhttp.Failure("OfficeAce", resp.StatusCode)
 	}
 
 	bodyBytes, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return nil, false, err
+		return "", err
 	}
 
 	var codeResp struct {
@@ -154,14 +237,10 @@ func (c *Client) CheckLogin(ctx context.Context, scope, state string) (json.RawM
 		ErrorMsg          string `json:"error_msg"`
 	}
 	if err := json.Unmarshal(bodyBytes, &codeResp); err != nil {
-		return nil, false, providerhttp.Broken("OfficeAce")
+		return "", providerhttp.Broken("OfficeAce")
 	}
 	if codeResp.Error != "" || codeResp.ErrorMsg != "" {
-		msg := codeResp.ErrorMsg
-		if msg == "" {
-			msg = codeResp.Error
-		}
-		return nil, false, invalid("授权失败：" + msg)
+		return "", invalid("云端授权失败，请重新生成登录链接")
 	}
 
 	code := codeResp.Code
@@ -169,13 +248,17 @@ func (c *Client) CheckLogin(ctx context.Context, scope, state string) (json.RawM
 		code = codeResp.AuthorizationCode
 	}
 	if code == "" {
-		return nil, false, invalid("云端未返回授权码")
+		return "", invalid("云端未返回授权码")
 	}
 
+	return code, nil
+}
+
+func (c *Client) finishLogin(ctx context.Context, s *loginSession, code string) (json.RawMessage, error) {
 	// Exchange code for STS credentials
 	cred, err := c.exchangeCode(ctx, s, code)
 	if err != nil {
-		return nil, false, fmt.Errorf("换取凭据失败：%w", err)
+		return nil, fmt.Errorf("换取凭据失败：%w", err)
 	}
 
 	// Fetch model info (model_app_key / secret / maas_base_url)
@@ -191,15 +274,15 @@ func (c *Client) CheckLogin(ctx context.Context, scope, state string) (json.RawM
 
 	raw, err := json.Marshal(cred)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 
 	normalized, _, err := c.Normalize(raw)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 
-	return normalized, true, nil
+	return normalized, nil
 }
 
 func (c *Client) fetchState(ctx context.Context) (string, error) {
@@ -305,14 +388,7 @@ func (c *Client) exchangeCode(ctx context.Context, s *loginSession, code string)
 		creds = env.Result.Credentials
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 || creds == nil || creds.AccessKeyID == "" {
-		msg := env.ErrorDescription
-		if msg == "" {
-			msg = env.Error
-		}
-		if msg == "" {
-			msg = fmt.Sprintf("HTTP %d", resp.StatusCode)
-		}
-		return Credentials{}, fmt.Errorf("换取凭据失败：%s", msg)
+		return Credentials{}, fmt.Errorf("华为云未返回有效凭据（HTTP %d），请重新生成登录链接", resp.StatusCode)
 	}
 
 	refreshToken := env.RefreshToken

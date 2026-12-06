@@ -126,9 +126,15 @@ func TestTraeToolOutputConversionAcrossProtocols(t *testing.T) {
 }
 func TestTraeCallbackPreviewConfirmCancelAndReplay(t *testing.T) {
 	profiles := 0
+	failFirstProfile := true
 	s, _, _ := nativeTraeServer(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != trae.UserPath {
 			t.Error("unexpected upstream endpoint")
+		}
+		if failFirstProfile {
+			failFirstProfile = false
+			w.WriteHeader(503)
+			return
 		}
 		profiles++
 		io.WriteString(w, `{"Result":{"UserID":"trae-user","ScreenName":"Trae verified"}}`)
@@ -153,6 +159,10 @@ func TestTraeCallbackPreviewConfirmCancelAndReplay(t *testing.T) {
 	}
 	if w := check(callback + "?" + q.Encode() + "&device_id=9999999999999999"); w.Code < 400 || profiles != 0 {
 		t.Fatal("callback accepted an unrelated device")
+	}
+	failed := check(callback + "?" + q.Encode())
+	if failed.Code != 502 || !strings.Contains(failed.Body.String(), "upstream_error") {
+		t.Fatal("Trae profile error did not return 502")
 	}
 	w := check(callback + "?" + q.Encode())
 	if w.Code != 200 || strings.Contains(w.Body.String(), "private-login-token") {
