@@ -17,7 +17,8 @@ const (
 	Service            = "apic"
 	DefaultCloudBase   = "https://agentarts.cn-southwest-2.myhuaweicloud.com"
 	DefaultAuthBase    = "https://auth.huaweicloud.com"
-	DefaultRedirectURI = "https://agentarts.cn-southwest-2.myhuaweicloud.com/v1/claw/auth/callback"
+	AuthCallbackPath   = "/v1/claw/auth/callback"
+	DefaultRedirectURI = DefaultCloudBase + AuthCallbackPath
 	DefaultTokenURL    = "https://sts.cn-north-4.myhuaweicloud.com/v1/oauth2/tokens"
 	DefaultSubBase     = "https://officeace.cn-southwest-2.huaweicloud-agentarts.com"
 	DefaultMaaSBase    = "https://api.modelarts-maas.com"

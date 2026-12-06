@@ -352,8 +352,8 @@ export function selectProvider(name) {
     domState.$("#providerTraeDevice").classList.toggle("hidden", name !== "trae");
     domState.$("#providerTeleAgentHelper").classList.toggle("hidden", name !== "teleagent");
     domState.$("#providerBrowserSteps").textContent = name === "awsquick" ? tr("在面板所在电脑的浏览器打开 AWS Quick 授权链接。完成后点击检查授权，再确认保存。") : name === "mobileclaw" ? tr("生成二维码或复制登录链接 → 使用手机蜂窝网络确认 → 自动显示账号预览 → 确认保存。无需粘贴回调地址。") : name === "teleagent" ? tr("点击浏览器登录 → 完成官方认证 → 自动显示账号预览 → 确认保存。") : tr("在官方页面完成登录，返回这里检查账号信息。");
-    domState.$("#providerLoginCallback").type = name === "trae" || name === "teleagent" ? "password" : "text";
-    domState.$("#providerLoginCallback").parentElement.classList.toggle("hidden", ["qoder", "kiro", "teleagent", "mobileclaw", "officeace", "awsquick"].includes(name));
+    domState.$("#providerLoginCallback").type = ["trae", "teleagent", "officeace"].includes(name) ? "password" : "text";
+    domState.$("#providerLoginCallback").parentElement.classList.toggle("hidden", ["qoder", "kiro", "teleagent", "mobileclaw", "awsquick"].includes(name));
     domState.$("#providerLoginURL").parentElement.classList.toggle("hidden", name === "teleagent");
     domState.$("#providerLoginStart").textContent = name === "teleagent" ? tr("浏览器登录") : tr("生成登录链接");
     domState.$("#providerLoginCopy").classList.toggle("hidden", name === "teleagent");

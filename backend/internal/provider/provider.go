@@ -5,6 +5,7 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -160,6 +161,9 @@ type BrowserLogin interface {
 type DeviceBrowserLogin interface {
 	BeginLoginWithDevice(context.Context, string, string, string) (Login, error)
 }
+
+// ErrLoginCallbackConflict identifies an attempt to replace a submitted authorization code.
+var ErrLoginCallbackConflict = errors.New("本次授权已提交过其他授权码；如兑换失败，请重新生成登录链接")
 
 // CallbackLogin supports providers that return credentials to a browser's
 // loopback redirect instead of a remotely pollable device state.

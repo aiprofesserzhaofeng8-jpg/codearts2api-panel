@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/url"
 	"strings"
 	"sync"
@@ -232,6 +233,9 @@ func (s *ProviderLogins) check(ctx context.Context, body ProviderLoginRequest, a
 		} else {
 			login := adapter.(provider.BrowserLogin)
 			raw, ready, err = login.CheckLogin(ctx, f.scope, f.state)
+		}
+		if errors.Is(err, provider.ErrLoginCallbackConflict) {
+			return loginFailure(LoginConflict, err.Error())
 		}
 		if err != nil {
 			return loginFailure(LoginUpstream, err.Error())

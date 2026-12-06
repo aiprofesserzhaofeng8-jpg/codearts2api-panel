@@ -8,7 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"codearts2api/internal/accounts"
 	"codearts2api/internal/officeace"
@@ -130,29 +132,99 @@ func TestProviderLoginPersistenceFailureCanRetryWithoutExchange(t *testing.T) {
 	}
 }
 
-func TestOfficeAceProviderLoginStartThroughAdminAPI(t *testing.T) {
-	st, err := storage.Open(filepath.Join(t.TempDir(), "state.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	st.UpdateSettings(func(c *storage.Settings) { c.AdminPassword = "admin-fixture" })
-	s := newConfiguredServer(st)
-	if err := s.Providers.Register(officeace.New()); err != nil {
-		t.Fatal(err)
-	}
-	start := providerAdmin(s, `{"action":"start","provider":"officeace","scope":"cn"}`)
-	if start.Code != 200 {
-		t.Fatalf("officeace start failed: %d %s", start.Code, start.Body.String())
-	}
-	var res map[string]any
-	if err := json.Unmarshal(start.Body.Bytes(), &res); err != nil {
-		t.Fatal(err)
-	}
-	urlStr, _ := res["url"].(string)
-	if !strings.HasPrefix(urlStr, "https://auth.huaweicloud.com/authui/login.html?") {
-		t.Fatalf("unexpected authorization URL: %s", urlStr)
-	}
-	if res["provider"] != "officeace" || res["scope"] != "cn" {
-		t.Fatalf("unexpected start response: %+v", res)
+func TestOfficeAceCallbackThroughAdminAPI(t *testing.T) {
+	for _, timeout := range []bool{false, true} {
+		name := "preview"
+		if timeout {
+			name = "timeout"
+		}
+		t.Run(name, func(t *testing.T) {
+			const state = "admin-private-state"
+			const code = "admin-private-code"
+			var tokens atomic.Int32
+			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case officeace.AuthStatePath:
+					io.WriteString(w, `{"state":"admin-private-state"}`)
+				case "/token":
+					tokens.Add(1)
+					if timeout {
+						select {
+						case <-r.Context().Done():
+						case <-time.After(2 * time.Second):
+						}
+						return
+					}
+					io.WriteString(w, `{"credentials":{"access_key_id":"fixture-ak","secret_access_key":"fixture-sk","security_token":"fixture-ticket"}}`)
+				case officeace.PermissionPath:
+					io.WriteString(w, `{"account_id":"fixture-account"}`)
+				default:
+					t.Error("unexpected upstream route")
+					w.WriteHeader(404)
+				}
+			}))
+			defer srv.Close()
+			c := officeace.New()
+			c.CloudBase = srv.URL
+			c.TokenURL = srv.URL + "/token"
+			c.HTTP = srv.Client()
+
+			st, err := storage.Open(filepath.Join(t.TempDir(), "state.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			st.UpdateSettings(func(c *storage.Settings) { c.AdminPassword = "admin-fixture" })
+			s := newConfiguredServer(st)
+			if err := s.Providers.Register(c); err != nil {
+				t.Fatal(err)
+			}
+			start := providerAdmin(s, `{"action":"start","provider":"officeace","scope":"cn"}`)
+			if start.Code != 200 {
+				t.Fatalf("officeace start failed: %d %s", start.Code, start.Body.String())
+			}
+			var res map[string]any
+			if err := json.Unmarshal(start.Body.Bytes(), &res); err != nil {
+				t.Fatal(err)
+			}
+			urlStr, _ := res["url"].(string)
+			if !strings.HasPrefix(urlStr, "https://auth.huaweicloud.com/authui/login.html?") {
+				t.Fatalf("unexpected authorization URL: %s", urlStr)
+			}
+			if res["provider"] != "officeace" || res["scope"] != "cn" {
+				t.Fatalf("unexpected start response: %+v", res)
+			}
+
+			if timeout {
+				c.HTTP.Timeout = 250 * time.Millisecond
+			}
+			check := func(input string, want int) string {
+				w := providerAdmin(s, string(mustJSON(map[string]any{"action": "check", "session_id": res["session_id"], "input": input})))
+				if w.Code != want || strings.Contains(w.Body.String(), code) || strings.Contains(w.Body.String(), state) {
+					t.Fatalf("expected HTTP %d, received %d or unsafe body", want, w.Code)
+				}
+				return w.Body.String()
+			}
+			uri := srv.URL + officeace.AuthCallbackPath + "?state=" + state + "&code=" + code
+			if timeout {
+				check(uri, 502)
+				if !strings.Contains(check(uri+"-B", 409), "本次授权已提交过其他授权码") {
+					t.Fatal("missing adapter conflict")
+				}
+				if !strings.Contains(check(uri, 502), "重新生成登录链接") {
+					t.Fatal("missing recovery instruction")
+				}
+			} else {
+				if !strings.Contains(check(uri, 200), `"preview_id"`) {
+					t.Fatal("missing preview")
+				}
+				check(uri, 200)
+				if !strings.Contains(check(uri+"-B", 409), "已核对其他回调") {
+					t.Fatal("missing preview digest conflict")
+				}
+			}
+			if tokens.Load() != 1 {
+				t.Fatalf("token requests: %d", tokens.Load())
+			}
+		})
 	}
 }
