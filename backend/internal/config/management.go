@@ -38,6 +38,15 @@ func (m *Management) UpdateSettingsChecked(body SettingsUpdate) error {
 }
 
 func (m *Management) updateSettings(body SettingsUpdate, checked bool) error {
+	if n := body.RequestTimeout; n != nil && (*n < 30 || *n > 86400) {
+		return errors.New("请求总时限须为 30 至 86400 秒")
+	}
+	if n := body.StreamIdleTimeout; n != nil && (*n < 30 || *n > 3600) {
+		return errors.New("流式空闲超时须为 30 至 3600 秒")
+	}
+	if n := body.StreamKeepalive; n != nil && *n != 0 && (*n < 5 || *n > 120) {
+		return errors.New("流式心跳间隔须为 0 或 5 至 120 秒")
+	}
 	routing := body.ModelAliases != nil || body.DefaultModel != nil || body.ForceModel != nil
 	if !checked && body.ForceModel != nil && *body.ForceModel != "" {
 		for _, g := range m.store.Groups() {
@@ -187,6 +196,9 @@ func (m *Management) updateSettings(body SettingsUpdate, checked bool) error {
 		setIf(&st.DefaultModel, body.DefaultModel)
 		setIf(&st.ForceModel, body.ForceModel)
 		setIf(&st.RequestTimeout, body.RequestTimeout)
+		setIf(&st.RequestTimeoutUnlimited, body.RequestTimeoutUnlimited)
+		setIf(&st.StreamIdleTimeout, body.StreamIdleTimeout)
+		setIf(&st.StreamKeepalive, body.StreamKeepalive)
 		setIf(&st.MaxRetries, body.MaxRetries)
 		setIf(&st.LogKeep, body.LogKeep)
 		setIf(&st.CORSOrigin, body.CORSOrigin)

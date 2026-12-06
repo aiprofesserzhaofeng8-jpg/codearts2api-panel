@@ -146,6 +146,10 @@ func (d *accountRetryDriver) Failed(a gateway.RetryAttempt, err error) gateway.R
 		return gateway.RetryDecision{Exclude: true}
 	}
 	d.s.Store.ForgetSession(d.session, a.Account.ID)
+	var idle idleTimeout
+	if errors.As(err, &idle) {
+		return gateway.RetryDecision{Backoff: true, Exclude: true}
+	}
 	var transport *provider.TransportError
 	var network net.Error
 	if errors.As(err, &transport) || errors.As(err, &network) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) {

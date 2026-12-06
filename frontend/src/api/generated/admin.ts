@@ -1676,6 +1676,14 @@ export interface components {
                 /** @description CAS revision captured when the settings editor is populated; do not replace it while a draft is dirty. */
                 model_routing_revision?: number;
                 mobileclaw?: components["schemas"]["ProviderSettings"];
+                /** @default 1800 */
+                request_timeout_sec: number;
+                /** @default false */
+                request_timeout_unlimited: boolean;
+                /** @default 300 */
+                stream_idle_timeout_sec: number;
+                /** @default 15 */
+                stream_keepalive_sec: number & (0 | unknown);
             } & {
                 [key: string]: unknown;
             };
@@ -3598,6 +3606,14 @@ export interface operations {
                     teleagent?: components["schemas"]["ProviderSettings"];
                     expected_routing_revision?: number;
                     mobileclaw?: components["schemas"]["ProviderSettings"];
+                    /** @default 1800 */
+                    request_timeout_sec?: number;
+                    /** @default false */
+                    request_timeout_unlimited?: boolean;
+                    /** @default 300 */
+                    stream_idle_timeout_sec?: number;
+                    /** @default 15 */
+                    stream_keepalive_sec?: number & (0 | unknown);
                 } & {
                     [key: string]: unknown;
                 };

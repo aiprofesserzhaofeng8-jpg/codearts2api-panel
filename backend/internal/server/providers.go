@@ -71,7 +71,7 @@ func (s *Server) streamProvider(ctx context.Context, acct *accounts.Account, mod
 	}
 	return s.runRequestPolicy(ctx, acct, model, body, func(prepared []byte, observe func()) error {
 		captureReasoningEncoding(ctx, model.ID)
-		return s.Completions.Stream(ctx, session, model.ID, prepared, gateway.Observer{Observe: observe, Usage: captureUsage}, onChunk)
+		return s.Completions.Stream(ctx, withStreamIdle(ctx, session), model.ID, prepared, gateway.Observer{Observe: observe, Usage: captureUsage}, onChunk)
 	})
 }
 func (s *Server) providerDescriptors() []provider.Descriptor {

@@ -176,3 +176,23 @@ func TestNativeSearchNilOutcomeAndCredentialErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSearchUnlimitedOmitsGatewayDeadline(t *testing.T) {
+	sentinel := errors.New("test completed")
+	for _, backend := range []string{"searxng", "native"} {
+		run := func(ctx context.Context, d time.Duration, call SearchCall) (*accounts.Account, error) {
+			child, cancel := RequestContext(ctx, d)
+			defer cancel()
+			if _, has := child.Deadline(); has || d != 0 {
+				t.Fatal("unexpected gateway deadline")
+			}
+			return nil, sentinel
+		}
+		_, _, err := RunSearch(context.Background(), SearchOptions{RequestTimeout: 30, Unlimited: true, Backend: backend}, provider.SearchRequest{}, SearchOperations{AccountRetry: run, ExternalAccount: func(ctx context.Context, d time.Duration, _ string, call SearchCall) (*accounts.Account, error) {
+			return run(ctx, d, call)
+		}})
+		if err != sentinel {
+			t.Fatal(err)
+		}
+	}
+}

@@ -1531,6 +1531,37 @@
                   },
                   "mobileclaw": {
                     "$ref": "#/components/schemas/ProviderSettings"
+                  },
+                  "request_timeout_sec": {
+                    "type": "integer",
+                    "minimum": 30,
+                    "maximum": 86400,
+                    "default": 1800
+                  },
+                  "request_timeout_unlimited": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "stream_idle_timeout_sec": {
+                    "type": "integer",
+                    "minimum": 30,
+                    "maximum": 3600,
+                    "default": 300
+                  },
+                  "stream_keepalive_sec": {
+                    "type": "integer",
+                    "oneOf": [
+                      {
+                        "enum": [
+                          0
+                        ]
+                      },
+                      {
+                        "minimum": 5,
+                        "maximum": 120
+                      }
+                    ],
+                    "default": 15
                   }
                 },
                 "additionalProperties": true
@@ -6864,6 +6895,37 @@
               },
               "mobileclaw": {
                 "$ref": "#/components/schemas/ProviderSettings"
+              },
+              "request_timeout_sec": {
+                "type": "integer",
+                "minimum": 30,
+                "maximum": 86400,
+                "default": 1800
+              },
+              "request_timeout_unlimited": {
+                "type": "boolean",
+                "default": false
+              },
+              "stream_idle_timeout_sec": {
+                "type": "integer",
+                "minimum": 30,
+                "maximum": 3600,
+                "default": 300
+              },
+              "stream_keepalive_sec": {
+                "type": "integer",
+                "oneOf": [
+                  {
+                    "enum": [
+                      0
+                    ]
+                  },
+                  {
+                    "minimum": 5,
+                    "maximum": 120
+                  }
+                ],
+                "default": 15
               }
             },
             "additionalProperties": true

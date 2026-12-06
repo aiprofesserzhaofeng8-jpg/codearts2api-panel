@@ -68,7 +68,7 @@ func RunAccountRetry(ctx context.Context, options RetryOptions, driver RetryDriv
 		attempts = 3
 	}
 	attempts = min(attempts, 8)
-	ctx, cancel := context.WithTimeout(ctx, options.Timeout)
+	ctx, cancel := RequestContext(ctx, options.Timeout)
 	defer cancel()
 	tried := make(map[string]bool)
 	var used *accounts.Account
@@ -77,6 +77,9 @@ func RunAccountRetry(ctx context.Context, options RetryOptions, driver RetryDriv
 	for i := 0; i < attempts; i++ {
 		attempt, err := driver.Acquire(ctx, tried)
 		if err != nil {
+			if ctx.Err() != nil {
+				return used, context.Cause(ctx)
+			}
 			return used, err
 		}
 		if attempt.Account == nil {
@@ -93,13 +96,13 @@ func RunAccountRetry(ctx context.Context, options RetryOptions, driver RetryDriv
 		if repeated {
 			i++
 		}
-		if err == nil {
+		if err == nil && ctx.Err() == nil {
 			driver.Succeeded(attempt)
 			return used, nil
 		}
 		if ctx.Err() != nil {
 			driver.Canceled(attempt)
-			return used, ctx.Err()
+			return used, context.Cause(ctx)
 		}
 		var terminal interface{ NonRetryableRequest() bool }
 		if errors.As(err, &terminal) && terminal.NonRetryableRequest() || errors.Is(err, accounts.ErrCredentialChanged) || PromptBlocked(err) {
@@ -120,7 +123,11 @@ func RunAccountRetry(ctx context.Context, options RetryOptions, driver RetryDriv
 			}
 			waits++
 			if err := options.Wait(ctx, TransientBackoff(waits)); err != nil {
-				// Preserve the original upstream error when backoff is interrupted.
+				var total TotalTimeout
+				if errors.As(context.Cause(ctx), &total) {
+					return used, total
+				}
+				// Preserve the original upstream error when the caller interrupts backoff.
 				return used, lastErr
 			}
 		}

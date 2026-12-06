@@ -139,7 +139,10 @@ func (s *Server) runGrowthChat(ctx context.Context, a *accounts.Account, actions
 	if timeout <= 0 || timeout > 45*time.Second {
 		timeout = 45 * time.Second
 	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	if settings.RequestTimeoutUnlimited {
+		timeout = 0
+	}
+	ctx, cancel := gateway.RequestContext(ctx, timeout)
 	defer cancel()
 	// Resolve expert identity and submit its non-billable summon chain before
 	// opening a paid checkpoint. Ordinary model requests never use this path.
@@ -190,10 +193,17 @@ func (s *Server) runGrowthChat(ctx context.Context, a *accounts.Account, actions
 	} else {
 		completed, runErr = actions.RunGrowthChat(chatCtx, raw, task.Code, chunk)
 	}
+	if ctx.Err() != nil {
+		runErr = context.Cause(ctx)
+	}
 	finishAttempt(chatCtx, runErr)
 	status := 200
 	if runErr != nil {
 		status = 502
+		var deadline gateway.TotalTimeout
+		if errors.As(runErr, &deadline) {
+			status = 504
+		}
 	}
 	recordErr := s.record(chatCtx, "", a, model, true, status, capture.started, len([]rune("请用一句话介绍你自己。")), out, runErr)
 	s.Credits.Invalidate(a.ID)

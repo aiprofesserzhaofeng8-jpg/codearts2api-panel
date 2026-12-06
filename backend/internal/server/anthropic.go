@@ -99,10 +99,13 @@ func (s *Server) handleAnthropicMessages(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	r = r.WithContext(withRoutingModel(withRoutingSession(r, upBody), model.ID))
-	timeout := time.Duration(settings.RequestTimeout) * time.Second
-	if timeout <= 0 {
-		timeout = 300 * time.Second
+	timeout := settings.TotalTimeout()
+	if req.Stream {
+		var stop func()
+		w, r, stop = streamingResponse(w, r, settings)
+		defer stop()
 	}
+
 	promptLen := protocol.EstimatePromptLen(upBody)
 
 	if req.Stream {
