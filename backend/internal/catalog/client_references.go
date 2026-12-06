@@ -44,6 +44,7 @@ func (s *Runtime) refreshReferences(ctx context.Context) {
 	}
 	s.commitMu.Lock()
 	s.references = references
+	s.referenceDate = time.Now().UTC().Format(time.DateOnly)
 	s.commitMu.Unlock()
 	s.referenceRetry = time.Now().Add(6 * time.Hour)
 }
@@ -75,27 +76,36 @@ func (s *Runtime) withClientReferences(platform, scope string, models []provider
 				}
 			}
 		}
-		ref, ok := s.references.Lookup(name, referenceProviders)
-		if !ok {
-			if alias, exists := clientReferenceAliases[strings.ToLower(name)]; exists {
-				ref, ok = s.references.Lookup(alias, referenceProviders)
-			}
+		// Reasoning uses the exact upstream ID or a reviewed client-reference alias.
+		// Keep a declaration even if its online record contains no numeric limits.
+		exact := m.UpstreamID
+		online, onlineFound := lookupReference(s.references, exact)
+		var decl *provider.ReasoningControl
+		switch {
+		case onlineFound && online.Reasoning != nil:
+			decl = declarationFromReference(online, s.referenceDate)
+		case previous != nil && previous.Declared != nil && s.references == nil:
+			decl = previous.Declared
+		default:
+			bundled, _ := lookupReference(modelmeta.Bundled, exact)
+			decl = declarationFromReference(bundled, modelmeta.SnapshotDate)
 		}
+		ref, ok := lookupReference(s.references, name)
 		if !ok || (ref.ContextWindow <= 0 && ref.MaxOutputTokens <= 0) {
 			if previous != nil {
-				out[i].ClientReference = previous
+				v := *previous
+				v.Declared = decl
+				out[i].ClientReference = &v
 				continue
 			}
 			if identityChanged {
 				continue
 			}
-			ref, ok = modelmeta.Bundled.Lookup(name, referenceProviders)
+			ref, ok = lookupReference(modelmeta.Bundled, name)
 			if !ok {
-				if alias, exists := clientReferenceAliases[strings.ToLower(name)]; exists {
-					ref, ok = modelmeta.Bundled.Lookup(alias, referenceProviders)
+				if decl != nil {
+					out[i].ClientReference = &provider.ClientReference{ModelID: exact, Reference: modelmeta.RegistryURL, Declared: decl}
 				}
-			}
-			if !ok {
 				continue
 			}
 		}
@@ -107,7 +117,7 @@ func (s *Runtime) withClientReferences(platform, scope string, models []provider
 				ref.MaxOutputTokens = int64(previous.MaxOutputTokens)
 			}
 		}
-		out[i].ClientReference = &provider.ClientReference{ModelID: ref.ID,
+		out[i].ClientReference = &provider.ClientReference{ModelID: ref.ID, Declared: decl,
 			ContextWindow:   int(min(max(ref.ContextWindow, 0), 2097152)),
 			MaxOutputTokens: int(min(max(ref.MaxOutputTokens, 0), 2097152)), Reference: modelmeta.RegistryURL}
 	}

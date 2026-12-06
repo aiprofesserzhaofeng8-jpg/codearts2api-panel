@@ -22,6 +22,9 @@ type SettingsUpdate struct {
 	DefaultModel            *string           `json:"default_model"`
 	ForceModel              *string           `json:"force_model"`
 	RequestTimeout          *int              `json:"request_timeout_sec"`
+	RequestTimeoutUnlimited *bool             `json:"request_timeout_unlimited"`
+	StreamIdleTimeout       *int              `json:"stream_idle_timeout_sec"`
+	StreamKeepalive         *int              `json:"stream_keepalive_sec"`
 	MaxRetries              *int              `json:"max_retries"`
 	LogKeep                 *int              `json:"log_keep"`
 	CORSOrigin              *string           `json:"cors_origin"`

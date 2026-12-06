@@ -136,9 +136,13 @@ func TestUserConcurrencyCancellationReleasesAllProtocolSlots(t *testing.T) {
 					w.WriteHeader(502)
 				})
 				onlyMappedPlatform(s, provider.CodeArts)
+				if stream {
+					s.Store.UpdateSettings(func(c *storage.Settings) { c.RequestTimeoutUnlimited = true })
+				}
 				u := createTestUser(t, s, "alice", g.ID)
 				limit := 1
-				if _, err := s.Store.SaveUser(access.UserUpdate{ID: u.ID, Username: u.Username, GroupID: u.GroupID, MaxConcurrency: &limit}, ""); err != nil {
+				budget := access.KeyBudget{MaxTokens: 100000}
+				if _, err := s.Store.SaveUser(access.UserUpdate{ID: u.ID, Username: u.Username, GroupID: u.GroupID, MaxConcurrency: &limit, Budget: &budget}, ""); err != nil {
 					t.Fatal(err)
 				}
 				k, err := s.Store.AddUserKeyAndSave(u.ID, "cancel")
@@ -170,6 +174,11 @@ func TestUserConcurrencyCancellationReleasesAllProtocolSlots(t *testing.T) {
 				if s.Store.Users()[0].InFlight != 0 {
 					t.Fatal("user slot leaked")
 				}
+				release, err := s.Store.BeginKeyBudget(k.Key)
+				if err != nil {
+					t.Fatalf("budget reservation still held: %v", err)
+				}
+				release()
 				for _, slot := range s.Store.PoolSnapshot() {
 					if slot.InFlight != 0 {
 						t.Fatal("account slot leaked")

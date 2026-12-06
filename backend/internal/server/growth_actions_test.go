@@ -455,3 +455,43 @@ func TestGrowthActionsExplainRealEnrollmentPrerequisiteWithoutSpending(t *testin
 		t.Fatal("rejected enrollment spent credits")
 	}
 }
+
+func TestGrowthPaidChatUsesOnlyTotalTimeout(t *testing.T) {
+	for _, unlimited := range []bool{false, true} {
+		t.Run(fmt.Sprint(unlimited), func(t *testing.T) {
+			f := newGrowthActionFixture()
+			hold := make(chan struct{})
+			f.hold = hold
+			f.started = make(chan struct{}, 1)
+			s := growthActionsServer(t, f)
+			s.Store.UpdateSettings(func(c *storage.Settings) {
+				c.RequestTimeout = 1
+				c.StreamIdleTimeout = 1
+				c.RequestTimeoutUnlimited = unlimited
+			})
+			released := make(chan struct{})
+			go func() {
+				defer close(released)
+				select {
+				case <-f.started:
+					time.Sleep(1300 * time.Millisecond)
+				case <-t.Context().Done():
+				}
+				close(hold)
+			}()
+			w := runGrowthFixture(s, "Model_chat_GLM5.2")
+			<-released
+			logs := s.Store.Logs(1)
+			if len(logs) != 1 || f.chats != 1 {
+				t.Fatal(w.Code, w.Body.String(), logs)
+			}
+			if unlimited {
+				if logs[0].Status != 200 || f.claims != 1 {
+					t.Fatal(logs, w.Body.String())
+				}
+			} else if logs[0].Status != 504 || !strings.Contains(w.Body.String(), "请求超过网关总时限 1 秒") {
+				t.Fatal(logs, w.Body.String())
+			}
+		})
+	}
+}

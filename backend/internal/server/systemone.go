@@ -64,11 +64,7 @@ func (s *Server) handleSystemOne(w http.ResponseWriter, r *http.Request) {
 	if quote, ok := ctx.Value(consumerRequestKey{}).(*consumerRequest); ok {
 		quote.inputBytes = len(body)
 	}
-	timeout := settings.RequestTimeout
-	if timeout <= 0 {
-		timeout = 120
-	}
-	ctx, cancel := context.WithTimeout(ctx, time.Duration(timeout)*time.Second)
+	ctx, cancel := gateway.RequestContext(ctx, settings.TotalTimeout())
 	defer cancel()
 	start := time.Now()
 	key := extractKey(r)
@@ -105,6 +101,9 @@ func (s *Server) handleSystemOne(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil && result == nil {
 		err = providerhttp.Broken("TypeSafe")
+	}
+	if ctx.Err() != nil {
+		err = context.Cause(ctx)
 	}
 	finishAttempt(ctx, err)
 	if err != nil {

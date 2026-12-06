@@ -2,28 +2,40 @@
 // Persistence and atomic request admission retain their existing Store boundary.
 package config
 
+import "time"
+
+func (s Settings) TotalTimeout() time.Duration {
+	if s.RequestTimeoutUnlimited {
+		return 0
+	}
+	return time.Duration(s.RequestTimeout) * time.Second
+}
+
 // Settings 是运行期可调参数。
 type Settings struct {
-	CommonPrompt   PromptSettings    `json:"common_prompt"`
-	CodeArts       ProviderSettings  `json:"codearts"`
-	Trae           ProviderSettings  `json:"trae"`
-	Qoder          ProviderSettings  `json:"qoder"`
-	Kiro           ProviderSettings  `json:"kiro"`
-	Claude         ProviderSettings  `json:"claude"`
-	ChatGPT        ProviderSettings  `json:"chatgpt"`
-	MobileClaw     ProviderSettings  `json:"mobileclaw"`
-	TeleAgent      ProviderSettings  `json:"teleagent"`
-	WorkBuddy      WorkBuddySettings `json:"workbuddy"`
-	Pool           PoolSettings      `json:"pool"`
-	ModelAliases   map[string]string `json:"model_aliases"`
-	DefaultModel   string            `json:"default_model"`
-	ForceModel     string            `json:"force_model"`
-	RequestTimeout int               `json:"request_timeout_sec"`
-	MaxRetries     int               `json:"max_retries"`
-	LogKeep        int               `json:"log_keep"`
-	CORSOrigin     string            `json:"cors_origin"`
-	AdminEmail     string            `json:"admin_email,omitempty"`
-	AdminPassword  string            `json:"admin_password"`
+	CommonPrompt            PromptSettings    `json:"common_prompt"`
+	CodeArts                ProviderSettings  `json:"codearts"`
+	Trae                    ProviderSettings  `json:"trae"`
+	Qoder                   ProviderSettings  `json:"qoder"`
+	Kiro                    ProviderSettings  `json:"kiro"`
+	Claude                  ProviderSettings  `json:"claude"`
+	ChatGPT                 ProviderSettings  `json:"chatgpt"`
+	MobileClaw              ProviderSettings  `json:"mobileclaw"`
+	TeleAgent               ProviderSettings  `json:"teleagent"`
+	WorkBuddy               WorkBuddySettings `json:"workbuddy"`
+	Pool                    PoolSettings      `json:"pool"`
+	ModelAliases            map[string]string `json:"model_aliases"`
+	DefaultModel            string            `json:"default_model"`
+	ForceModel              string            `json:"force_model"`
+	RequestTimeout          int               `json:"request_timeout_sec"`
+	RequestTimeoutUnlimited bool              `json:"request_timeout_unlimited"`
+	StreamIdleTimeout       int               `json:"stream_idle_timeout_sec"`
+	StreamKeepalive         int               `json:"stream_keepalive_sec"`
+	MaxRetries              int               `json:"max_retries"`
+	LogKeep                 int               `json:"log_keep"`
+	CORSOrigin              string            `json:"cors_origin"`
+	AdminEmail              string            `json:"admin_email,omitempty"`
+	AdminPassword           string            `json:"admin_password"`
 
 	// AutoRefresh 允许在凭据过期且 IDE 未续期时自行用 refresh_token 续期。
 	AutoRefresh bool `json:"auto_refresh"`

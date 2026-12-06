@@ -148,7 +148,7 @@ func (s *Routing) buildUnifiedPlan(snapshot config.UnifiedSnapshot, scope access
 	if !ok || !grant.Callable {
 		return nil, unifiedDenied()
 	}
-	plan := &ModelPlan{Public: m.Name, Selection: access.UnifiedSelection{ID: m.ID, Revision: m.Revision, RoutingRevision: snapshot.Revision}, Models: map[string]provider.Model{}, IDs: []string{}}
+	plan := &ModelPlan{policies: snapshot.Policies, Public: m.Name, Selection: access.UnifiedSelection{ID: m.ID, Revision: m.Revision, RoutingRevision: snapshot.Revision}, Models: map[string]provider.Model{}, IDs: []string{}}
 	authorized := 0
 	identityChanged := false
 	for _, src := range m.Sources {

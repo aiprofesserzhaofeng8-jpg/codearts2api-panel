@@ -40,6 +40,13 @@ try:
             control.update(effort_levels=['low','medium','high','xhigh','max'],disable='supported',disable_effort='none')
             cmd=connect.build_launch('pi',f'http://127.0.0.1:{server.server_port}',profile,Path(folder),env)
             scenarios=[('medium','medium'),('xhigh','xhigh'),('off','none')]
+        if os.environ.get('CODEARTS_TEST_DECLARED') == '1':
+            profile['model'] = 'trae/cn/minimax-m4'
+            profile['reasoning_control']['mode'] = 'legacy'
+            profile['reasoning_control']['capability']['controls']['chat_completions'].update(
+                status='declared', effort_levels=['low','medium','high'])
+            cmd = connect.build_launch('pi', f'http://127.0.0.1:{server.server_port}', profile, Path(folder), env)
+            scenarios = [(level, level) for level in ('low','medium','high')]
         for selected,expected in scenarios:
             before=len(requests)
             result=subprocess.run(cmd+['--thinking',selected,'--print','--no-session','--no-tools','--no-extensions','--no-mcp','--no-skills','--no-prompt-templates','--no-context-files','--offline','What is 17*23?'],env=env,cwd=folder,text=True,capture_output=True,timeout=45)

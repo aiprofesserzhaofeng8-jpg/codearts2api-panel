@@ -12,8 +12,7 @@ verbatim; `upstream.json` records the original file and extraction SHA-256 hashe
 lookup, explicit provider selection, and an exported missing-only merge entry.
 The source tree and build.sh allow rebuilding with a modified library.
 
-The calling catalog uses only numeric client recommendations. Parsed modality
-and reasoning fields do not grant platform capabilities. Public data never adds
+The calling catalog uses numeric client recommendations and exact reasoning declarations for client discovery under [ADR 0019](../../../../docs/adr/0019-declared-reasoning-capability.md). Validated routing requires verified transport evidence. Public data never adds
 gateway models. No Sub2API account types, SQL schema, scheduler, HTTP service,
 Codex manifest cache, or protocol conversion was imported into this package.
 
@@ -21,7 +20,7 @@ The optional public registry URL, 8 MiB bound and 6-hour success cache follow
 Sub2API. HTTP belongs to `server/model_references.go`; the existing serialized
 catalog refresh owns the reference cache, with local 5-second timeout and
 30-minute failure backoff. There are no additional background tasks. The catalog persists selected references
-in its existing directory snapshots. A bundled numeric fallback is maintained in
+in its existing directory snapshots. A bundled metadata fallback is maintained in
 `data/models.dev.json` under its own MIT license; see `data/README.md`.
 
 Sub2API's generic Codex descriptor uses a 272,000-token fallback. This project

@@ -1,4 +1,9 @@
 {
+  "流式空闲超时（秒）": "Stream idle timeout (seconds)",
+  "流式心跳间隔（秒，0 关闭）": "Stream keepalive interval (seconds, 0 disables)",
+  "不限请求总时长": "Unlimited request duration",
+  "长请求会持续占用账号并发、用户并发和在途额度预留。": "Long requests hold account and user concurrency slots and reserved credit.",
+  "上游声明，未验证": "Declared, unverified",
   "最新版本": "Latest version",
   "有新版本可用！": "New version available!",
   "立即更新": "Update now",

@@ -12,6 +12,7 @@ const { mock, fixture } = require('./frontend-fixture.cjs');
   const capability={output:'supported',controls:{chat_completions:{status:'supported',effort_levels:['low','high','max'],disable:'unsupported',adaptive:'unsupported',evidence:{kind:'live_parameter_validation',checked_at:'2026-11-27',adapter_revision:'chat-effort-v1',reference:'fixture'}}}};
   const nativeCap=structuredClone(capability);Object.assign(nativeCap.controls.chat_completions,{effort_levels:['low','medium','high','xhigh','max'],disable:'supported'});
   const buddyCap=structuredClone(nativeCap);buddyCap.controls.chat_completions.disable_effort='none';
+  const declared='trae/cn/minimax-m4';
   const quick='awsquick/global/fast', quickID='um_'+'2'.repeat(32);
  const quickCap=structuredClone(nativeCap);quickCap.controls.chat_completions.effort_levels=['low','medium','high'];
  let quickDetail={model:{id:quickID,name:'awsquick-fast',enabled:true,revision:1,sources:[{id:quick,enabled:true}]},client_policy:null,source_status:[],references:[],routing_revision:1};
@@ -30,7 +31,7 @@ const { mock, fixture } = require('./frontend-fixture.cjs');
     }
     await route.fulfill({json:{...quickDetail,routing_revision:revision}});return true;
    }
-   if(url.pathname.endsWith('/model-policies')){if(request.method()==='POST'){saved=request.postDataJSON();assert.equal(saved.model,id);assert.deepEqual(saved.policy.reasoning_policy,{mode:'validated',default_effort:'high'});revision++;}await route.fulfill({json:{ok:true,policies:{[id]:saved?.policy||p,[unknown]:p,[native]:p,[buddy]:p},reasoning_capabilities:{[quick]:quickCap,[id]:capability,[native]:nativeCap,[buddy]:buddyCap},routing_revision:revision}});return true;}
+   if(url.pathname.endsWith('/model-policies')){if(request.method()==='POST'){saved=request.postDataJSON();assert.equal(saved.model,id);assert.deepEqual(saved.policy.reasoning_policy,{mode:'validated',default_effort:'high'});revision++;}await route.fulfill({json:{ok:true,policies:{[declared]:p,[id]:saved?.policy||p,[unknown]:p,[native]:p,[buddy]:p},reasoning_capabilities:{[declared]:{controls:{chat_completions:{status:'declared',effort_levels:['low','medium','high'],evidence:{kind:'admin_declared',checked_at:'2026-12-06'}}}},[quick]:quickCap,[id]:capability,[native]:nativeCap,[buddy]:buddyCap},routing_revision:revision}});return true;}
   }});
   await page.goto(process.env.CODEARTS_TEST_BASE+'/#models');await page.locator('#nav-models').click();
   const row=page.locator('#modelPolicies tr').filter({hasText:id});await row.getByRole('button',{name:'编辑',exact:true}).click();
@@ -49,6 +50,11 @@ const { mock, fixture } = require('./frontend-fixture.cjs');
   await page.screenshot({path:'artifacts/reasoning-control/raw-policy-mobile.png',fullPage:true});
   await page.locator('#policyCancel').click();
   await page.setViewportSize({width:1400,height:1000});
+  await page.locator('#modelPolicies tr').filter({hasText:declared}).getByRole('button',{name:'编辑',exact:true}).click();
+  assert.match(await page.locator('#policyReasoningEvidence').innerText(),/上游声明，未验证.*low \/ medium \/ high/);
+  assert.equal(await page.locator('#policyReasoningMode option[value=validated]').isDisabled(),true);
+  await page.locator('#policyDialog').screenshot({path:'artifacts/reasoning-control/declared-m4.png'});
+  await page.locator('#policyCancel').click();
   for(const [model,message] of [[native,/仅原生字段支持关闭/],[buddy,/支持关闭/]]) {
    await page.locator('#modelPolicies tr').filter({has:page.getByText(model,{exact:true})}).getByRole('button',{name:'编辑',exact:true}).click();
    assert.match(await page.locator('#policyReasoningEvidence').innerText(),message);

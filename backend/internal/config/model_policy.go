@@ -9,6 +9,8 @@ import (
 // from a model's marketing name or from a user's chosen context value.
 type ModelPolicy struct {
 	// Directory output bound before choosing a daily client budget. Zero on explicit policies.
+	DeclaredEffortLevels   EffortLevels    `json:"declared_effort_levels,omitempty"`
+	DeclaredAt             string          `json:"declared_at,omitempty"`
 	DirectoryOutputLimit   int             `json:"-"`
 	InheritLimits          bool            `json:"inherit_limits,omitempty"`
 	ReasoningPolicy        ReasoningPolicy `json:"reasoning_policy,omitempty"`
@@ -51,6 +53,9 @@ func DefaultModelPolicies() map[string]ModelPolicy {
 func (p ModelPolicy) Validate() error {
 	if p.InheritLimits {
 		return fmt.Errorf("仅统一模型可以继承来源限额")
+	}
+	if err := p.validateDeclaration(); err != nil {
+		return err
 	}
 	if err := p.ReasoningPolicy.Validate(); err != nil {
 		return err

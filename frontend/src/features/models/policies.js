@@ -69,11 +69,14 @@ export function openModelPolicy(id) {
     domState.$("#policySummary").checked = !!p.summary_enabled;
     domState.$("#policyRetry").checked = !!p.summary_retry;
     domState.$("#policyThinking").checked = !!p.disable_summary_thinking;
+    const display = policiesState.reasoning[id]?.controls?.chat_completions;
     const control = chatControl(policiesState.reasoning[id]);
+    const evidence = domState.$('#policyReasoningEvidence');
+    evidence.classList.toggle('status-pill', display?.status === 'declared');
     const mode = domState.$('#policyReasoningMode');
     mode.value = p.reasoning_policy?.mode || 'legacy';
     mode.querySelector('[value="validated"]').disabled = !control;
-    domState.$('#policyReasoningEvidence').textContent = control ? control.effort_levels.join(' / ') + ' · ' + tr(control.disable_effort === 'none' ? '支持关闭' : control.disable === 'supported' ? '仅原生字段支持关闭，Pi 不提供 off' : '不支持关闭') + ' · ' + tr(control.evidence.kind === 'live_request_compatibility' ? '档位请求实测' : '参数校验实测') + ' ' + control.evidence.checked_at : tr('待验证：暂不开放等级控制');
+    evidence.textContent = control ? control.effort_levels.join(' / ') + ' · ' + tr(control.disable_effort === 'none' ? '支持关闭' : control.disable === 'supported' ? '仅原生字段支持关闭，Pi 不提供 off' : '不支持关闭') + ' · ' + tr(control.evidence.kind === 'live_request_compatibility' ? '档位请求实测' : '参数校验实测') + ' ' + control.evidence.checked_at : display?.status === 'declared' ? [tr('上游声明，未验证'), display.effort_levels?.join(' / ') || display.note, display.evidence?.checked_at].filter(Boolean).join(' · ') : display?.note || tr('待验证：暂不开放等级控制');
     const defaults = domState.$('#policyReasoningDefault');
     defaults.replaceChildren();
     const inherit = mk('option', '', tr('跟随上游')); inherit.value = ''; defaults.append(inherit);
@@ -102,6 +105,8 @@ export function saveModelPolicy() {
         policy[k] = Number(input.value);
     }
     policy.reasoning_policy = {mode: domState.$('#policyReasoningMode').value, default_effort: domState.$('#policyReasoningMode').value === 'validated' ? domState.$('#policyReasoningDefault').value : ''};
+    const declared = policiesState.modelPolicies[policiesState.editingPolicy]?.declared_effort_levels;
+    if (declared) policy.declared_effort_levels = declared;
     policy.summary_fallback_model = domState.$("#policyFallback").value;
     policiesState.savingPolicy = true;
     domState.$("#policyError").textContent = "";

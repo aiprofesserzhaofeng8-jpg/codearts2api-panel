@@ -116,10 +116,7 @@ func (s *Server) serveNativeAlphaSearch(w http.ResponseWriter, r *http.Request, 
 		plan.IDs = ids
 	}
 	r = r.WithContext(withRoutingModel(withRoutingSession(r, body), model.ID))
-	timeout := time.Duration(settings.RequestTimeout) * time.Second
-	if timeout <= 0 {
-		timeout = 300 * time.Second
-	}
+	timeout := settings.TotalTimeout()
 	var out json.RawMessage
 	acct, err := s.withAccountRetry(r.Context(), timeout, func(ctx context.Context, acct *accounts.Account) error {
 		actual, upBody, err := s.prepareMappedAttempt(ctx, acct, model, body)

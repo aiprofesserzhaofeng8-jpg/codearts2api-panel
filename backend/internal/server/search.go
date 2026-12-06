@@ -122,7 +122,7 @@ func (s *Server) handleSearchMessages(w http.ResponseWriter, r *http.Request) {
 	ctx := withRoutingModel(withRoutingSession(r, routing), model.ID)
 	key, start := extractKey(r), time.Now()
 	acct, outcome, err := gateway.RunSearch(ctx, gateway.SearchOptions{
-		Model: model.ID, Backend: policy.SearchBackend, URL: policy.SearchURL, RequestTimeout: settings.RequestTimeout,
+		Model: model.ID, Backend: policy.SearchBackend, URL: policy.SearchURL, Unlimited: settings.RequestTimeoutUnlimited, RequestTimeout: settings.RequestTimeout,
 	}, input, gateway.SearchOperations{
 		Start: startAttempt, Credentials: s.providerCredentials, External: s.Search.Search,
 		ExternalAccount: s.withExternalSearchAccount, AccountRetry: s.withAccountRetry,

@@ -99,10 +99,13 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r = r.WithContext(withRoutingModel(withRoutingSession(r, upBody), model.ID))
-	timeout := time.Duration(settings.RequestTimeout) * time.Second
-	if timeout <= 0 {
-		timeout = 300 * time.Second
+	timeout := settings.TotalTimeout()
+	if req.Stream {
+		var stop func()
+		w, r, stop = streamingResponse(w, r, settings)
+		defer stop()
 	}
+
 	promptLen := protocol.EstimatePromptLen(body)
 
 	if req.Stream {
@@ -308,7 +311,7 @@ func (s *Server) codeartsStreamOnce(ctx context.Context, sess *codearts.Session,
 		return nil
 	}
 	captureReasoningEncoding(ctx, model.ID)
-	return s.Completions.Stream(ctx, s.CodeArts.Bind(sess), model.ID, body, gateway.Observer{Observe: observe, Usage: captureUsage}, onChunk)
+	return s.Completions.Stream(ctx, withStreamIdle(ctx, s.CodeArts.Bind(sess)), model.ID, body, gateway.Observer{Observe: observe, Usage: captureUsage}, onChunk)
 }
 
 // rewriteModel 把请求体里的 model 换成解析后的上游模型 ID。

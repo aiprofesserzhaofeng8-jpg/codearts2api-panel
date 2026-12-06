@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"codearts2api/internal/gateway"
 	"codearts2api/internal/jobs"
 )
 
@@ -17,6 +18,11 @@ func (s *Server) growthOperations() jobs.GrowthOperations {
 }
 
 func (s *Server) writeGrowthError(w http.ResponseWriter, err error) {
+	var deadline gateway.TotalTimeout
+	if errors.As(err, &deadline) {
+		writeErr(w, 504, err.Error(), "upstream_error")
+		return
+	}
 	var rejection *jobs.GrowthRejection
 	if errors.As(err, &rejection) {
 		writeErr(w, rejection.Status, rejection.Message, "invalid_request_error")

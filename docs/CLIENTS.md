@@ -1,5 +1,7 @@
 # 跨机器接入 Pi、Codex、Claude Code
 
+Pi 同步后可用 `/thinking` 选择目录声明的档位。模型详情的“上游声明，未验证”表示网关按声明展示选项。管理员可以通过完整模型策略的 `declared_effort_levels` 覆盖精确来源的档位。见 [ADR 0019](adr/0019-declared-reasoning-capability.md)。
+
 ## 能自动适配到什么程度
 
 服务端统一提供三种推理协议和账号池，客户端只使用网关 API key，不接触华为账号凭据。
@@ -274,3 +276,11 @@ DeepSeek 无后缀 V4.1 Flash 的 1M 是此次管理员窗口配置，与 WorkBu
 公开上下文与最大输出参考保存在 [models.dev.json](../backend/internal/catalog/modelmeta/data/models.dev.json)，与 Sub2API 使用同一 models.dev 数据源。没有在线结果或已保存参考时，网关用此表补充已发现模型的参数；不覆盖人工策略、不新增可用模型、不改变推理超时。
 
 更新命令为 `python3 scripts/update-model-reference.py`，来源、离线生成方法和优先级见[维护说明](../backend/internal/catalog/modelmeta/data/README.md)。Pi 配置和渠道实测记录继续独立维护。
+
+### 长时间推理与流式连接
+
+管理员可在「配置 → 模型与调度」设置请求总时限。新安装默认 1800 秒，升级会保留原值。例如原值为 300 秒时，持续收到思考片段的推理仍会在 300 秒到期，管理员需要手动延长。启用「不限请求总时长」会持续占用账号与用户的并发名额以及在途额度预留，直到请求结束或客户端断开。
+
+Chat、Messages 和 Responses 的流式请求默认允许上游连续 300 秒无数据。适配器交付的思考、工具和用量分片都会重新计时，适配器内部吞掉的心跳不会续期。首个分片前的空闲超时可在原尝试预算内换号，客户端已收到输出时则以当前协议的错误事件结束。非流式请求仅受总时限约束。
+
+默认在首次真实输出后每空闲 15 秒发送一行 SSE 注释 `: keepalive`。配置为 0 可关闭。心跳仅维持客户端连接，不延长上游空闲或请求总时限。

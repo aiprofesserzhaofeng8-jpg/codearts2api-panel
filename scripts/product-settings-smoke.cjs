@@ -6,7 +6,8 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
  const context=await browser.newContext({locale,viewport:{width:1280,height:1000}}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
  const names=['codearts','workbuddy','trae','qoder','kiro','chatgpt','claude','teleagent'];
  let config={common:{prompt_mode:'custom',prompt_text:'COMMON',prompt_fallback:false,sanitize:false},platforms:Object.fromEntries(names.map(id=>[id,{prompt_mode:'passthrough',prompt_text:id.toUpperCase(),prompt_fallback:false,sanitize:false,overrides:id==='workbuddy'?{prompt_text:'',prompt_fallback:false,sanitize:false}:id==='chatgpt'?{}:null}]))};
- let fail=true,savedSettings,saves=0,previews=0;
+ let savedSettings={request_timeout_sec:1800,request_timeout_unlimited:false,stream_idle_timeout_sec:300,stream_keepalive_sec:15};
+ let fail=true,saves=0,previews=0;
  await context.route('**/setup/status',r=>r.fulfill({json:{ready:true,needs_setup:false}}));
  await context.route('**/auth/session',r=>r.fulfill({json:{authenticated:true,user:{id:'builtin:admin',username:'admin',role:'admin'}}}));
  await context.route('**/admin/api/**',route=>{
@@ -43,13 +44,18 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
    await page.evaluate(()=>window.scrollTo(0,0));
  }
  await page.setViewportSize({width:1280,height:1000});
+ assert.equal(await page.locator('#sTimeout').inputValue(),'1800');
+ assert.equal(await page.locator('#sKeepalive').inputValue(),'15');
+ await page.locator('#sUnlimited').check();
+ await page.locator('#sIdle').fill('90');
+ await page.locator('#sKeepalive').fill('0');
  const poolStrategy=page.locator('#sPoolStrategy');
  const selectIndicator=()=>poolStrategy.evaluate(select=>getComputedStyle(select).backgroundImage);
  assert.match(await selectIndicator(),/svg/);
  await poolStrategy.focus();
  assert.match(await selectIndicator(),/svg/,'focus keeps the select chevron');
  await poolStrategy.blur();
- assert.equal(await page.locator('#tab-settings textarea[id*="Prompt"]').count(),0);await page.locator('#sTASearch').check();await page.locator('#sMCSearch').check();await page.locator('#sTimeout').fill('111');await page.locator('#saveSettings').click();await page.locator('#settingsDirty').waitFor({state:'hidden'});assert.equal(savedSettings.common_prompt,undefined);assert.equal(savedSettings.codearts.prompt_mode,undefined);assert.equal(savedSettings.teleagent.search_enabled,true);assert.equal(savedSettings.mobileclaw.search_enabled,true);assert.equal(savedSettings.mobileclaw.search_backend,'native');assert.equal(savedSettings.mobileclaw.search_url,'');assert.equal(await page.locator('#sTASearch').isChecked(),true);assert.equal(await page.locator('#sMCSearch').isChecked(),true);fs.mkdirSync('artifacts',{recursive:true});await page.locator('#sTASearch').scrollIntoViewIfNeeded();await page.screenshot({path:'artifacts/native-search-settings-'+locale+'.png'});
+ assert.equal(await page.locator('#tab-settings textarea[id*="Prompt"]').count(),0);await page.locator('#sTASearch').check();await page.locator('#sMCSearch').check();await page.locator('#sTimeout').fill('111');await page.locator('#saveSettings').click();await page.locator('#settingsDirty').waitFor({state:'hidden'});assert.equal(savedSettings.request_timeout_unlimited,true);assert.equal(savedSettings.stream_keepalive_sec,0);assert.equal(savedSettings.stream_idle_timeout_sec,90);assert.equal(savedSettings.request_timeout_sec,111);assert.equal(savedSettings.common_prompt,undefined);assert.equal(savedSettings.codearts.prompt_mode,undefined);assert.equal(savedSettings.teleagent.search_enabled,true);assert.equal(savedSettings.mobileclaw.search_enabled,true);assert.equal(savedSettings.mobileclaw.search_backend,'native');assert.equal(savedSettings.mobileclaw.search_url,'');assert.equal(await page.locator('#sTASearch').isChecked(),true);assert.equal(await page.locator('#sMCSearch').isChecked(),true);fs.mkdirSync('artifacts',{recursive:true});await page.locator('#sTASearch').scrollIntoViewIfNeeded();await page.screenshot({path:'artifacts/native-search-settings-'+locale+'.png'});
  await index.locator('a[href="#prompts"]').click();assert.equal(await page.locator('#promptText').inputValue(),'EXTRA');
  for(const protocol of ['chat_completions','responses','anthropic']){await page.locator('#promptProtocol').selectOption(protocol);await page.locator('#previewPrompt').click();await page.waitForFunction(()=>document.querySelector('#promptOutput').value.includes('EXTRA'));assert.ok((await page.locator('#promptOutput').inputValue()).includes('Keep the client rules.'));}
  assert.equal(previews,3);assert.equal(saves,0);

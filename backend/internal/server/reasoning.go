@@ -1,6 +1,7 @@
 package server
 
 import (
+	"codearts2api/internal/catalog"
 	"codearts2api/internal/config"
 	"codearts2api/internal/provider"
 	"codearts2api/internal/requestpolicy"
@@ -76,6 +77,9 @@ func clientReasoningCapability(model provider.Model) *provider.ReasoningCapabili
 
 func addReasoningProfile(out map[string]any, model provider.Model, p *config.ModelPolicy) {
 	cap := clientReasoningCapability(model)
+	if model.Source != "mapping" && p != nil {
+		cap = catalog.SourceReasoning(model, *p)
+	}
 	mode := "legacy"
 	effort := ""
 	if p != nil && p.ReasoningPolicy.Mode == "validated" {

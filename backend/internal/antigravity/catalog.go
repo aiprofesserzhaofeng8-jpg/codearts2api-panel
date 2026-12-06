@@ -47,6 +47,11 @@ func (c *Client) Models(ctx context.Context, raw json.RawMessage) ([]provider.Mo
 			continue
 		}
 		item := provider.Model{ID: id, UpstreamID: id, Name: m.DisplayName, Provider: "antigravity", Scope: "global", StreamOnly: true, Source: "Antigravity fetchAvailableModels"}
+		if m.SupportsThinking != nil && *m.SupportsThinking {
+			item.Reasoning = &provider.ReasoningCapability{Controls: map[provider.Protocol]provider.ReasoningControl{
+				provider.ChatProtocol: {Status: "declared", Evidence: provider.ReasoningEvidence{Kind: "upstream_declared", Reference: item.Source, CheckedAt: time.Now().UTC().Format(time.DateOnly)}},
+			}}
+		}
 		if item.Name == "" {
 			item.Name = id
 		}

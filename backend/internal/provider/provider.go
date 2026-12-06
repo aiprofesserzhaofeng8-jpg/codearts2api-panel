@@ -65,6 +65,7 @@ type Model struct {
 }
 
 type ClientReference struct {
+	Declared        *ReasoningControl `json:"declared,omitempty"`
 	ModelID         string
 	ContextWindow   int
 	MaxOutputTokens int

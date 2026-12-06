@@ -40,6 +40,7 @@ func NewRouting(st RoutingStore, directory RoutingDirectory) *Routing {
 // ModelPlan belongs to one request. Only its candidate IDs may be narrowed for
 // protocol capability checks; atomic selection and reauthorization stay in Store.
 type ModelPlan struct {
+	policies  map[string]config.ModelPolicy
 	Selection access.UnifiedSelection
 	Public    string
 	Models    map[string]provider.Model

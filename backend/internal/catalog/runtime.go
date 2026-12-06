@@ -38,6 +38,7 @@ type ProbeOperations struct {
 }
 
 type Runtime struct {
+	referenceDate  string
 	report         RefreshReport
 	process        context.Context
 	round          *refreshRound

@@ -48,7 +48,19 @@ function jump(id: string) {
               </div>
               <div class="field">
                 <label for="sTimeout">{{tr('请求超时（秒）')}}</label>
-                <input id="sTimeout" type="number" min="1">
+                <input id="sTimeout" type="number" min="30" max="86400">
+              </div>
+              <div class="field">
+                <label for="sIdle">{{tr('流式空闲超时（秒）')}}</label>
+                <input id="sIdle" type="number" min="30" max="3600">
+              </div>
+              <div class="field">
+                <label for="sKeepalive">{{tr('流式心跳间隔（秒，0 关闭）')}}</label>
+                <input id="sKeepalive" type="number" min="0" max="120">
+              </div>
+              <div class="field">
+                <label class="check"><input id="sUnlimited" type="checkbox">{{tr('不限请求总时长')}}</label>
+                <span class="field-hint">{{tr('长请求会持续占用账号并发、用户并发和在途额度预留。')}}</span>
               </div>
               <div class="field">
                 <label for="sRetries">{{tr('最大重试次数')}}</label>

@@ -20,7 +20,7 @@ func (s *Server) summaryPolicy(ctx context.Context, body []byte, model string) (
 // The gateway owns preparation, private buffering and bounded retries. HTTP
 // context projection, attempt accounting and cooldown writes stay here.
 func (s *Server) summaryChunks(ctx context.Context, sess *codearts.Session, model registry.Model, body []byte, p storage.ModelPolicy) ([][]byte, error) {
-	return gateway.RunSummary(ctx, s.CodeArts.Bind(sess), p.SummaryRetry, gateway.SummaryHooks{
+	return gateway.RunSummary(ctx, withStreamIdle(ctx, s.CodeArts.Bind(sess)), p.SummaryRetry, gateway.SummaryHooks{
 		Prepare: func(retry bool) (gateway.SummaryAttempt, error) {
 			return s.prepareSummaryAttempt(ctx, model, body, p, retry)
 		},

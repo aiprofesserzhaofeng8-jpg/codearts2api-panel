@@ -19,7 +19,7 @@ func (s *Routing) unifiedModelsForScope(snapshot config.UnifiedSnapshot, scope a
 		if !m.Enabled || !ok || !grant.Visible {
 			continue
 		}
-		plan := &ModelPlan{Public: m.Name, Selection: access.UnifiedSelection{ID: m.ID}, Models: map[string]provider.Model{}}
+		plan := &ModelPlan{policies: snapshot.Policies, Public: m.Name, Selection: access.UnifiedSelection{ID: m.ID}, Models: map[string]provider.Model{}}
 		for _, src := range m.Sources {
 			if !grant.AllowsSource(src.ID) {
 				continue

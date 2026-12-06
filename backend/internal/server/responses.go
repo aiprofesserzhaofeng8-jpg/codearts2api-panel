@@ -128,10 +128,13 @@ func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request) {
 		req.Reasoning.Effort = control.Intent.Effort
 	}
 	r = r.WithContext(withRoutingModel(withRoutingSession(r, upBody), model.ID))
-	timeout := time.Duration(settings.RequestTimeout) * time.Second
-	if timeout <= 0 {
-		timeout = 300 * time.Second
+	timeout := settings.TotalTimeout()
+	if req.Stream {
+		var stop func()
+		w, r, stop = streamingResponse(w, r, settings)
+		defer stop()
 	}
+
 	promptLen := protocol.EstimatePromptLen(upBody)
 	var flusher http.Flusher
 	if req.Stream {

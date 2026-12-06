@@ -55,7 +55,7 @@ func (s *Server) tryNative(ctx context.Context, acct *accounts.Account, model re
 	observer := nativeUsage{protocol: p}
 	err = s.runProtocolPolicy(ctx, acct, actual, body, p, func(prepared []byte, observe func()) error {
 		session := upstream.BindNative(native, credentials, provider.Request{Model: upstreamModel, Body: prepared, Protocol: p, SessionID: session, RequestID: requestID(ctx), SupportedProtocols: actual.SupportedProtocols})
-		return s.Completions.Stream(ctx, session, actual.ID, prepared, gateway.Observer{Observe: observe, Usage: observer.capture}, func(raw []byte) error {
+		return s.Completions.Stream(ctx, withStreamIdle(ctx, session), actual.ID, prepared, gateway.Observer{Observe: observe, Usage: observer.capture}, func(raw []byte) error {
 			projected, err := nativeResponseModel(raw, p, model.ID)
 			if err != nil {
 				return err

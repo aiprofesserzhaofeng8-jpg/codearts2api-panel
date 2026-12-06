@@ -15,6 +15,17 @@ class ClientSetupTests(unittest.TestCase):
         self.profile = {'model':'deepseek-v4.1-flash','context_window':65536,'max_output_tokens':8192,
                         'compaction':{'reserve_tokens':16384,'keep_recent_tokens':12000,'trigger_tokens':45000}}
 
+    def test_declared_m4_levels_and_manual_override(self):
+        model = {'id': 'trae/cn/minimax-m4'}
+        metadata = {'version': 1, 'mode': 'legacy', 'capability': {'controls': {'chat_completions': {
+            'status': 'declared', 'effort_levels': ['low', 'medium', 'high']}}}}
+        self.assertEqual(connect.apply_pi_reasoning(model, metadata), 'enabled')
+        self.assertEqual([k for k,v in model['thinkingLevelMap'].items() if v], ['low','medium','high'])
+        self.assertTrue(model['compat']['supportsReasoningEffort'])
+        model['reasoning'] = False
+        self.assertEqual(connect.apply_pi_reasoning(model, metadata), 'manual_conflict')
+        self.assertFalse(model['reasoning'])
+
     def test_discovery_installs_the_shipped_pi_extension(self):
         source = Path(__file__).parent / 'pi/codearts-models.ts'
         with tempfile.TemporaryDirectory() as tmp:

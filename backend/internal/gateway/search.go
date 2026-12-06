@@ -13,6 +13,7 @@ import (
 type SearchOptions struct {
 	Model, Backend, URL string
 	RequestTimeout      int
+	Unlimited           bool
 }
 type SearchCall = func(context.Context, *accounts.Account) error
 type SearchOperations struct {
@@ -29,6 +30,9 @@ func RunSearch(ctx context.Context, options SearchOptions, input provider.Search
 	timeout := 20 * time.Second
 	if options.RequestTimeout > 0 {
 		timeout = min(timeout, time.Duration(options.RequestTimeout)*time.Second)
+	}
+	if options.Unlimited {
+		timeout = 0
 	}
 	var outcome *provider.SearchOutcome
 	call := func(ctx context.Context, a *accounts.Account) error {
@@ -72,7 +76,7 @@ type ExternalSearchAdmission interface {
 // The type parameter keeps the narrow admission contract without boxing a
 // per-request adapter onto the heap. No state or extra lease is introduced.
 func RunExternalSearchAccount[T ExternalSearchAdmission](ctx context.Context, timeout time.Duration, admission T, call SearchCall) (*accounts.Account, error) {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	ctx, cancel := RequestContext(ctx, timeout)
 	defer cancel()
 	if err := admission.Check(ctx); err != nil {
 		return nil, err
@@ -88,5 +92,9 @@ func RunExternalSearchAccount[T ExternalSearchAdmission](ctx context.Context, ti
 		return nil, accounts.ErrNoAccount
 	}
 	defer release()
-	return acct, call(ctx, acct)
+	err = call(ctx, acct)
+	if ctx.Err() != nil {
+		err = context.Cause(ctx)
+	}
+	return acct, err
 }

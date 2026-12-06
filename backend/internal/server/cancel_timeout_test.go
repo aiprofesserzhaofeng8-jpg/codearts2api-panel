@@ -110,6 +110,10 @@ func runHTTPInterruption(t *testing.T, upstream, path string, stream bool, cause
 		}
 	})
 	t.Cleanup(func() { close(cleanup) })
+	if cause == "cancel_unlimited" {
+		s.Store.UpdateSettings(func(c *storage.Settings) { c.RequestTimeoutUnlimited = true })
+		cause = "cancel"
+	}
 	original := s.Store.Account(account)
 	done := make(chan struct{}, 2)
 	h := s.Handler()
@@ -293,4 +297,8 @@ func TestHTTPProviderErrorsWithoutCancellationStillClassify(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestUnlimitedHTTPClientCancelReleasesAndRecovers(t *testing.T) {
+	runHTTPInterruption(t, "trae", "/v1/chat/completions", true, "cancel_unlimited", 0)
 }

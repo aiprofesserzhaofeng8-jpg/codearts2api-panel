@@ -129,7 +129,7 @@ func (s *Server) handleAdminModelPolicies(w http.ResponseWriter, r *http.Request
 		reasoning := map[string]*provider.ReasoningCapability{}
 		snapshot := s.Store.UnifiedSnapshot()
 		for _, model := range s.Reg.List(nil) {
-			reasoning[model.ID] = provider.VerifiedReasoning(model.ID)
+			reasoning[model.ID] = catalog.SourceReasoning(model, policies[model.ID])
 			p, ok := policies[model.ID]
 			var policy *config.ModelPolicy
 			if ok {
@@ -147,6 +147,7 @@ func (s *Server) handleAdminModelPolicies(w http.ResponseWriter, r *http.Request
 		if _, ok := decodeModelObject(w, r, 8192, &body, "model", "policy"); !ok {
 			return
 		}
+		body.Policy.DateDeclaration()
 		if err := s.Configuration.SaveModelPolicyChecked(body.Model, body.Policy, body.ExpectedRoutingRevision, s.ModelPolicies.All()); err != nil {
 			writeModelError(w, err, 400)
 			return

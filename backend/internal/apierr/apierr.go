@@ -87,6 +87,10 @@ func From(err error) Error {
 	if err == nil {
 		return Error{Status: http.StatusOK}
 	}
+	var timeout interface{ GatewayTimeout() bool }
+	if errors.As(err, &timeout) && timeout.GatewayTimeout() {
+		return Error{Status: 504, OpenAI: "upstream_error", Anthropic: "api_error"}
+	}
 	var model *config.ModelError
 	if errors.As(err, &model) {
 		kind := "invalid_request_error"

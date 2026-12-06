@@ -43,6 +43,9 @@ export function renderSettings(s) {
     domState.$("#sPoolBreaker").value = p.breaker_cooldown_sec === undefined ? 300 : p.breaker_cooldown_sec;
     domState.$("#sDefaultModel").value = s.default_model || "";
     domState.$("#sForceModel").value = s.force_model || "";
+    domState.$("#sUnlimited").checked = s.request_timeout_unlimited;
+    domState.$("#sIdle").value = s.stream_idle_timeout_sec;
+    domState.$("#sKeepalive").value = s.stream_keepalive_sec;
     domState.$("#sTimeout").value = s.request_timeout_sec || "";
     domState.$("#sRetries").value = s.max_retries || "";
     domState.$("#sLogKeep").value = s.log_keep || "";
@@ -117,6 +120,9 @@ on("#saveSettings", function () {
         model_aliases: aliases,
         default_model: domState.$("#sDefaultModel").value.trim(),
         force_model: domState.$("#sForceModel").value.trim(),
+        request_timeout_unlimited: domState.$("#sUnlimited").checked,
+        stream_idle_timeout_sec: Number(domState.$("#sIdle").value),
+        stream_keepalive_sec: Number(domState.$("#sKeepalive").value),
         request_timeout_sec: parseInt(domState.$("#sTimeout").value, 10) || 0,
         max_retries: parseInt(domState.$("#sRetries").value, 10) || 0,
         log_keep: parseInt(domState.$("#sLogKeep").value, 10) || 0,

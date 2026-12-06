@@ -1676,6 +1676,14 @@ export interface components {
                 /** @description CAS revision captured when the settings editor is populated; do not replace it while a draft is dirty. */
                 model_routing_revision?: number;
                 mobileclaw?: components["schemas"]["ProviderSettings"];
+                /** @default 1800 */
+                request_timeout_sec: number;
+                /** @default false */
+                request_timeout_unlimited: boolean;
+                /** @default 300 */
+                stream_idle_timeout_sec: number;
+                /** @default 15 */
+                stream_keepalive_sec: number & (0 | unknown);
             } & {
                 [key: string]: unknown;
             };
@@ -2001,6 +2009,9 @@ export interface components {
             source: string;
             summary_fallback_model?: string;
             reasoning_policy?: components["schemas"]["ReasoningPolicy"];
+            declared_effort_levels?: ("minimal" | "low" | "medium" | "high" | "xhigh" | "max")[];
+            /** Format: date */
+            declared_at?: string;
         };
         UnifiedReference: {
             group_id?: string;
@@ -2350,6 +2361,8 @@ export interface components {
              * @enum {string}
              */
             disable_effort?: "none";
+            note?: string;
+            sources?: components["schemas"]["ReasoningEvidence"][];
         };
         ReasoningCapability: {
             output: string;
@@ -3593,6 +3606,14 @@ export interface operations {
                     teleagent?: components["schemas"]["ProviderSettings"];
                     expected_routing_revision?: number;
                     mobileclaw?: components["schemas"]["ProviderSettings"];
+                    /** @default 1800 */
+                    request_timeout_sec?: number;
+                    /** @default false */
+                    request_timeout_unlimited?: boolean;
+                    /** @default 300 */
+                    stream_idle_timeout_sec?: number;
+                    /** @default 15 */
+                    stream_keepalive_sec?: number & (0 | unknown);
                 } & {
                     [key: string]: unknown;
                 };
