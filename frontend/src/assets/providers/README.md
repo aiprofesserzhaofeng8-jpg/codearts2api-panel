@@ -13,6 +13,7 @@ These assets are proprietary brand identifiers, not MIT/CC0 assets. No open-sour
 
 - `codearts.svg`: [CodeArts product page](https://codearts.huaweicloud.com/), [original SVG](https://res-static.hc-cdn.cn/cloudbu-site/intl/zh-cn/codearts/logo.svg), Huawei Cloud. Original bytes.
 - `officeace.png`: [OfficeAce / AgentArts](https://agentarts.cn-southwest-2.myhuaweicloud.com/), Huawei Cloud. Original 128 × 128 PNG asset.
+- `raccoon.png`: [SenseTime Raccoon (商汤小浣熊)](https://xiaohuanxiong.com/), SenseTime. 64 × 64 PNG asset.
 - `teleagent.svg`: [TeleAgent official site](https://ta.teleai.com.cn/), [original SVG favicon](https://ta.teleai.com.cn/favicon-ta-v2.svg), China Telecom / TeleAI. Original bytes.
 - `typesafe.png`: [TypeSafe AI official site](https://typesafe.ai/), [original PNG favicon](https://framerusercontent.com/images/aNFzSFxM4fjICmnibw7npfZjcQ.png), TypeSafe AI. Original 400 × 400 PNG.
 - `awsquick.png`: original 64 × 64 PNG favicon embedded by the [AWS Quick web application](https://quick.aws.com/sn), Amazon Web Services.

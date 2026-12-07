@@ -23,6 +23,11 @@ describe('trustedProviderURL', () => {
     expect(trustedProviderURL('https://subdomain.huaweicloud.com/path', 'officeace')).toBe(true);
     expect(trustedProviderURL('https://evil.com/fake', 'officeace')).toBe(false);
   });
+  it('accepts official SenseTime Raccoon domain for raccoon', async () => {
+    const {trustedProviderURL} = await import('../features/accounts/providers/controller.js');
+    expect(trustedProviderURL('https://xiaohuanxiong.com/code/authorize?state=abc', 'raccoon')).toBe(true);
+    expect(trustedProviderURL('https://evil.com/fake', 'raccoon')).toBe(false);
+  });
 });
 describe('table preferences and bulk scope', () => {
   beforeEach(() => localStorage.clear());

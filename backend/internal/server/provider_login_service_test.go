@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +15,7 @@ import (
 
 	"codearts2api/internal/accounts"
 	"codearts2api/internal/officeace"
+	"codearts2api/internal/raccoon"
 	"codearts2api/internal/storage"
 )
 
@@ -262,6 +264,106 @@ func TestOfficeAceCallbackThroughAdminAPI(t *testing.T) {
 			}
 			if tokens.Load() != 1 {
 				t.Fatalf("token requests: %d", tokens.Load())
+			}
+		})
+	}
+}
+
+func TestProviderLoginRaccoonCallback(t *testing.T) {
+	for _, timeout := range []bool{false, true} {
+		name := "callback"
+		if timeout {
+			name = "timeout"
+		}
+		t.Run(name, func(t *testing.T) {
+			const code = "raccoon-private-code"
+			var exchanges atomic.Int32
+			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case raccoon.AuthPrefix + raccoon.LoginCodePath:
+					exchanges.Add(1)
+					if timeout {
+						select {
+						case <-r.Context().Done():
+						case <-time.After(2 * time.Second):
+						}
+						return
+					}
+					io.WriteString(w, `{"code":0,"data":{"access_token":"raccoon-fixture-access","refresh_token":"raccoon-fixture-refresh"}}`)
+				case raccoon.AuthPrefix + raccoon.UserInfoPath:
+					io.WriteString(w, `{"code":0,"data":{"uid":"raccoon-u1","phone":"13800138000","trusted_device":{"bound":true}}}`)
+				default:
+					t.Errorf("unexpected upstream route: %s", r.URL.Path)
+					w.WriteHeader(404)
+				}
+			}))
+			defer srv.Close()
+
+			c := raccoon.New()
+			c.Origin = srv.URL
+			c.HTTP = srv.Client()
+
+			st, err := storage.Open(filepath.Join(t.TempDir(), "state.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			st.UpdateSettings(func(cfg *storage.Settings) { cfg.AdminPassword = "admin-fixture" })
+			s := newConfiguredServer(st)
+			if err := s.Providers.Register(c); err != nil {
+				t.Fatal(err)
+			}
+
+			start := providerAdmin(s, `{"action":"start","provider":"raccoon","scope":"cn"}`)
+			if start.Code != 200 {
+				t.Fatalf("raccoon start failed: %d %s", start.Code, start.Body.String())
+			}
+			var res map[string]any
+			if err := json.Unmarshal(start.Body.Bytes(), &res); err != nil {
+				t.Fatal(err)
+			}
+			urlStr, _ := res["url"].(string)
+			if !strings.HasPrefix(urlStr, srv.URL+raccoon.AuthorizePath+"?") {
+				t.Fatalf("unexpected authorization URL: %s", urlStr)
+			}
+			parsed, err := url.Parse(urlStr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			state := parsed.Query().Get("state")
+			if state == "" {
+				t.Fatal("missing state in authorize URL")
+			}
+
+			if timeout {
+				c.HTTP.Timeout = 250 * time.Millisecond
+			}
+			check := func(input string, want int) string {
+				w := providerAdmin(s, string(mustJSON(map[string]any{"action": "check", "session_id": res["session_id"], "input": input})))
+				if w.Code != want || strings.Contains(w.Body.String(), code) || strings.Contains(w.Body.String(), state) {
+					t.Fatalf("expected HTTP %d, received %d or unsafe body: %s", want, w.Code, w.Body.String())
+				}
+				return w.Body.String()
+			}
+			uri := "office-raccoon://auth/callback?state=" + state + "&code=" + code
+			if timeout {
+				check(uri, 502)
+				if !strings.Contains(check(uri+"-B", 409), "本次授权已提交过其他授权码") {
+					t.Fatal("missing adapter conflict")
+				}
+				if !strings.Contains(check(uri, 502), "重新生成登录链接") {
+					t.Fatal("missing recovery instruction")
+				}
+			} else {
+				if !strings.Contains(check(uri, 200), `"preview_id"`) {
+					t.Fatal("missing preview")
+				}
+				check(uri, 200)
+				if !strings.Contains(check(uri+"-B", 409), "已核对其他回调") {
+					t.Fatal("missing preview digest conflict")
+				}
+			}
+			if exchanges.Load() != 1 {
+				t.Fatalf("exchange requests: %d", exchanges.Load())
 			}
 		})
 	}

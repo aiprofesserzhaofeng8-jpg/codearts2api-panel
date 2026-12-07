@@ -13,11 +13,12 @@ import (
 	"codearts2api/internal/cline"
 	"codearts2api/internal/officeace"
 	"codearts2api/internal/provider"
+	"codearts2api/internal/raccoon"
 	"codearts2api/internal/teleagent"
 )
 
 func TestAdapterDeadlineHTTP(t *testing.T) {
-	for _, platform := range []string{"teleagent", "trae", "officeace"} {
+	for _, platform := range []string{"teleagent", "trae", "officeace", "raccoon"} {
 		for _, status := range []int{429, 503} {
 			t.Run(fmt.Sprintf("%s/%d", platform, status), func(t *testing.T) {
 				t.Parallel()
@@ -61,6 +62,24 @@ func TestAdapterDeadlineHTTP(t *testing.T) {
 						t.Fatal(err)
 					}
 					model, id = "officeace/cn/shared", "officeace-fixture"
+					if _, err := s.Store.UpsertAccountAndSave(&accounts.Account{ID: id, Provider: platform, Scope: "cn", ExternalID: identity.ID, Enabled: true, Credentials: raw}, false); err != nil {
+						t.Fatal(err)
+					}
+					s.Reg.ReplaceProvider(platform, "cn", []provider.Model{{ID: "shared", StreamOnly: true}})
+					grantFixtureAccounts(t, s.Store)
+				} else if platform == "raccoon" {
+					gateway, k, base, _ := subscriptionServer(t, handler)
+					s, key = gateway, k
+					c := raccoon.New()
+					c.Origin = strings.TrimSuffix(base.API, "/openai/v1")
+					if err := s.Providers.Register(c); err != nil {
+						t.Fatal(err)
+					}
+					raw, identity, err := c.Normalize(mustJSON(raccoon.Credentials{AccessToken: "fixture-token", UID: "raccoon-fixture", ExpiresAtUnix: time.Now().Add(time.Hour).Unix()}))
+					if err != nil {
+						t.Fatal(err)
+					}
+					model, id = "raccoon/cn/shared", "raccoon-fixture"
 					if _, err := s.Store.UpsertAccountAndSave(&accounts.Account{ID: id, Provider: platform, Scope: "cn", ExternalID: identity.ID, Enabled: true, Credentials: raw}, false); err != nil {
 						t.Fatal(err)
 					}

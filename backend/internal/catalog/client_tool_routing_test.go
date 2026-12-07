@@ -10,7 +10,7 @@ import (
 const streamFunction = `{"stream":true,"messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"read","parameters":{"type":"object"}}}]}`
 
 func TestNewModelClientToolRouting(t *testing.T) {
-	for _, platform := range []string{"kiro", "trae", "codearts", "workbuddy", "mobileclaw", "teleagent", "qoder", "deepseek", "zhipu", "kimi", "minimax", "claude", "chatgpt", "bedrock", "grok", "opencode", "commandcode", "cline", "officeace", "awsquick", "typesafe", "vertex", "antigravity", "gemini"} {
+	for _, platform := range []string{"kiro", "trae", "codearts", "workbuddy", "mobileclaw", "teleagent", "qoder", "deepseek", "zhipu", "kimi", "minimax", "claude", "chatgpt", "bedrock", "grok", "opencode", "commandcode", "cline", "officeace", "raccoon", "awsquick", "typesafe", "vertex", "antigravity", "gemini"} {
 		t.Run(platform, func(t *testing.T) {
 			id := provider.ModelID(platform, "test", "new-fixture")
 			m := provider.Model{ID: id, Name: "new-fixture", Provider: platform, Source: "upstream"}
