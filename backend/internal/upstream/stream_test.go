@@ -61,3 +61,14 @@ func TestStreamSessionReturnsOriginalPlatformAndCancellationErrors(t *testing.T)
 		}
 	}
 }
+
+func TestStreamSessionForwardsCatalogContextWindow(t *testing.T) {
+	var got int
+	adapter := streamFunc(func(_ context.Context, _ json.RawMessage, input provider.Request, _ func([]byte) error) error {
+		got = input.ContextWindow
+		return nil
+	})
+	if err := BindStream(adapter, nil, "", "").WithModel(provider.Model{Context: 200000}).Stream(t.Context(), "kiro/us-east-1/m", nil, nil); err != nil || got != 200000 {
+		t.Fatal(err, got)
+	}
+}

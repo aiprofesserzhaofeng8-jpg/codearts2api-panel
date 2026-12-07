@@ -114,3 +114,33 @@ func TestKiroContextSignal(t *testing.T) {
 		})
 	}
 }
+
+func TestKiroContextPercentBecomesEstimatedClientUsage(t *testing.T) {
+	stream := append(eventFrame("assistantResponseEvent", `{"content":"ok"}`), eventFrame("contextUsageEvent", `{"contextUsagePercentage":12.5}`)...)
+	for _, tc := range []struct {
+		name   string
+		window int
+		want   string
+	}{
+		{"known_window", 200000, `"usage":{"completion_tokens":0,"estimated":true,"prompt_tokens":25000,"total_tokens":25000}`},
+		{"unknown_window", 0, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out strings.Builder
+			report := &streamReport{contextWindow: tc.window}
+			if err := report.convertStream(t.Context(), bytes.NewReader(stream), "model", func(b []byte) error { out.Write(b); return nil }); err != nil {
+				t.Fatal(err)
+			}
+			got := out.String()
+			if tc.want == "" && strings.Contains(got, `"usage"`) || tc.want != "" && !strings.Contains(got, tc.want) {
+				t.Fatal(got)
+			}
+		})
+	}
+	// An exact upstream receipt always wins over the percentage estimate.
+	exact := append(stream, eventFrame("tokenUsageEvent", `{"inputTokens":7,"outputTokens":2}`)...)
+	var out strings.Builder
+	if err := (&streamReport{contextWindow: 200000}).convertStream(t.Context(), bytes.NewReader(exact), "model", func(b []byte) error { out.Write(b); return nil }); err != nil || strings.Contains(out.String(), "estimated") || !strings.Contains(out.String(), `"prompt_tokens":7`) {
+		t.Fatal(err, out.String())
+	}
+}

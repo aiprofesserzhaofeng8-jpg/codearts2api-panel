@@ -102,7 +102,7 @@ func captureUsage(ctx context.Context, raw []byte) {
 		}
 		u = frame.Usage
 	}
-	if u == nil || u.Prompt == nil || u.Completion == nil {
+	if u == nil || u.Estimated || u.Prompt == nil || u.Completion == nil {
 		return
 	}
 	cached := u.PromptDetails.Cached

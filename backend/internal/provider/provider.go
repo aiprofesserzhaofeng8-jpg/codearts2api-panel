@@ -117,6 +117,9 @@ type Request struct {
 	Body               []byte
 	SessionID          string
 	RequestID          string
+	// ContextWindow is the selected catalog model's input window. Adapters may
+	// use it only for client-facing context estimates, never for billing.
+	ContextWindow int
 }
 type Login struct {
 	QRCode    string

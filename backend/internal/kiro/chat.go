@@ -179,7 +179,7 @@ func (c *Client) Stream(ctx context.Context, raw json.RawMessage, r provider.Req
 		return providerhttp.FailureResponse("Kiro", resp)
 	}
 	model := provider.ModelID(provider.Kiro, a.Region, r.Model)
-	var report streamReport
+	report := streamReport{contextWindow: r.ContextWindow}
 	err := report.convertResponse(ctx, resp.Body, model, func(chunk []byte) error {
 		err := emit(chunk)
 		if err == nil {

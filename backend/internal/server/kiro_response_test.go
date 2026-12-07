@@ -2,6 +2,7 @@ package server
 
 import (
 	"codearts2api/internal/config"
+	"codearts2api/internal/provider"
 	"codearts2api/internal/storage"
 	"fmt"
 	"net/http"
@@ -174,5 +175,21 @@ func TestKiroAllCoolingReturnsRetryAfter(t *testing.T) {
 	wait, err := strconv.Atoi(w.Header().Get("Retry-After"))
 	if w.Code != 503 || calls != 1 || err != nil || wait < 59 || wait > 60 || !strings.Contains(w.Body.String(), "model_sources_unavailable") {
 		t.Fatal(w.Code, calls, wait, w.Body.String())
+	}
+}
+
+func TestKiroContextEstimateReachesClientButNotLedger(t *testing.T) {
+	s, key, c := nativeKiroServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Write(kiroFrame("assistantResponseEvent", `{"content":"ok"}`))
+		w.Write(kiroFrame("contextUsageEvent", `{"contextUsagePercentage":10}`))
+	})
+	addKiro(t, s, c, "us-east-1", false)
+	s.Reg.ReplaceProvider("kiro", "us-east-1", []provider.Model{{ID: "kmodel", StreamOnly: true, Context: 200000}})
+	w := responseRequest(s, key, "/v1/chat/completions", `{"model":"kiro/us-east-1/kmodel","stream":true,"stream_options":{"include_usage":true},"messages":[{"role":"user","content":"hi"}]}`)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"prompt_tokens":20000`) || !strings.Contains(w.Body.String(), `"estimated":true`) {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if u := s.Store.Logs(1)[0].Usage; u.Known || u.Partial || u.InputTokens != 0 {
+		t.Fatal("estimated context entered the ledger", u)
 	}
 }

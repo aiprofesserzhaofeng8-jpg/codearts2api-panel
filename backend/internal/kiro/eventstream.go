@@ -348,8 +348,12 @@ func (report *streamReport) convertStream(ctx context.Context, r io.Reader, mode
 			return err
 		}
 	}
-	if turn.usage != nil {
-		b, e := json.Marshal(map[string]any{"id": "chatcmpl-" + id, "object": "chat.completion.chunk", "created": created, "model": model, "choices": []any{}, "usage": turn.usage})
+	usage := turn.usage
+	if usage == nil {
+		usage = report.contextEstimate()
+	}
+	if usage != nil {
+		b, e := json.Marshal(map[string]any{"id": "chatcmpl-" + id, "object": "chat.completion.chunk", "created": created, "model": model, "choices": []any{}, "usage": usage})
 		if e != nil {
 			return e
 		}

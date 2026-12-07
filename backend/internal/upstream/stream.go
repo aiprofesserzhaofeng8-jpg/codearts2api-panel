@@ -23,6 +23,7 @@ type StreamSession struct {
 	adapter              Streamer
 	credentials          json.RawMessage
 	sessionID, requestID string
+	contextWindow        int
 }
 
 func BindStream(adapter Streamer, credentials json.RawMessage, sessionID, requestID string) StreamSession {
@@ -32,12 +33,13 @@ func BindStream(adapter Streamer, credentials json.RawMessage, sessionID, reques
 func (s StreamSession) Stream(ctx context.Context, model string, body []byte, onChunk func([]byte) error) error {
 	_, _, upstreamModel := provider.ParseModel(model)
 	return s.adapter.Stream(ctx, s.credentials, provider.Request{
-		Model: upstreamModel, Body: body, SupportedProtocols: s.supported, InboundProtocol: s.inbound, SessionID: s.sessionID, RequestID: s.requestID,
+		Model: upstreamModel, Body: body, SupportedProtocols: s.supported, InboundProtocol: s.inbound, SessionID: s.sessionID, RequestID: s.requestID, ContextWindow: s.contextWindow,
 	}, onChunk)
 }
 
 func (s StreamSession) WithModel(model provider.Model) StreamSession {
 	s.supported = model.SupportedProtocols
+	s.contextWindow = model.Context
 	return s
 }
 
