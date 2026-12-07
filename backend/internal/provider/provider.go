@@ -113,6 +113,8 @@ type Request struct {
 	InboundProtocol    Protocol
 	Protocol           Protocol
 	SupportedProtocols []Protocol
+	ReasoningEfforts   []string
+	ReasoningField     string
 	Model              string
 	Body               []byte
 	SessionID          string

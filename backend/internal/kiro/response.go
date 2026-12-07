@@ -48,6 +48,9 @@ func (report *streamReport) convertResponse(ctx context.Context, body io.Reader,
 	if json.Unmarshal(data, &obj) != nil || obj == nil {
 		return broken()
 	}
+	if err := effortRejectedJSON(obj); err != nil {
+		return err
+	}
 	for _, key := range []string{"__type", "code", "errorType", "type"} {
 		var code string
 		if json.Unmarshal(obj[key], &code) == nil && code != "" {
@@ -85,4 +88,39 @@ func upstreamException(raw string) error {
 		code = ""
 	}
 	return &provider.Error{Status: status, AccountFault: fault, Code: code, Message: message}
+}
+
+func effortRejectedResponse(body io.Reader) error {
+	if body == nil {
+		return nil
+	}
+	data, err := io.ReadAll(io.LimitReader(body, maxErrorResponse+1))
+	if err != nil || len(data) == 0 || len(data) > maxErrorResponse {
+		return nil
+	}
+	return effortRejectedPayload(data)
+}
+
+func effortRejectedPayload(data []byte) error {
+	var obj map[string]json.RawMessage
+	if json.Unmarshal(data, &obj) != nil || obj == nil {
+		return nil
+	}
+	return effortRejectedJSON(obj)
+}
+
+func effortRejectedJSON(obj map[string]json.RawMessage) error {
+	msg := strings.ToLower(field(obj, "message", "Message"))
+	if msg == "" {
+		return nil
+	}
+	if strings.Contains(msg, "effort configuration is currently not available") ||
+		strings.Contains(msg, "additionalmodelrequestfields") {
+		return &provider.Error{
+			Status:  400,
+			Code:    "unsupported_reasoning_control",
+			Message: "Kiro 上游拒绝当前模型的思考档位配置",
+		}
+	}
+	return nil
 }

@@ -148,6 +148,9 @@ func (report *streamReport) convertStream(ctx context.Context, r io.Reader, mode
 		}
 		report.count(h[":event-type"])
 		if h[":message-type"] == "exception" || h[":message-type"] == "error" {
+			if err := effortRejectedPayload(p); err != nil {
+				return err
+			}
 			code := h[":exception-type"]
 			if code == "" {
 				code = h[":error-code"]

@@ -5,6 +5,7 @@ package upstream
 import (
 	"context"
 	"encoding/json"
+	"slices"
 
 	"codearts2api/internal/provider"
 )
@@ -20,6 +21,8 @@ type Streamer interface {
 type StreamSession struct {
 	inbound              provider.Protocol
 	supported            []provider.Protocol
+	reasoningEfforts     []string
+	reasoningField       string
 	adapter              Streamer
 	credentials          json.RawMessage
 	sessionID, requestID string
@@ -33,13 +36,27 @@ func BindStream(adapter Streamer, credentials json.RawMessage, sessionID, reques
 func (s StreamSession) Stream(ctx context.Context, model string, body []byte, onChunk func([]byte) error) error {
 	_, _, upstreamModel := provider.ParseModel(model)
 	return s.adapter.Stream(ctx, s.credentials, provider.Request{
-		Model: upstreamModel, Body: body, SupportedProtocols: s.supported, InboundProtocol: s.inbound, SessionID: s.sessionID, RequestID: s.requestID, ContextWindow: s.contextWindow,
+		Model:              upstreamModel,
+		Body:               body,
+		SupportedProtocols: s.supported,
+		InboundProtocol:    s.inbound,
+		ReasoningEfforts:   slices.Clone(s.reasoningEfforts),
+		ReasoningField:     s.reasoningField,
+		SessionID:          s.sessionID,
+		RequestID:          s.requestID,
+		ContextWindow:      s.contextWindow,
 	}, onChunk)
 }
 
 func (s StreamSession) WithModel(model provider.Model) StreamSession {
 	s.supported = model.SupportedProtocols
 	s.contextWindow = model.Context
+	return s
+}
+
+func (s StreamSession) WithReasoning(efforts []string, field string) StreamSession {
+	s.reasoningEfforts = slices.Clone(efforts)
+	s.reasoningField = field
 	return s
 }
 

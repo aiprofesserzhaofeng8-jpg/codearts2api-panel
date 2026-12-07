@@ -8,6 +8,8 @@ import (
 	"net/http"
 
 	"codearts2api/internal/accounts"
+	"codearts2api/internal/catalog"
+	"codearts2api/internal/config"
 	"codearts2api/internal/gateway"
 	"codearts2api/internal/provider"
 	"codearts2api/internal/registry"
@@ -46,7 +48,43 @@ func (s *Server) providerAttempt(ctx context.Context, acct *accounts.Account, mo
 	case "responses":
 		inbound = provider.ResponsesProtocol
 	}
-	return upstream.BindStream(streamer, raw, session, requestID(ctx)).WithModel(model).WithProtocol(inbound), nil
+	efforts, field := s.sourceReasoning(ctx, model)
+	return upstream.BindStream(streamer, raw, session, requestID(ctx)).WithModel(model).WithReasoning(efforts, field).WithProtocol(inbound), nil
+}
+
+func (s *Server) sourceReasoning(ctx context.Context, model registry.Model) ([]string, string) {
+	var policy config.ModelPolicy
+	if s.Store != nil {
+		policy, _ = s.Store.ModelPolicy(model.ID)
+		if plan := mappedPlan(ctx); plan != nil && plan.Selection.ID != "" {
+			if override, ok := s.Store.ModelPolicy(config.UnifiedPolicyKey(plan.Selection.ID)); ok && override.DeclaredEffortLevels != "" {
+				policy = override
+			}
+		}
+	}
+	var efforts []string
+	if cap := catalog.SourceReasoning(model, policy); cap != nil {
+		efforts = cap.Controls[provider.ChatProtocol].EffortLevels
+	}
+	return efforts, declaredReasoningField(model)
+}
+
+func declaredReasoningField(model registry.Model) string {
+	if model.Reasoning == nil {
+		return ""
+	}
+	ctrl, ok := model.Reasoning.Controls[provider.ChatProtocol]
+	if !ok || ctrl.Evidence.Kind != "upstream_declared" {
+		return ""
+	}
+	switch ctrl.Evidence.Reference {
+	case provider.KiroOutputConfigEffortRef:
+		return provider.ReasoningFieldOutputConfig
+	case provider.KiroReasoningEffortRef:
+		return provider.ReasoningFieldReasoning
+	default:
+		return ""
+	}
 }
 
 func (s *Server) chatProvider(ctx context.Context, acct *accounts.Account, model registry.Model, body []byte) ([]byte, error) {

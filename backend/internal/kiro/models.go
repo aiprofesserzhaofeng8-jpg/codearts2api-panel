@@ -4,11 +4,82 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"codearts2api/internal/provider"
 )
+
+type modelRequestFieldsSchema struct {
+	Properties struct {
+		OutputConfig struct {
+			Properties struct {
+				Effort struct {
+					Enum []string `json:"enum"`
+				} `json:"effort"`
+			} `json:"properties"`
+		} `json:"output_config"`
+		Reasoning struct {
+			Properties struct {
+				Effort struct {
+					Enum []string `json:"enum"`
+				} `json:"effort"`
+			} `json:"properties"`
+		} `json:"reasoning"`
+	} `json:"properties"`
+}
+
+func declaredEffortLevels(raw []string) []string {
+	var levels []string
+	for _, value := range raw {
+		switch value {
+		case "low", "medium", "high", "xhigh", "max":
+			if !slices.Contains(levels, value) {
+				levels = append(levels, value)
+			}
+		}
+	}
+	return levels
+}
+
+func modelReasoningFromSchema(schema modelRequestFieldsSchema, checkedAt string) *provider.ReasoningCapability {
+	outputLevels := declaredEffortLevels(schema.Properties.OutputConfig.Properties.Effort.Enum)
+	reasoningLevels := declaredEffortLevels(schema.Properties.Reasoning.Properties.Effort.Enum)
+	if len(outputLevels) > 0 && len(reasoningLevels) > 0 {
+		// Mutually exclusive wire schemas; refuse to guess if a model declares both.
+		return nil
+	}
+	var levels []string
+	var reference string
+	switch {
+	case len(outputLevels) > 0:
+		levels = outputLevels
+		reference = provider.KiroOutputConfigEffortRef
+	case len(reasoningLevels) > 0:
+		levels = reasoningLevels
+		reference = provider.KiroReasoningEffortRef
+	default:
+		return nil
+	}
+	return &provider.ReasoningCapability{
+		Output: "unknown",
+		Controls: map[provider.Protocol]provider.ReasoningControl{
+			provider.ChatProtocol: {
+				Status:       "declared",
+				EffortLevels: levels,
+				Disable:      "unknown",
+				Adaptive:     "unknown",
+				Evidence: provider.ReasoningEvidence{
+					Kind:      "upstream_declared",
+					Reference: reference,
+					CheckedAt: checkedAt,
+				},
+			},
+		},
+	}
+}
 
 func (c *Client) Models(ctx context.Context, raw json.RawMessage) ([]provider.Model, error) {
 	a, e := decode(raw)
@@ -24,6 +95,7 @@ func (c *Client) Models(ctx context.Context, raw json.RawMessage) ([]provider.Mo
 		// API keys use the regional Q service, not the OAuth metadata host.
 		catalog = r.Runtime
 	}
+	checkedAt := time.Now().UTC().Format(time.DateOnly)
 	out := map[string]provider.Model{}
 	next := ""
 	seen := map[string]bool{}
@@ -50,6 +122,7 @@ func (c *Client) Models(ctx context.Context, raw json.RawMessage) ([]provider.Mo
 				Input  int `json:"maxInputTokens"`
 				Output int `json:"maxOutputTokens"`
 			} `json:"tokenLimits"`
+			Schema modelRequestFieldsSchema `json:"additionalModelRequestFieldsSchema"`
 		}
 		if json.Unmarshal(o["models"], &models) != nil {
 			return nil, broken()
@@ -61,7 +134,18 @@ func (c *Client) Models(ctx context.Context, raw json.RawMessage) ([]provider.Mo
 			if m.Name == "" {
 				m.Name = m.ID
 			}
-			out[m.ID] = provider.Model{ID: m.ID, Name: m.Name, Context: m.Limits.Input, MaxOutput: m.Limits.Output, Provider: provider.Kiro, Scope: a.Region, UpstreamID: m.ID, Source: "Kiro", StreamOnly: true}
+			out[m.ID] = provider.Model{
+				ID:         m.ID,
+				Name:       m.Name,
+				Context:    m.Limits.Input,
+				MaxOutput:  m.Limits.Output,
+				Provider:   provider.Kiro,
+				Scope:      a.Region,
+				UpstreamID: m.ID,
+				Source:     "Kiro",
+				StreamOnly: true,
+				Reasoning:  modelReasoningFromSchema(m.Schema, checkedAt),
+			}
 		}
 		next = field(o, "nextToken")
 		if next == "" {
