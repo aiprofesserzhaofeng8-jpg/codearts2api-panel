@@ -2,10 +2,13 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"codearts2api/internal/codearts"
 )
@@ -182,4 +185,57 @@ func containsAll(s string, subs ...string) bool {
 		}
 	}
 	return true
+}
+
+func TestAdminCreditSnapshots(t *testing.T) {
+	s := newAdminTestServer(t, "new", "expired", "failed", "missing")
+	var calls int32
+	s.Up.HTTP = fakeCreditUpstream(t, http.StatusOK, creditBody, &calls)
+	synctest.Test(t, func(t *testing.T) {
+		info := &codearts.CreditInfo{Available: true, Remaining: 123}
+		s.Credits.Store("expired", info, nil)
+		old := time.Now().UTC()
+		time.Sleep(61 * time.Second)
+		s.Credits.Store("new", info, nil)
+		s.Credits.Store("failed", nil, errors.New("cached failure"))
+		now := time.Now().UTC()
+		for _, query := range []string{"snapshot=2", "snapshot=1&fresh=0", "snapshot=1&snapshot=2", "snapshot=1&fresh=&fresh=0"} {
+			if w := adminProbeRequest(t, s, "GET", "/admin/api/credits?"+query, ""); w.Code != 400 {
+				t.Fatal(w.Code)
+			}
+		}
+		w := adminProbeRequest(t, s, "GET", "/admin/api/credits?snapshot=1&id=missing&id=failed&id=new&id=expired", "")
+		var body struct{ Accounts []map[string]any }
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &body) != nil || len(body.Accounts) != 4 {
+			t.Fatal(w.Body.String())
+		}
+		for i, row := range body.Accounts {
+			if row["ok"] != (i >= 2) || row["stale"] != (i == 3) {
+				t.Fatal(row)
+			}
+			if i < 2 {
+				if row["missing"] != true || row["credit"] != nil || row["observed_at"] != nil {
+					t.Fatal(row)
+				}
+			} else {
+				want := now
+				if i == 3 {
+					want = old
+				}
+				if row["observed_at"] != want.Format(time.RFC3339Nano) || row["credit"].(map[string]any)["remaining"] != float64(123) {
+					t.Fatal(row)
+				}
+			}
+		}
+		if _, _, ok := s.Credits.Cached("missing"); ok {
+			t.Fatal("snapshot populated missing cache")
+		}
+		if _, _, ok := s.Credits.Cached("expired"); ok {
+			t.Fatal("snapshot renewed expired cache")
+		}
+		w = adminProbeRequest(t, s, "GET", "/admin/api/credits?id=failed", "")
+		if !strings.Contains(w.Body.String(), "cached failure") || calls != 0 {
+			t.Fatal(w.Body.String(), calls)
+		}
+	})
 }
