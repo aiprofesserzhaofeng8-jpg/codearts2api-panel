@@ -10,7 +10,9 @@
 python3 scripts/connect-client.py pi --install-web-search
 ```
 
-新电脑也需要安装一次项目提供的 Pi 扩展。如果这台电脑只有 Pi，可以直接把同版本的 `scripts/pi/codearts-web-search.ts` 复制到 Pi 配置目录的 `extensions/` 下，默认位置是 `~/.pi/agent/extensions/codearts-web-search.ts`。启动 Pi 或执行 `/reload` 后，搜索结果默认只显示条数。按 `Ctrl+O` 展开标题、链接与摘要，再按一次收起。
+安装命令同时安装 `web_search` 和 `web_fetch`。手动安装时，把同版本的 `scripts/pi/codearts-web-search.ts` 和 `scripts/pi/codearts-web-fetch.ts` 复制到 Pi 的 `extensions/` 目录。重启 Pi 或执行 `/reload` 后，按 `Ctrl+O` 可展开搜索或抓取结果。
+
+搜到链接后，可以让任意模型用 `web_fetch` 读取公开网页正文。默认返回 Markdown 和前 20000 个字符，也可选 `text` 或 `html`。将返回的 `next_start` 用作下一次的 `start` 可以继续阅读。每次从 Pi 所在机器直连，限时 30 秒、最多 5 次跳转、响应最多 5 MiB。它不读取 HTTP_PROXY 等代理环境变量，不执行 JavaScript，不支持 PDF，也不解压内容。依靠 JavaScript 渲染的单页应用可能只有页面外壳。
 
 在 Pi 输入「请用 web_search 搜索 arXiv 上的 Attention Is All You Need，并给出来源」。工具返回标题、来源链接和摘要。服务商密钥由网关持有，Pi 沿用模型已有的网关密钥。卸载项目扩展可运行 `python3 scripts/connect-client.py pi --remove-web-search`。自定义 Pi 配置目录可用 `--pi-models-file /path/to/models.json` 指定。
 

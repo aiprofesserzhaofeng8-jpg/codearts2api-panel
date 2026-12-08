@@ -44,8 +44,9 @@ class PiSearchTest(unittest.TestCase):
                         failures.append('tool result missing')
                     delta, reason = {'role':'assistant','content':'search verified'}, 'stop'
                 else:
-                    if not any(t['function']['name']=='web_search' for t in body.get('tools', [])):
-                        failures.append('tool not registered')
+                    names = {tool['function']['name'] for tool in body.get('tools', [])}
+                    if not {'web_search', 'web_fetch'} <= names:
+                        failures.append('project web tools not registered')
                     delta, reason = {'role':'assistant','tool_calls':[{'index':0,'id':'call_fixture','type':'function','function':{'name':'web_search','arguments':'{"query":"term"}'}}]}, 'tool_calls'
                 self.send_response(200)
                 self.send_header('Content-Type','text/event-stream')
@@ -69,7 +70,7 @@ class PiSearchTest(unittest.TestCase):
             ext=agent/'extensions'/'codearts-web-search.ts'
             for _ in range(2):
                 self.assertEqual(installer('--install-web-search').returncode,0)
-            result=subprocess.run(['pi','--no-session','--provider','codearts-local','--model','fixture','--tools','web_search','-p','Search for term.'],capture_output=True,cwd=agent,env=env,text=True,timeout=40)
+            result=subprocess.run(['pi','--no-session','--provider','codearts-local','--model','fixture','--tools','web_search,web_fetch','-p','Search for term.'],capture_output=True,cwd=agent,env=env,text=True,timeout=40)
             self.assertEqual(result.returncode,0,result.stderr)
             self.assertIn('search verified',result.stdout)
             self.assertEqual(paths,['/v1/chat/completions','/v1/search','/v1/chat/completions'])

@@ -87,6 +87,9 @@ jobs:
       - name: Pi 摘要恢复测试（模拟上游）
         run: node scripts/pi/codearts-compaction.test.mjs
 
+      - name: Pi 网页抓取测试（本地 HTTP）
+        run: node scripts/pi/codearts-web-fetch.test.mjs
+
       - name: Frontend browser prerequisites
         run: pnpm --dir frontend exec playwright install --with-deps chromium
 
