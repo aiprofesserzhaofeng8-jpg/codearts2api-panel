@@ -2,49 +2,206 @@ import { t as tr } from '../../i18n';
 import { appendQuota, balanceLine } from './quota';
 import { cleanup } from '../../shared/lifecycle';
 import { btn, cell, mk, on, pill } from '../../components/controls';
-import { serverState } from '../../shared/read-model';
-import { isAbortError } from '../../api/client';
+import { refresh } from '../../shared/refresh';
 // Native DOM controller: this feature exclusively owns its static Vue subtree.
-import { api } from '../../api/client';
+import { api, isAbortError } from '../../api/client';
 import { fmtNum, toast } from '../../shared/dom';
-import { renderAccounts, currentAccountPage } from './controller';
+import { renderAccountCredit, currentAccountPage } from './controller';
 import { createGrowth } from '../jobs/growth';
-const creditsState = {};
-creditsState.creditState = {};
+const balances = new Map();
+const generations = new Map();
+const jobs = new Map();
+const snapshots = new Set();
+const claiming = new Map();
+let growthTasks;
+const ttl = 60_000;
+const liveJob = id => jobs.has(id) && !jobs.get(id).controller.signal.aborted;
 
-creditsState.creditLoading = null;
+// The same four slots serve automatic, manual and post-claim reads.
+const waiting = new Set();
+let active = 0;
+function withSlot(signal, read) {
+    return new Promise((resolve, reject) => {
+        function start() {
+            waiting.delete(start);
+            signal.removeEventListener('abort', cancel);
+            active++;
+            read().then(resolve, reject).finally(() => {
+                active--;
+                waiting.values().next().value?.();
+            });
+        }
+        function cancel() {
+            waiting.delete(start);
+            resolve();
+        }
+        if (active < 4) start();
+        else {
+            waiting.add(start);
+            signal.addEventListener('abort', cancel, { once: true });
+        }
+    });
+}
 
-// loadCredits 查询账号积分额度（上游统计插件）。
-// 默认走服务端 60 秒缓存；force=true 时带 ?fresh=1 强制回源。
-export function loadCredits(force) {
-    if (creditsState.creditLoading)
-        return creditsState.creditLoading.then(() => loadCredits(force));
-    var accts = currentAccountPage().filter(a => force || !creditsState.creditState[a.id]?.loadedAt || Date.now() - creditsState.creditState[a.id].loadedAt > 60000);
-    if (!accts.length)
-        return Promise.resolve();
-    // Keep the last snapshot visible while refreshing; never shrink rows to a loading label.
-    accts.forEach(function (a) { if (!creditsState.creditState[a.id]) creditsState.creditState[a.id] = { loading: true }; });
-    var url = "/admin/api/credits?" + accts.map(a => "id=" + encodeURIComponent(a.id)).join("&") + (force ? "&fresh=1" : "");
-    creditsState.creditLoading = api(url).then(function (d) {
-        (d.accounts || []).forEach(function (x) {
-            creditsState.creditState[x.id] = x.ok
-                ? { loading: false, ok: true, credit: x.credit, loadedAt: Date.now() }
-                : { loading: false, ok: false, error: x.error, loadedAt: Date.now() };
-        });
-        if (serverState.data)
-            renderAccounts(serverState.data);
-    }).catch(function (e) { if (isAbortError(e)) return;
-        var msg = (e && e.message) || tr("查询失败");
-        accts.forEach(function (a) { creditsState.creditState[a.id] = { loading: false, ok: false, error: msg, loadedAt: Date.now() }; });
-        if (serverState.data)
-            renderAccounts(serverState.data);
-        toast(tr("查询积分额度失败：") + msg, "err");
-    }).then(function () { creditsState.creditLoading = null; });
-    return creditsState.creditLoading;
+const generation = id => generations.get(id) || 0;
+const expired = id => !balances.get(id)?.loadedAt || Date.now() - balances.get(id).loadedAt > ttl;
+const pageIDs = () => currentAccountPage().map(a => a.id);
+
+export function cancelCreditReads(keep = []) {
+    const visible = new Set(keep);
+    for (const batch of snapshots) {
+        if (!batch.controller.signal.aborted && batch.ids.some(id => !visible.has(id))) {
+            batch.controller.abort();
+            for (const id of batch.ids) jobs.get(id)?.controller.abort();
+        }
+    }
+    for (const [id, job] of jobs) if (!visible.has(id)) job.controller.abort();
+}
+
+/** @param {Iterable<string>} [ids] */
+export function pendingCredits(ids = jobs.keys()) {
+    return Promise.all(Array.from(ids, id => jobs.get(id)?.done));
+}
+
+function readSnapshots(ids) {
+    const batch = { ids, controller: new AbortController() };
+    snapshots.add(batch);
+    const query = new URLSearchParams({snapshot: '1'});
+    ids.forEach(id => query.append('id', id));
+    return api('/admin/api/credits?' + query, {signal: batch.controller.signal})
+        .then(data => new Map(data.accounts.map(row => [row.id, row])))
+        .finally(() => snapshots.delete(batch));
+}
+
+function schedule(id, force, snapshot) {
+    const previous = jobs.get(id);
+    if (previous && !previous.controller.signal.aborted) {
+        previous.force ||= force;
+        return previous;
+    }
+    const job = { controller: new AbortController(), force };
+    const revision = generation(id);
+    const current = () => !job.controller.signal.aborted && generation(id) === revision;
+    async function read() {
+        try {
+            const [rows] = await Promise.all([snapshot, previous?.done]);
+            if (rows) {
+                const row = rows.get(id);
+                if (!current()) return;
+                if (row?.ok) {
+                    const observed = Date.parse(row.observed_at);
+                    balances.set(id, {ok: true, credit: row.credit, observed, stale: row.stale,
+                        loadedAt: row.stale ? 0 : Math.min(Date.now(), observed)});
+                    renderAccountCredit(id);
+                    if (!job.force && !row.stale) return true;
+                }
+            }
+            if (!current()) return;
+            return await withSlot(job.controller.signal, async () => {
+                // A manual refresh may join an ordinary read already on the wire.
+                // In that case serialize its forced read on this account's slot.
+                while (current()) {
+                    const fresh = job.force;
+                    const url = '/admin/api/credits?id=' + encodeURIComponent(id) + (fresh ? '&fresh=1' : '');
+                    let data;
+                    try {
+                        data = await api(url, { signal: job.controller.signal });
+                    } catch (error) {
+                        if (current() && !fresh && job.force && !isAbortError(error)) continue;
+                        throw error;
+                    }
+                    if (!current()) return;
+                    if (!fresh && job.force) continue;
+                    const row = data.accounts?.find(x => x.id === id);
+                    if (!row?.ok) throw new Error(row?.error || tr('查询结果未确认'));
+                    balances.set(id, {ok: true, credit: row.credit, loadedAt: Date.now()});
+                    renderAccountCredit(id);
+                    return true;
+                }
+            });
+        } catch (error) {
+            if (!current() || isAbortError(error)) return;
+            balances.set(id, {ok: false, error: error.message, loadedAt: Date.now()});
+            renderAccountCredit(id);
+            return error;
+        }
+    }
+    job.done = read().finally(() => { if (jobs.get(id) === job) jobs.delete(id); });
+    jobs.set(id, job);
+    return job;
+}
+
+async function readPage(ids, force) {
+    const missing = ids.filter(id => !force && !balances.has(id) && !liveJob(id));
+    const snapshot = missing.length ? readSnapshots(missing) : null;
+    const group = ids.map(id => schedule(id, force, missing.includes(id) ? snapshot : null));
+    for (const id of missing) renderAccountCredit(id);
+    const results = await Promise.all(group.map(job => job.done));
+    const visible = new Set(pageIDs());
+    const finished = results.filter((result, index) => result !== undefined && visible.has(ids[index]));
+    if (finished.length && finished.every(result => result instanceof Error) && group.some(job => !job.reported)) {
+        for (const job of group) job.reported = true;
+        toast(tr('查询积分额度失败：') + finished[0].message, 'err');
+    }
+}
+
+export function ensureCredits() {
+    const ids = pageIDs();
+    cancelCreditReads(ids);
+    const needed = ids.filter(id => expired(id) && !liveJob(id) && !claiming.has(id));
+    const existing = ids.filter(liveJob);
+    return Promise.all([pendingCredits(existing), readPage(needed, false)]);
+}
+
+export async function refreshAccountCredit(id) {
+    if (!pageIDs().includes(id)) throw new DOMException('Page changed', 'AbortError');
+    const result = await schedule(id, true).done;
+    if (result instanceof Error) throw result;
+    if (!result) throw new DOMException('Page changed', 'AbortError');
+}
+
+export function invalidateCredit(id) {
+    generations.set(id, generation(id) + 1);
+    jobs.get(id)?.controller.abort();
+    claiming.delete(id);
+    balances.delete(id);
+}
+
+// A receipt invalidates only its own accounts. Keep the previous balance
+// visible until a post-claim observation replaces it.
+export function creditClaim() {
+    const token = Symbol();
+    const owned = new Set();
+    const release = () => {
+        for (const id of owned) if (claiming.get(id) === token) claiming.delete(id);
+    };
+    function begin(ids) {
+        for (const id of ids) {
+            owned.add(id);
+            claiming.set(id, token);
+            generations.set(id, generation(id) + 1);
+        }
+    }
+    async function finish(ids) {
+        begin(ids.filter(id => !owned.has(id) && !claiming.has(id)));
+        const affected = [...new Set(ids)].filter(id => claiming.get(id) === token);
+        for (const id of affected) {
+            generations.set(id, generation(id) + 1);
+            const old = balances.get(id);
+            if (old) old.loadedAt = 0;
+        }
+        await pendingCredits(affected);
+        await refresh({skipCredits: true});
+        const visible = new Set(pageIDs());
+        const targets = affected.filter(id => visible.has(id) && claiming.get(id) === token);
+        release();
+        await readPage(targets, true);
+    }
+    return { begin, finish, release };
 }
 
 export function accountPlanName(account) {
-    const snapshot = creditsState.creditState[account.id];
+    const snapshot = balances.get(account.id);
     if (account.provider === 'qoder' || !snapshot?.ok || !snapshot.credit?.available) return '';
     const plan = snapshot.credit.package_name?.trim() || '';
     return /^免费\s*Token\s*额度$/i.test(plan) ? '' : plan;
@@ -52,27 +209,38 @@ export function accountPlanName(account) {
 
 // creditCell 渲染一个账号的积分额度：剩余/总量 + 进度条 + 重置日期。
 export function creditCell(a) {
-    var c = cell("", "cell-stack");
-    var st = creditsState.creditState[a.id];
-    if (!st || st.loading) {
-        c.appendChild(mk("span", "muted", st ? tr("查询中…") : "—"));
-        return c;
+    const c = cell("", "cell-stack");
+    appendCredit(c, a);
+    const state = balances.get(a.id);
+    if (state?.stale) {
+        const minutes = Math.max(1, Math.floor((Date.now() - state.observed) / ttl));
+        const label = tr('缓存于 {minutes} 分钟前').replace('{minutes}', String(minutes));
+        c.appendChild(mk('span', 'sub quota-updated', label));
+    }
+    return c;
+}
+
+function appendCredit(c, a) {
+    var st = balances.get(a.id);
+    if (!st) {
+        c.appendChild(mk("span", "muted", liveJob(a.id) ? tr("查询中…") : "—"));
+        return;
     }
     if (!st.ok) {
         var bad = mk("span", "muted", tr("查询失败"));
         bad.title = st.error || "";
         c.appendChild(bad);
         if (st.error) c.appendChild(mk("span", "sub quota-query-error", st.error));
-        return c;
+        return;
     }
     var info = st.credit || {};
-    if (appendQuota(c, info, Date.now() / 1000, a.provider)) return c;
+    if (appendQuota(c, info, Date.now() / 1000, a.provider, !st.stale)) return;
     if (!info.available) {
         var accessDenied = a.status === "error" && String(a.last_err || "").indexOf("TM.00001005") >= 0;
         var none = mk("span", "muted", accessDenied ? tr("需开通码道权限") : (info.is_token_package ? tr("Token 套餐") : tr("额度未返回")));
         none.title = accessDenied ? tr("最近一次模型调用被上游拒绝：尚未获得此功能的访问权限。请使用该账号到码道官方页面核对开通状态。") : (info.reason || tr("上游未提供积分数据，不能据此判定没有套餐或余额"));
         c.appendChild(none);
-        return c;
+        return;
     }
     const known = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
     const total = known(info.total) ? info.total : null;
@@ -96,32 +264,23 @@ export function creditCell(a) {
     var sub = mk("span", "sub", bits.join(" · "));
     sub.title = a.provider === "qoder" ? "" : (info.package_name || "") + (info.spec_code ? (" / " + info.spec_code) : "");
     c.appendChild(sub);
-    return c;
 }
 
 export function mountCredits() {
-cleanup(function(){ if(creditsState.growthTasks)creditsState.growthTasks.dispose(); });
-creditsState.growthTasks = createGrowth({ api: api, mk: mk, btn: btn, pill: pill, onBalance: function (id, balance) {
-        creditsState.creditState[id] = { loading: false, ok: true, credit: balance };
-        if (serverState.data)
-            renderAccounts(serverState.data);
+    cleanup(() => {
+        cancelCreditReads();
+        balances.clear();
+        generations.clear();
+        claiming.clear();
+        growthTasks.dispose();
+    });
+    growthTasks = createGrowth({ api, mk, btn, pill, onBalance(id, balance) {
+        generations.set(id, generation(id) + 1);
+        balances.set(id, {ok: true, credit: balance, loadedAt: Date.now()});
+        renderAccountCredit(id);
     } });
-on("#refreshCredits", function () { return loadCredits(true); });
+    on('#refreshCredits', () => readPage(pageIDs(), true));
 }
 
-export function openGrowth(account) { return creditsState.growthTasks.open(account); }
-export function openGrowthAccounts(accounts) { return creditsState.growthTasks.openAccounts(accounts); }
-export function invalidateCredit(id) { delete creditsState.creditState[id]; }
-
-export function pendingCredits() { return creditsState.creditLoading; }
-
-// Single-account refresh for explicit selected-account actions, without expanding scope.
-export async function refreshAccountCredit(id) {
-    await pendingCredits();
-    const r = await api('/admin/api/credits?id=' + encodeURIComponent(id) + '&fresh=1');
-    const entry = (r.accounts || []).find(x => x.id === id);
-    if (!entry) throw new Error(tr('查询结果未确认'));
-    creditsState.creditState[id] = entry.ok ? { ok: true, credit: entry.credit } : { ok: false, error: entry.error };
-    if (serverState.data) renderAccounts(serverState.data);
-    if (!entry.ok) throw new Error(entry.error || tr('查询失败'));
-}
+export function openGrowth(account) { return growthTasks.open(account); }
+export function openGrowthAccounts(accounts) { return growthTasks.openAccounts(accounts); }

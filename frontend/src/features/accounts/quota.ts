@@ -71,7 +71,7 @@ function renderWindow(w: Window, now: number, hideUsedDetail: boolean): HTMLElem
 
 // Append nodes inside the legacy controller's owned subtree. No Vue renderer
 // shares these nodes; labels, balances and upstream strings use textContent.
-export function appendQuota(parent: HTMLElement, info: Snapshot, now = Date.now() / 1000, provider = ''): boolean {
+export function appendQuota(parent: HTMLElement, info: Snapshot, now = Date.now() / 1000, provider = '', showUpdated = true): boolean {
   if (info.kind === 'unsupported') {
     parent.append(node('span', 'muted', tr('暂不支持查询')));
     if (info.reason) parent.append(node('span', 'sub quota-query-error', tr(info.reason)));
@@ -98,7 +98,7 @@ export function appendQuota(parent: HTMLElement, info: Snapshot, now = Date.now(
     row.append(balanceLine(amount(w.remaining), unitLabel(w.unit)));
     const labels: string[] = [];
     if (provider === 'qoder' || w.name !== info.package_name) labels.push(windowName(w));
-    if (known(info.updated_at) && info.updated_at > 0) labels.push(tr('更新于 ') + timeText(info.updated_at));
+    if (showUpdated && known(info.updated_at) && info.updated_at > 0) labels.push(tr('更新于 ') + timeText(info.updated_at));
     if (labels.length) row.append(node('span', 'sub', labels.join(' · ')));
     parent.append(row);
     return true;
@@ -109,6 +109,6 @@ export function appendQuota(parent: HTMLElement, info: Snapshot, now = Date.now(
     const amount = info.balance.unlimited ? tr('额度未设上限') : typeof info.balance.amount === 'string' ? info.balance.amount + ' ' + unitLabel(info.balance.unit) : tr('余额未知');
     balance.append(node('span', 'mono quota-window-value', amount)); parent.append(balance);
   }
-  if (known(info.updated_at) && info.updated_at > 0) parent.append(node('span', 'sub quota-updated', tr('更新于 ') + timeText(info.updated_at)));
+  if (showUpdated && known(info.updated_at) && info.updated_at > 0) parent.append(node('span', 'sub quota-updated', tr('更新于 ') + timeText(info.updated_at)));
   return true;
 }

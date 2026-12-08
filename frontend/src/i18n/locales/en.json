@@ -1,4 +1,5 @@
 {
+  "缓存于 {minutes} 分钟前": "Cached {minutes} min ago",
   "流式空闲超时（秒）": "Stream idle timeout (seconds)",
   "流式心跳间隔（秒，0 关闭）": "Stream keepalive interval (seconds, 0 disables)",
   "不限请求总时长": "Unlimited request duration",
