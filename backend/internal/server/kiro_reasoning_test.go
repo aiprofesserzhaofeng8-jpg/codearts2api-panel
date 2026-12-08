@@ -349,3 +349,40 @@ func TestKiroUpstreamEffort400DoesNotRetryCooldownOrFault(t *testing.T) {
 		}
 	}
 }
+
+func TestKiroEffortAndContextEstimateOnSameRequest(t *testing.T) {
+	var calls int
+	s, key, c := nativeKiroServer(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		var body struct {
+			Fields struct {
+				OutputConfig struct {
+					Effort string
+				} `json:"output_config"`
+			} `json:"additionalModelRequestFields"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Fields.OutputConfig.Effort != "high" {
+			t.Errorf("forwarded effort = %q, decode error = %v", body.Fields.OutputConfig.Effort, err)
+		}
+		w.Write(kiroFrame("assistantResponseEvent", `{"content":"ok"}`))
+		w.Write(kiroFrame("contextUsageEvent", `{"contextUsagePercentage":10}`))
+	})
+	addKiro(t, s, c, "us-east-1", true)
+	s.Reg.ReplaceProvider(provider.Kiro, "us-east-1", []provider.Model{{
+		ID: "kmodel", StreamOnly: true, Context: 200000,
+		Reasoning: &provider.ReasoningCapability{Controls: map[provider.Protocol]provider.ReasoningControl{
+			provider.ChatProtocol: {
+				Status: "declared", EffortLevels: []string{"high"},
+				Evidence: provider.ReasoningEvidence{Kind: "upstream_declared", Reference: provider.KiroOutputConfigEffortRef},
+			},
+		}},
+	}})
+	w := responseRequest(s, key, "/v1/chat/completions", `{"model":"kiro/us-east-1/kmodel","stream":true,"stream_options":{"include_usage":true},"reasoning_effort":"high","messages":[{"role":"user","content":"hi"}]}`)
+	if calls != 1 || w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"prompt_tokens":20000`) || !strings.Contains(w.Body.String(), `"estimated":true`) {
+		t.Fatalf("calls=%d status=%d stream=%s", calls, w.Code, w.Body.String())
+	}
+	logs := s.Store.Logs(1)
+	if len(logs) != 1 || logs[0].Usage.Known || logs[0].Usage.Partial || logs[0].Usage.InputTokens != 0 || logs[0].EstimatedCost != nil {
+		t.Fatalf("unexpected settlement for context estimate: %+v", logs)
+	}
+}
