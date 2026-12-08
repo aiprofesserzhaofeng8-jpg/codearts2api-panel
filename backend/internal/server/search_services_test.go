@@ -100,6 +100,9 @@ func TestExternalSearchRouterIsolation(t *testing.T) {
 	if err = s.Store.SetKeyBudgetAndSave(k.Key, storage.KeyBudget{}, false); err != nil {
 		t.Fatal("search leaked reservation", err)
 	}
+	if s.Store.SearchCatalog().Services[0].CooldownUntil != 0 {
+		t.Fatal("client disconnect cooled service")
+	}
 	release, _, err := s.Store.BeginRequestBudget(k.Key)
 	if err != nil {
 		t.Fatal("model budget locked after search", err)

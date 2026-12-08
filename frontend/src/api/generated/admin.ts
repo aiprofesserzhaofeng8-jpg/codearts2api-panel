@@ -2328,6 +2328,11 @@ export interface components {
             expires_at: number;
             proxy_id: string;
             quota_used: number;
+            /**
+             * Format: int64
+             * @description End of the current service cooldown, in Unix seconds.
+             */
+            readonly cooldown_until?: number;
         };
         SearchCatalog: {
             revision: number;

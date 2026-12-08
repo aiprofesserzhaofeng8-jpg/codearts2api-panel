@@ -66,8 +66,9 @@ type State struct {
 
 // Store 是带锁的状态容器。
 type Store struct {
-	searchProxyCooldown map[string]time.Time
-	published           map[string]provider.Model // immutable generation, replaced under mu
+	searchProxyCooldown   map[string]time.Time
+	searchServiceCooldown map[string]time.Time
+	published             map[string]provider.Model // immutable generation, replaced under mu
 	// mu 保护 st 里的字段（含账号指针指向的对象）。
 	mu sync.RWMutex
 	// saveMu 串行化落盘。

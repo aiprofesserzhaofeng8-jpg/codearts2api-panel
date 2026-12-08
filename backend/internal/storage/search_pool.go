@@ -53,6 +53,7 @@ func (s *Store) chooseSearchLocked(key, requested string, excluded map[string]bo
 	}
 	now := time.Now().UTC()
 	bestWeight := -1.0
+	bestCooling := true
 	var chosen SearchService
 	var outlet *config.EgressProxy
 	for _, v := range s.st.ExternalSearch.Services {
@@ -88,7 +89,10 @@ func (s *Store) chooseSearchLocked(key, requested string, excluded map[string]bo
 			}
 			weight = float64(left) * (0.5 + rand.Float64())
 		}
-		if weight > bestWeight {
+		// Rank ready services first, then by the original weight.
+		cooling := auto && now.Before(s.searchServiceCooldown[v.ID])
+		if bestCooling && !cooling || cooling == bestCooling && weight > bestWeight {
+			bestCooling = cooling
 			chosen, outlet, bestWeight = v, proxy, weight
 		}
 	}
@@ -129,6 +133,10 @@ func (s *Store) ReserveSearchAttempt(key, id string, excluded map[string]bool, p
 }
 
 func (s *Store) CancelSearchAttempt(v SearchService, proxyFailed bool) error {
+	return s.FailSearchAttempt(v, proxyFailed, 0)
+}
+
+func (s *Store) FailSearchAttempt(v SearchService, proxyFailed bool, cooldown time.Duration) error {
 	s.saveMu.Lock()
 	defer s.saveMu.Unlock()
 	s.mu.Lock()
@@ -140,6 +148,12 @@ func (s *Store) CancelSearchAttempt(v SearchService, proxyFailed bool) error {
 		s.searchProxyCooldown[v.ProxyID] = time.Now().Add(5 * time.Minute)
 	}
 	i := s.st.ExternalSearch.index(v.ID)
+	if i >= 0 && cooldown > 0 && !proxyFailed {
+		if s.searchServiceCooldown == nil {
+			s.searchServiceCooldown = map[string]time.Time{}
+		}
+		s.searchServiceCooldown[v.ID] = time.Now().Add(cooldown)
+	}
 	if v.Quota == 0 || i < 0 {
 		return nil
 	}
@@ -153,4 +167,10 @@ func (s *Store) CancelSearchAttempt(v SearchService, proxyFailed bool) error {
 		return ErrUsagePersistence
 	}
 	return nil
+}
+
+func (s *Store) ClearSearchCooldown(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.searchServiceCooldown, id)
 }

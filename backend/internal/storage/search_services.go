@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"codearts2api/internal/codearts"
@@ -14,18 +15,19 @@ import (
 const AutomaticSearch = "auto"
 
 type SearchService struct {
-	Automatic bool   `json:"-"`
-	Quota     int64  `json:"monthly_quota,omitempty"`
-	Used      int64  `json:"quota_used,omitempty"`
-	Month     string `json:"quota_month,omitempty"`
-	Expires   int64  `json:"expires_at,omitempty"`
-	ProxyID   string `json:"proxy_id,omitempty"`
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Provider  string `json:"provider"`
-	Enabled   bool   `json:"enabled"`
-	Endpoint  string `json:"endpoint,omitempty"`
-	APIKey    string `json:"api_key,omitempty"`
+	CooldownUntil int64  `json:"-"` // Projected on catalog copies only.
+	Automatic     bool   `json:"-"`
+	Quota         int64  `json:"monthly_quota,omitempty"`
+	Used          int64  `json:"quota_used,omitempty"`
+	Month         string `json:"quota_month,omitempty"`
+	Expires       int64  `json:"expires_at,omitempty"`
+	ProxyID       string `json:"proxy_id,omitempty"`
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Provider      string `json:"provider"`
+	Enabled       bool   `json:"enabled"`
+	Endpoint      string `json:"endpoint,omitempty"`
+	APIKey        string `json:"api_key,omitempty"`
 }
 type SearchCatalog struct {
 	Revision  uint64          `json:"revision"`
@@ -102,6 +104,12 @@ func (s *Store) SearchCatalog() SearchCatalog {
 	defer s.mu.RUnlock()
 	c := s.st.ExternalSearch
 	c.Services = slices.Clone(c.Services)
+	now := time.Now()
+	for i, v := range c.Services {
+		if until := s.searchServiceCooldown[v.ID]; now.Before(until) {
+			c.Services[i].CooldownUntil = until.Unix()
+		}
+	}
 	return c
 }
 
