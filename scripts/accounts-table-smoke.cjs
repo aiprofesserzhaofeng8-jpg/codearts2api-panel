@@ -5,13 +5,13 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
 (async()=>{const browser=await chromium.launch({headless:true,channel:process.env.CODEARTS_TEST_BROWSER||'chrome'});try{
 for(const locale of ['zh-CN','en-US']){
  const context=await browser.newContext({locale,viewport:{width:1440,height:1000}}),page=await context.newPage(),errors=[],writes=[],rewardCalls=[],creditCalls=[];
- page.on('pageerror',e=>errors.push(e.message));let fail=true, releaseCredit=null, holdCredit=false;
+ page.on('pageerror',e=>errors.push(e.message));let fail=true, releaseCredit, creditGate;
  const accounts=['Alpha','Beta','Gamma'].map((name,i)=>({id:'a'+i,name,provider:i===2?'kiro':'qoder',scope:'cn',source:'browser',has_refresh:true,expires_at:1800000000,expires_in:7200,enabled:true,status:'ok',daily_claim_supported:i!==2,claimed_today:false,pool:{state:'ready',in_flight:0,max_in_flight:2},last_used:1700000000+i}));
  await context.route('**/setup/status',r=>r.fulfill({json:{ready:true,needs_setup:false}}));
  await context.route('**/auth/session',r=>r.fulfill({json:{authenticated:true,user:{id:'admin',username:'admin',role:'admin'}}}));
  await context.route('**/admin/api/**',async r=>{const url=new URL(r.request().url()),path=url.pathname;let value={ok:true};
   if(path.endsWith('/state'))value={accounts,keys:[],models:[],settings:{pool:{}},stats:{}};
-  if(path.endsWith('/credits')){if(holdCredit)await new Promise(resolve=>{releaseCredit=resolve;});creditCalls.push(url.searchParams.getAll('id'));value={accounts:accounts.filter(a=>url.searchParams.getAll('id').includes(a.id)).map(a=>({id:a.id,ok:true,credit:{available:true,updated_at:1794500000,kind:'windows',windows:[0,1,2].map(i=>({id:'w'+i,name:'window'+i,unit:'percent',utilization:i===2?100:20}))}}))};}
+  if(path.endsWith('/credits')){if(creditGate)await creditGate;creditCalls.push(url.searchParams.getAll('id'));value={accounts:accounts.filter(a=>url.searchParams.getAll('id').includes(a.id)).map(a=>({id:a.id,ok:true,...(url.searchParams.has('snapshot')?{observed_at:new Date().toISOString(),stale:false}:{}),credit:{available:true,updated_at:1794500000,kind:'windows',windows:[0,1,2].map(i=>({id:'w'+i,name:'window'+i,unit:'percent',utilization:i===2?100:20}))}}))};}
   if(path.endsWith('/welfare')){const id=url.searchParams.get('id');rewardCalls.push(id);value={ok:true,id,campaigns:[],daily_status:id==='a0'?'claimable':'already_claimed',message:'reward '+id};}
   if(r.request().method()==='POST'){
    const body=r.request().postDataJSON();writes.push({path,...body});await new Promise(resolve=>setTimeout(resolve,60));
@@ -78,11 +78,11 @@ for(const locale of ['zh-CN','en-US']){
  const quotaBefore=await rows.first().locator('[data-column="quota"]').textContent();
  await page.locator('.account-table-wrap').evaluate(el=>{el.scrollTop=300;});
  await page.evaluate(async()=>{await document.fonts.ready;await Promise.all(document.getAnimations().filter(a=>a.effect?.getTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{})));});
- const stableBefore=await layout();holdCredit=true;await page.locator('#refreshCredits').click();
+ const stableBefore=await layout();creditGate=new Promise(resolve=>{releaseCredit=resolve;});await page.locator('#refreshCredits').click();
  await page.waitForTimeout(100);const stableDuring=await layout();
  assert.equal(await rows.first().locator('[data-column="quota"]').textContent(),quotaBefore);
  assert.equal(stableDuring.scrollHeight,stableBefore.scrollHeight);assert.equal(stableDuring.footerTop,stableBefore.footerTop);
- holdCredit=false;releaseCredit();await page.waitForResponse(r=>r.url().includes('/credits?')&&r.url().includes('fresh=1'));
+ creditGate=null;releaseCredit();await page.waitForFunction(()=>!document.querySelector('#refreshCredits').disabled);
  assert.equal((await layout()).scrollHeight,stableBefore.scrollHeight);
  await page.locator('.account-table-wrap').evaluate(el=>{el.scrollTop=0;});
  await page.locator('#accountSelectAll').check();assert.equal(await rows.locator('input:checked').count(),20);
@@ -113,7 +113,7 @@ for(const locale of ['zh-CN','en-US']){
  await page.locator('#accountSelectAll').check();await page.locator('#accountBulkAction').selectOption('pause');await page.locator('#accountBulkStart').click();assert.equal(await page.locator('#accountBulkTargets li').count(),3);assert.equal(writes.length,0);assert.deepEqual(rewardCalls,[]);
  await page.locator('#accountBulkConfirm').click();await page.locator('#accountBulkClose').waitFor();await page.waitForFunction(()=>!document.querySelector('#accountBulkClose').disabled);
  assert.equal(writes.length,3);assert.deepEqual(writes.map(w=>w.id),['a0','a1','a2']);assert.ok((await page.locator('#accountBulkResults').textContent()).includes('fixture failure'));assert.equal(await page.locator('#accountBulkConfirm').isDisabled(),true);await page.locator('#accountBulkClose').click();
- fail=false;writes.length=0;await page.locator('#accountSelectAll').check();await page.locator('#accountBulkAction').selectOption('claim');await page.locator('#accountBulkStart').click();await page.locator('#accountBulkConfirm').click();await page.waitForFunction(()=>!document.querySelector('#accountBulkClose').disabled);assert.deepEqual(writes.map(w=>w.id),['a0']);assert.deepEqual(rewardCalls.filter(Boolean),['a0','a1']);await page.locator('#accountBulkClose').click();
+ fail=false;writes.length=0;creditCalls.length=0;await page.locator('#accountSelectAll').check();await page.locator('#accountBulkAction').selectOption('claim');await page.locator('#accountBulkStart').click();await page.locator('#accountBulkConfirm').click();await page.waitForFunction(()=>!document.querySelector('#accountBulkClose').disabled);assert.deepEqual(writes.map(w=>w.id),['a0']);assert.deepEqual(rewardCalls.filter(Boolean),['a0','a1']);assert.deepEqual(creditCalls,[['a0']]);await page.locator('#accountBulkClose').click();
  await page.locator('#accountBulkAction').selectOption('remove');await page.locator('#accountBulkStart').click();await page.locator('#accountBulkClose').click();assert.equal(writes.length,1);
  fs.mkdirSync('artifacts',{recursive:true});await page.screenshot({path:'artifacts/accounts-table-'+locale+'.png',fullPage:true});
  await page.locator('#themeToggle').click();await page.screenshot({path:'artifacts/accounts-table-'+locale+'-dark.png',animations:'disabled',fullPage:true});await page.locator('#themeToggle').click();

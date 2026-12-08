@@ -4,6 +4,8 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
  for(const locale of ['zh-CN','en-US']){
   const ctx=await browser.newContext({locale,viewport:{width:1500,height:1100}}),page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));let failed=false,requests=0;
   const now=Math.floor(Date.now()/1000);
+  let releaseStale;
+  const firstRefresh = new Promise(resolve => { releaseStale = resolve; });
   const accounts=[['qoder','Qoder quota fixture'],['kiro','Kiro quota fixture'],['chatgpt','GPT quota fixture'],['claude','Claude quota fixture'],['chatgpt','API key fixture'],['workbuddy','Legacy quota fixture'],['kiro','Failure quota fixture'],['mobileclaw','Balance B'],['teleagent','Balance C'],['codearts','Balance A']].map(([provider,name],i)=>({id:'a'+i,provider,name,scope:provider==='kiro'?'us-east-1':provider==='qoder'||provider==='workbuddy'?'cn':'global',enabled:true,non_expiring:true,status:'ok'}));
   const metrics=[
    {available:true,kind:'credits',windows:[{id:'plan',name:'套餐额度',unit:'credits',total:300,used:100,remaining:200,utilization:100/3},{id:'addon',name:'附加额度',unit:'credits',total:50,used:2.5,remaining:47.5,utilization:5}]},
@@ -19,14 +21,31 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
   ];
   await ctx.route('**/setup/status',r=>r.fulfill({json:{ready:true,needs_setup:false}}));
  await ctx.route('**/auth/session',r=>r.fulfill({json:{authenticated:true,user:{id:'builtin:admin',username:'admin',role:'admin'}}}));
-  await ctx.route('**/admin/api/**',r=>{const path=new URL(r.request().url()).pathname;let value={ok:true};
+  await ctx.route('**/admin/api/**',async r=>{const {pathname:path,searchParams:q}=new URL(r.request().url());let value={ok:true};
    if(path.endsWith('/state'))value={accounts,keys:[],models:[],settings:{pool:{}},stats:{}};
-   if(path.endsWith('/credits')){requests++;value={accounts:accounts.map((a,i)=>i===6||failed&&i===2?{id:a.id,ok:false,error:i===6?'Kiro HTTP 403 fixture':'ChatGPT HTTP 429 fixture'}:{id:a.id,ok:true,credit:metrics[i]})};}
+   if(path.endsWith('/credits')){
+    requests++;
+    const ids=q.getAll('id'), snapshot=q.get('snapshot')==='1';
+    if(!snapshot && ids.includes('a0')) await firstRefresh;
+    value={accounts:ids.map(id=>{
+     const i=accounts.findIndex(a=>a.id===id);
+     if(snapshot && i===6) return {id,ok:false,missing:true,stale:false};
+     if(i===6 || failed && i===2) return {id,ok:false,error:i===6?'Kiro HTTP 403 fixture':'ChatGPT HTTP 429 fixture'};
+     return {id,ok:true,credit:metrics[i],...(snapshot?{observed_at:new Date((now-(i===0?120:0))*1000).toISOString(),stale:i===0}:{})};
+    })};
+   }
    return r.fulfill({json:value});
   });
   await ctx.route('**/health',r=>r.fulfill({json:{accounts:accounts.length,ready:accounts.length,models:0}}));
   await page.goto((process.env.CODEARTS_TEST_BASE||'http://127.0.0.1:10088')+'/#accounts');
   const row=name=>page.locator('#accounts tr[data-state]').filter({hasText:name});await row('GPT quota fixture').locator('[data-quota-window]').first().waitFor();
+  const stale=row('Qoder quota fixture').locator('[data-column="quota"]');
+  await stale.getByText(locale==='zh-CN'?'缓存于 2 分钟前':'Cached 2 min ago',{exact:true}).waitFor();
+  assert.ok((await stale.innerText()).includes('47.5'));
+  fs.mkdirSync('artifacts',{recursive:true});
+  await stale.screenshot({path:'artifacts/quota-stale-'+locale+'.png'});
+  releaseStale();
+  await row('Failure quota fixture').getByText('Kiro HTTP 403 fixture',{exact:true}).waitFor();
   assert.ok((await row('Qoder quota fixture').textContent()).includes('47.5'));
   assert.ok((await row('Kiro quota fixture').textContent()).includes('487.5'));assert.ok((await row('Kiro quota fixture').textContent()).includes('KIRO FREE'));
   assert.equal(await row('GPT quota fixture').locator('progress').count(),2);assert.equal(await row('GPT quota fixture').locator('progress').first().getAttribute('value'),'80.25');
@@ -68,7 +87,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
   assert.equal(await disclosure.getAttribute('aria-expanded'),'true');
   await disclosure.click();assert.equal(await row('GPT quota fixture').locator('[data-column="quota"]').isVisible(),false);
   await row('GPT quota fixture').scrollIntoViewIfNeeded();
-  await page.screenshot({path:'/tmp/account-summary-'+locale+'.png'});
+  await page.screenshot({path:'artifacts/account-summary-'+locale+'.png'});
   assert.deepEqual(errors,[]);await ctx.close();
  }
  console.log('PASS: provider credits and subscription windows, exact balances, zero vs unknown, reset times, query failures, refresh, legacy rendering, English/Chinese and mobile.');
