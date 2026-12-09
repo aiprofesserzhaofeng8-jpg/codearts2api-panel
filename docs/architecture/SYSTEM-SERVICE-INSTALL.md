@@ -1,6 +1,6 @@
 # 系统级一键安装
 
-状态：已完成，随 [v0.3.5](https://github.com/aiprofesserzhaofeng8-jpg/codearts2api-panel/releases/tag/v0.3.5) 发布。承接现有安装与更新交付，不修改应用、平台协议或状态 schema。见 [验收记录](../acceptance/SYSTEM-SERVICE-INSTALL-2026-11-03.md)。
+状态：已完成，随 [v0.3.5](https://github.com/aiprofesserzhaofeng8-jpg/codearts2api-panel/releases/tag/v0.3.5) 发布。承接现有安装与更新交付，不修改应用、平台协议或状态 schema。见 [验收记录](../acceptance/SYSTEM-SERVICE-INSTALL-2026-11-03.md)。 （2026-12-09 盘点：已实现、隔离系统服务验收及 v0.3.5 发布完成；不代表当时本机已改系统服务；依据见[状态核对表](IMPROVEMENT-BACKLOG-PLAN.md#p12-计划文档状态盘点)。）
 
 ## 行为
 

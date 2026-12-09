@@ -1,6 +1,6 @@
 # 多服务商外部搜索实施计划
 
-状态：独立搜索入口、管理页、分组授权和 Pi 扩展已实现。隔离实例的 DeepSeek 管理测试返回 HTTP 200。Pi 已使用模拟搜索服务和模型完成工具往返测试。真实联网验收已通过。Pi 使用 19087 实例的 codearts/glm-5.3-flash，显式选择分组授权的 DeepSeek 服务，调用一次 web_search，模型收到结果后引用了 https://ar5iv.labs.arxiv.org/html/1706.03762v5#1 。网关搜索记录为 HTTP 200，耗时 448 ms。
+状态：独立搜索入口、管理页、分组授权和 Pi 扩展已实现。隔离实例的 DeepSeek 管理测试返回 HTTP 200。Pi 已使用模拟搜索服务和模型完成工具往返测试。真实联网验收已通过。Pi 使用 19087 实例的 codearts/glm-5.3-flash，显式选择分组授权的 DeepSeek 服务，调用一次 web_search，模型收到结果后引用了 https://ar5iv.labs.arxiv.org/html/1706.03762v5#1 。网关搜索记录为 HTTP 200，耗时 448 ms。 （2026-12-09 盘点：第一版已实现，文内真实 Pi 记录；生产部署待核实；依据见[状态核对表](IMPROVEMENT-BACKLOG-PLAN.md#p12-计划文档状态盘点)。）
 
 ## 1. 第一版交付结果
 

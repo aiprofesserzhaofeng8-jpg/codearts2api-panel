@@ -1,6 +1,6 @@
 # 统一模型迁移与验收矩阵
 
-日期：2026-11-05。状态：U1–U6 已完成，以下是实施契约和验收矩阵；执行证据见 [U6 验收](../acceptance/UNIFIED-MODELS-U6-2026-11-05.md)。字段与 API 见 [契约 v1](UNIFIED-MODELS-CONTRACT.md)。
+日期：2026-11-05。状态：U1–U6 已完成，以下是实施契约和验收矩阵；执行证据见 [U6 验收](../acceptance/UNIFIED-MODELS-U6-2026-11-05.md)。字段与 API 见 [契约 v1](UNIFIED-MODELS-CONTRACT.md)。 （2026-12-09 盘点：配套迁移矩阵已实现并隔离验收；生产 10→11 执行待核实；依据见[状态核对表](IMPROVEMENT-BACKLOG-PLAN.md#p12-计划文档状态盘点)。）
 
 U2 已实现迁移核心、预检查/离线命令及显式受管升级路径，具体已执行范围见 [U2 验收](../acceptance/UNIFIED-MODELS-U2-2026-11-05.md)。下文是完整 U2–U6 矩阵；隔离路由、Pi 和包升级恢复已验收；[后续真实验证](../acceptance/UNIFIED-MODELS-LIVE-2026-11-05.md) 已覆盖 WorkBuddy/Trae 的 deepseek-v4.1-flash，实际部署没有验收。
 

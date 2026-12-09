@@ -2,27 +2,51 @@
 
 [项目改进待办与分批计划](IMPROVEMENT-BACKLOG-PLAN.md)记录各项优先级、实施约束和验收进度。
 
-2026-12-02 定向整改已完成。发布复现、统一模型独立思考档位、能力报错和平台依赖检查均通过隔离验收。[定向整改计划](TARGETED-REFACTOR-PLAN.md)
+## 计划状态（2026-12-09）
 
-模型目录同步：[本地目录与分区并行同步计划](MODEL-CATALOG-SYNC-PLAN.md)（待实施：持久化恢复、读取解耦、失败保留与分区结果展示）。
+逐份代码与验收依据、缺失证据见 [P12 核对表](IMPROVEMENT-BACKLOG-PLAN.md#p12-计划文档状态盘点)。下列“已验收”“已部署”均为记录的历史范围；没有独立验收文件的计划只链接其文内结果，不据此扩大真实或部署结论。
 
-预算并发与用量采集：[对齐 sub2api 的并发与流式用量计划](SUB2API-CONCURRENCY-USAGE-PLAN.md)（含并发准入、部分用量和断流结算的实现与回归入口）。
+| 计划 | 核实状态 | 验收入口 |
+|---|---|---|
+| [ACCOUNT-EGRESS-PROXY-PLAN](ACCOUNT-EGRESS-PROXY-PLAN.md) | 已实现；首版隔离验收完成；独立页面完整验收、真实出口及部署待核实 | [验收记录](../acceptance/ACCOUNT-EGRESS-PROXY-2026-11-30.md) |
+| [ACCOUNT-MODEL-PUBLICATION](ACCOUNT-MODEL-PUBLICATION.md) | 实现及测试在主线；全平台验收执行、真实同步与部署待核实 | [文内说明](ACCOUNT-MODEL-PUBLICATION.md)；独立记录缺口见 P12 |
+| [ACCOUNT-MODEL-SYNC](ACCOUNT-MODEL-SYNC.md) | 已扩展为多平台同步；隔离验收有文内记录；真实同步及部署待核实 | [文内说明](ACCOUNT-MODEL-SYNC.md)；独立记录缺口见 P12 |
+| [ACCOUNT-ONBOARDING-REDESIGN](ACCOUNT-ONBOARDING-REDESIGN.md) | 已实现并完成隔离验收；真实授权及后续部署待核实 | [验收记录](../acceptance/ACCOUNT-ONBOARDING-2026-11-18.md) |
+| [API-KEY-GROUP-ENFORCEMENT-PLAN](API-KEY-GROUP-ENFORCEMENT-PLAN.md) | 已实现，文内隔离验收通过；部署待核实 | [文内说明](API-KEY-GROUP-ENFORCEMENT-PLAN.md)；独立记录缺口见 P12 |
+| [CLIENT-COMPACTION-PLAN](CLIENT-COMPACTION-PLAN.md) | 已实现，文内记录隔离回放；部署与 Body Timeout 原因待核实 | [文内说明](CLIENT-COMPACTION-PLAN.md)；独立记录缺口见 P12 |
+| [CLIENT-TOOLS-ROUTING-PLAN](CLIENT-TOOLS-ROUTING-PLAN.md) | 已实现；Kiro 指定型号真实验收与历史部署有记录；新型号全平台验证待核实 | [验收记录](../acceptance/KIRO-OPUS-TOOLS-VISION-2026-12-04.md) |
+| [CODEX-SEARCH-PLAN](CODEX-SEARCH-PLAN.md) | 已实现、隔离及限定真实闭环完成，历史部署有记录；ChatGPT 原生 alpha 真实权限待核实 | [验收记录](../acceptance/CODEX-BUILTIN-SEARCH-2026-11-28.md) |
+| [CONSOLE-FIRST-CALL-PLAN](CONSOLE-FIRST-CALL-PLAN.md) | 三批实现存在，部分隔离验收有记录；整体三批验收与部署待核实 | [文内说明](CONSOLE-FIRST-CALL-PLAN.md)；独立记录缺口见 P12 |
+| [DEPLOYMENT-DELIVERY](DEPLOYMENT-DELIVERY.md) | 已完成，保留原验收范围；ARM 真机与公网证书未验收 | [验收记录](../acceptance/DEPLOYMENT-DELIVERY-2026-11-02.md) |
+| [DEPLOYMENT-PLAN](DEPLOYMENT-PLAN.md) | D1–D4 完成；后续 v0.3.3 已发布并本机迁移；公网 ACME、ARM 真机仍未验收 | [验收记录](../acceptance/DEPLOYMENT-DELIVERY-2026-11-02.md) |
+| [EXTERNAL-SEARCH-POOL-PLAN](EXTERNAL-SEARCH-POOL-PLAN.md) | 已实现，文内记录隔离验收；真实服务商与部署待核实 | [文内说明](EXTERNAL-SEARCH-POOL-PLAN.md)；独立记录缺口见 P12 |
+| [EXTERNAL-WEB-SEARCH-PLAN](EXTERNAL-WEB-SEARCH-PLAN.md) | 第一版已实现，文内真实 Pi 记录；生产部署待核实 | [文内说明](EXTERNAL-WEB-SEARCH-PLAN.md)；独立记录缺口见 P12 |
+| [GROUP-LIFECYCLE-ALIGNMENT-PLAN](GROUP-LIFECYCLE-ALIGNMENT-PLAN.md) | 已实现，文内隔离验收完整；部署待独立核实；旧全局密钥规则已被强制分组计划取代 | [文内说明](GROUP-LIFECYCLE-ALIGNMENT-PLAN.md)；独立记录缺口见 P12 |
+| [GROUP-MODEL-DIRECTORY-PLAN](GROUP-MODEL-DIRECTORY-PLAN.md) | 实现和测试已入主线；测试执行、浏览器与部署待核实 | [文内说明](GROUP-MODEL-DIRECTORY-PLAN.md)；独立记录缺口见 P12 |
+| [INTERNAL-UPSTREAM-LAYOUT](INTERNAL-UPSTREAM-LAYOUT.md) | 设计已审查、尚未实施首批迁移 | [文内说明](INTERNAL-UPSTREAM-LAYOUT.md)；独立记录缺口见 P12 |
+| [MIGRATION](MIGRATION.md) | M1–M7 在所选单实例范围已完成，多实例不在已完成范围 | [验收记录](../acceptance/STRUCTURE-M7-COMPLETE-2026-11-02.md) |
+| [MODEL-CAPABILITY-REPAIR-PLAN](MODEL-CAPABILITY-REPAIR-PLAN.md) | 实现和隔离验收完成；真实验收部分完成、专项部署待核实 | [验收记录](../acceptance/SOURCE-CAPABILITIES-R2-2026-11-07.md) |
+| [MODEL-CATALOG-SYNC-PLAN](MODEL-CATALOG-SYNC-PLAN.md) | P1–P4 已实现，文内隔离验收通过；部署待独立核实 | [文内说明](MODEL-CATALOG-SYNC-PLAN.md)；独立记录缺口见 P12 |
+| [MODEL-PRICING-FALLBACK-PLAN](MODEL-PRICING-FALLBACK-PLAN.md) | 已实现，隔离结果在正文；真实结算及部署待核实 | [文内说明](MODEL-PRICING-FALLBACK-PLAN.md)；独立记录缺口见 P12 |
+| [RATE-LIMIT-SETTLEMENT-PLAN](RATE-LIMIT-SETTLEMENT-PLAN.md) | 规则及测试已入主线；部署待独立核实 | [文内说明](RATE-LIMIT-SETTLEMENT-PLAN.md)；独立记录缺口见 P12 |
+| [REASONING-CONTROL-PLAN](REASONING-CONTROL-PLAN.md) | 首批与 52 来源扩展已实现并有真实/部署记录；全平台扩展未完成 | [验收记录](../acceptance/REASONING-CONTROL-DEPLOY-2026-11-27.md) |
+| [RESPONSES-FAILURE-PLAN](RESPONSES-FAILURE-PLAN.md) | 已实现，文内隔离结果；真实与部署待核实 | [文内说明](RESPONSES-FAILURE-PLAN.md)；独立记录缺口见 P12 |
+| [SUB2API-CONCURRENCY-USAGE-PLAN](SUB2API-CONCURRENCY-USAGE-PLAN.md) | 预算/并发分离与部分用量已实现；完整执行验收与部署待核实；有界读取已撤回 | [文内说明](SUB2API-CONCURRENCY-USAGE-PLAN.md)；独立记录缺口见 P12 |
+| [SUB2API-MODEL-METADATA-PLAN](SUB2API-MODEL-METADATA-PLAN.md) | 源码与隔离部分完成；迁移、部署和 Pi 生效待核实 | [验收记录](../acceptance/TELEAGENT-LIMITS-2026-11-23.md) |
+| [SUB2API-PLATFORM-EXPANSION-PLAN](SUB2API-PLATFORM-EXPANSION-PLAN.md) | 工程及隔离交付完成，整体部分完成；真实账号各模式、跨系统及发布部署待核实 | [验收记录](../acceptance/SUB2API-PLATFORM-P6-2026-11-16.md) |
+| [SUB2API-PROTOCOL-ALIGNMENT-PLAN](SUB2API-PROTOCOL-ALIGNMENT-PLAN.md) | 已实现、隔离验收和历史本机部署通过；源码已在主线，真实推理未验收 | [验收记录](../acceptance/SUB2API-PROTOCOL-ALIGNMENT-2026-11-17.md) |
+| [SYSTEM-SERVICE-INSTALL](SYSTEM-SERVICE-INSTALL.md) | 已实现、隔离系统服务验收及 v0.3.5 发布完成；不代表当时本机已改系统服务 | [验收记录](../acceptance/SYSTEM-SERVICE-INSTALL-2026-11-03.md) |
+| [TARGETED-REFACTOR-PLAN](TARGETED-REFACTOR-PLAN.md) | 三步已实现及隔离验收完成；未据此宣称生产验收 | [验收记录](../acceptance/TARGETED-REFACTOR-2026-12-02.md) |
+| [TELEAGENT-LOGIN-DESIGN](TELEAGENT-LOGIN-DESIGN.md) | 自动交接及隔离验收完成；真实认证、远程 HTTPS、桌面跨平台与部署待核实 | [验收记录](../acceptance/TELEAGENT-CONNECTOR-2026-11-05.md) |
+| [UNIFIED-MODELS-MIGRATION](UNIFIED-MODELS-MIGRATION.md) | 配套迁移矩阵已实现并隔离验收；生产 10→11 执行待核实 | [验收记录](../acceptance/UNIFIED-MODELS-U2-2026-11-05.md) |
+| [UNIFIED-MODELS-PLAN](UNIFIED-MODELS-PLAN.md) | U1–U6 完成、限定真实通过；后续已有线上共享名称记录；最初生产迁移及正式发布待核实 | [验收记录](../acceptance/UNIFIED-MODELS-U6-2026-11-05.md) |
+| [WORKBUDDY-RETRY-AND-HEALTH-PLAN](WORKBUDDY-RETRY-AND-HEALTH-PLAN.md) | 1–3 已完成，6 部分完成，4–5 未启动；历史部署已核实 | [验收记录](../acceptance/LIVE-WORKBUDDY-2026-12-06.md#部署) |
 
-分组关联修复：[分组、密钥与账号删除联动计划](GROUP-LIFECYCLE-ALIGNMENT-PLAN.md)（待实施：新密钥必须绑定分组、分组级联删除、删除账号同步清理关联）。
-
-上游代码放哪里：[后端 internal 目录与平台迁移设计](INTERNAL-UPSTREAM-LAYOUT.md)（目标布局、导入边界和 OfficeAce 首批范围）。
-
-账号池模型发现：[按账号同步上游模型](ACCOUNT-MODEL-SYNC.md)（Qoder 首批；实施顺序、验证结果与路由边界）。
-
-协议后续改造：[对齐 Sub2API 的协议路由与转发计划](SUB2API-PROTOCOL-ALIGNMENT-PLAN.md)（待实施，保留现有模型融合与准入体系）。
-
-模型能力后续修复：[六类问题实施计划](MODEL-CAPABILITY-REPAIR-PLAN.md)（R1–R6，基线 v0.4.5，待分批实施）。
-
-思考等级设置：[参考 Sub2API 的思考控制修改计划](REASONING-CONTROL-PLAN.md)（2026-11-27，七个精确来源已实现并完成隔离/中继真实验证，未部署；来源能力、原子路由与 Pi 档位）。
+## 原结构设计与迁移记录
 
 日期：2026-11-02。状态：**M1–M7 已完成，M7 范围为单实例多用户**。
 
-后续功能计划：[全局统一模型实施计划](UNIFIED-MODELS-PLAN.md)（2026-11-05，U1–U6 已完成，WorkBuddy/Trae 已完成首批真实验证，未发布/部署；仅参考 LiteLLM 的公开模型名与多个部署设计）。
+全局统一模型 U1–U6 已完成。11/05 的未部署记录保留原时点；[11/27 思考控制部署验收](../acceptance/REASONING-CONTROL-DEPLOY-2026-11-27.md) 已记录共享名称线上调用。原始生产迁移与正式发布记录缺口见 P12。
 
 本文描述目标结构及实施进度。Go 工程已整体迁入 `backend/`，入口为 `backend/cmd/panel`，现有业务包和嵌入页面位于 `backend/internal/`。独立前端和准入/存储边界已完成；M6 已增加公共提示词继承和分组产品规则；M7 已增加单实例普通用户、分组授权和共享预算，多实例运行需要另行设计。当前功能说明继续以仓库 README 和使用文档为准。
 
@@ -190,7 +214,7 @@ flowchart LR
 
 图中的框是同一进程内的职责，不是多个网络服务。准入协调器属于 `gateway`；`scheduler` 只做选择算法。它们共享一次原子准入操作，不能拆成各自独立加锁后拼接的检查。
 
-全局统一模型 U1–U6 已完成；[U4 验收](../acceptance/UNIFIED-MODELS-U4-2026-11-05.md) 覆盖列表、推荐参数及严格版本化 HTTP 接口，[U5 验收](../acceptance/UNIFIED-MODELS-U5-2026-11-05.md) 覆盖模型页、分组授权和版本化编辑器。[U6 验收](../acceptance/UNIFIED-MODELS-U6-2026-11-05.md) 覆盖 Pi、完整回归、本地包及隔离升级恢复；阶段源码尚未部署；[后续真实验证](../acceptance/UNIFIED-MODELS-LIVE-2026-11-05.md) 已覆盖 WorkBuddy/Trae 的 deepseek-v4.1-flash 文本与工具，其他平台/型号未验证。
+全局统一模型 U1–U6 已完成；[U4 验收](../acceptance/UNIFIED-MODELS-U4-2026-11-05.md) 覆盖列表、推荐参数及严格版本化 HTTP 接口，[U5 验收](../acceptance/UNIFIED-MODELS-U5-2026-11-05.md) 覆盖模型页、分组授权和版本化编辑器。[U6 验收](../acceptance/UNIFIED-MODELS-U6-2026-11-05.md) 覆盖 Pi、完整回归、本地包及隔离升级恢复；当时的未部署状态已由后续线上记录补充（见上方计划索引）；[后续真实验证](../acceptance/UNIFIED-MODELS-LIVE-2026-11-05.md) 已覆盖 WorkBuddy/Trae 的 deepseek-v4.1-flash 文本与工具，其他平台/型号未验证。
 
 ## 扩展的边界
 
