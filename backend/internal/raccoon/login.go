@@ -224,7 +224,7 @@ func (c *Client) exchangeAuthCode(ctx context.Context, code string) (Credentials
 		}
 		return Credentials{}, provider.NewTransportError(ProviderName, err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 512<<10))
 	var env struct {

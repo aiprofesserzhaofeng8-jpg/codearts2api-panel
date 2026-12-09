@@ -289,9 +289,13 @@ func TestProviderLoginRaccoonCallback(t *testing.T) {
 						}
 						return
 					}
-					io.WriteString(w, `{"code":0,"data":{"access_token":"raccoon-fixture-access","refresh_token":"raccoon-fixture-refresh"}}`)
+					if _, err := io.WriteString(w, `{"code":0,"data":{"access_token":"raccoon-fixture-access","refresh_token":"raccoon-fixture-refresh"}}`); err != nil {
+						t.Errorf("write login response: %v", err)
+					}
 				case raccoon.AuthPrefix + raccoon.UserInfoPath:
-					io.WriteString(w, `{"code":0,"data":{"uid":"raccoon-u1","phone":"13800138000","trusted_device":{"bound":true}}}`)
+					if _, err := io.WriteString(w, `{"code":0,"data":{"uid":"raccoon-u1","phone":"13800138000","trusted_device":{"bound":true}}}`); err != nil {
+						t.Errorf("write user_info response: %v", err)
+					}
 				default:
 					t.Errorf("unexpected upstream route: %s", r.URL.Path)
 					w.WriteHeader(404)
@@ -307,7 +311,9 @@ func TestProviderLoginRaccoonCallback(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			st.UpdateSettings(func(cfg *storage.Settings) { cfg.AdminPassword = "admin-fixture" })
+			if err := st.UpdateSettings(func(cfg *storage.Settings) { cfg.AdminPassword = "admin-fixture" }); err != nil {
+				t.Fatal(err)
+			}
 			s := newConfiguredServer(st)
 			if err := s.Providers.Register(c); err != nil {
 				t.Fatal(err)

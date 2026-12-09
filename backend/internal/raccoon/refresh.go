@@ -104,7 +104,7 @@ func (c *Client) callRefresh(ctx context.Context, path string, cred Credentials)
 		}
 		return "", "", provider.NewTransportError(ProviderName, err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	respBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 512<<10))
 	var env struct {

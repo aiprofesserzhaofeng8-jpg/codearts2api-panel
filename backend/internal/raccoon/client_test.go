@@ -68,12 +68,18 @@ func TestLoginCallbackExchangeAndConflict(t *testing.T) {
 		switch r.URL.Path {
 		case AuthPrefix + LoginCodePath:
 			exchanges.Add(1)
-			io.WriteString(w, `{"code":0,"data":{"access_token":"`+jwt+`","refresh_token":"rt-new"}}`)
+			if _, err := io.WriteString(w, `{"code":0,"data":{"access_token":"`+jwt+`","refresh_token":"rt-new"}}`); err != nil {
+				t.Errorf("write login response: %v", err)
+			}
 		case AuthPrefix + UserInfoPath:
-			io.WriteString(w, `{"code":0,"data":{"uid":"pu-login","phone":"13800138000","trusted_device":{"bound":false}}}`)
+			if _, err := io.WriteString(w, `{"code":0,"data":{"uid":"pu-login","phone":"13800138000","trusted_device":{"bound":false}}}`); err != nil {
+				t.Errorf("write user_info response: %v", err)
+			}
 		case AuthPrefix + DeviceBindPath:
 			binds.Add(1)
-			io.WriteString(w, `{"code":0,"data":{"device_id":"dev-bound-1","trusted_device":true}}`)
+			if _, err := io.WriteString(w, `{"code":0,"data":{"device_id":"dev-bound-1","trusted_device":true}}`); err != nil {
+				t.Errorf("write bind response: %v", err)
+			}
 		default:
 			w.WriteHeader(404)
 		}
@@ -137,9 +143,13 @@ func TestRefreshRotatesAndPreservesDeviceID(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AuthPrefix + RefreshPath:
-			io.WriteString(w, `{"code":0,"data":{"access_token":"`+newJWT+`","refresh_token":"rt-2"}}`)
+			if _, err := io.WriteString(w, `{"code":0,"data":{"access_token":"`+newJWT+`","refresh_token":"rt-2"}}`); err != nil {
+				t.Errorf("write refresh response: %v", err)
+			}
 		case AuthPrefix + DeviceHBPath:
-			io.WriteString(w, `{"code":0}`)
+			if _, err := io.WriteString(w, `{"code":0}`); err != nil {
+				t.Errorf("write heartbeat response: %v", err)
+			}
 		default:
 			w.WriteHeader(404)
 		}
@@ -346,25 +356,41 @@ func TestCreditAndDailyRewards(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case PointsV1Prefix + BalancePath:
-			io.WriteString(w, `{"code":0,"data":{"available_points":1200,"daily_points":900,"reward_points":300,"monthly_points":0,"topup_points":0}}`)
+			if _, err := io.WriteString(w, `{"code":0,"data":{"available_points":1200,"daily_points":900,"reward_points":300,"monthly_points":0,"topup_points":0}}`); err != nil {
+				t.Errorf("write balance response: %v", err)
+			}
 		case PointsV2Prefix + BillsPath:
 			if grantedToday.Load() {
-				io.WriteString(w, `{"code":0,"data":{"items":[{"bill_id":"b1","biz_type":"daily_grant","points":300,"created_at":"`+today+`","expire_at":"`+exp+`"}],"has_more":false}}`)
+				if _, err := io.WriteString(w, `{"code":0,"data":{"items":[{"bill_id":"b1","biz_type":"daily_grant","points":300,"created_at":"`+today+`","expire_at":"`+exp+`"}],"has_more":false}}`); err != nil {
+					t.Errorf("write bills response: %v", err)
+				}
 			} else {
-				io.WriteString(w, `{"code":0,"data":{"items":[],"has_more":false}}`)
+				if _, err := io.WriteString(w, `{"code":0,"data":{"items":[],"has_more":false}}`); err != nil {
+					t.Errorf("write empty bills response: %v", err)
+				}
 			}
 		case OfficeV3Prefix + SettingInfoPath:
 			grantedToday.Store(true)
-			io.WriteString(w, `{"code":0,"data":{"available_points":1500}}`)
+			if _, err := io.WriteString(w, `{"code":0,"data":{"available_points":1500}}`); err != nil {
+				t.Errorf("write setting_info response: %v", err)
+			}
 		case AuthPrefix + UserInfoPath:
-			io.WriteString(w, `{"code":0,"data":{"uid":"u1","trusted_device":{"bound":true}}}`)
+			if _, err := io.WriteString(w, `{"code":0,"data":{"uid":"u1","trusted_device":{"bound":true}}}`); err != nil {
+				t.Errorf("write user_info response: %v", err)
+			}
 		case AuthPrefix + DeviceHBPath:
-			io.WriteString(w, `{"code":0}`)
+			if _, err := io.WriteString(w, `{"code":0}`); err != nil {
+				t.Errorf("write heartbeat response: %v", err)
+			}
 		case DesktopGrantPath:
-			io.WriteString(w, `{"code":0,"data":{"granted":false}}`)
+			if _, err := io.WriteString(w, `{"code":0,"data":{"granted":false}}`); err != nil {
+				t.Errorf("write desktop grant response: %v", err)
+			}
 		case MobileGrantPath:
 			mobileCalled.Store(true)
-			io.WriteString(w, `{"code":0,"data":{"granted":true}}`)
+			if _, err := io.WriteString(w, `{"code":0,"data":{"granted":true}}`); err != nil {
+				t.Errorf("write mobile grant response: %v", err)
+			}
 		default:
 			w.WriteHeader(404)
 		}

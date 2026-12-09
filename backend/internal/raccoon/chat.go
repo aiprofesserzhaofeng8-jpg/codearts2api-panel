@@ -190,7 +190,7 @@ func (c *Client) Stream(ctx context.Context, raw json.RawMessage, r provider.Req
 		}
 		return provider.NewTransportError(ProviderName, err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		return c.classifyChatError(resp)

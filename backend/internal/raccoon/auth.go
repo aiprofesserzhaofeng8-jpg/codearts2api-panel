@@ -106,7 +106,7 @@ func hexToDecimal(val string) string {
 		return ""
 	}
 	for _, r := range s {
-		if !((r >= '0' && r <= '9') || (r >= 'a' && r <= 'f') || (r >= 'A' && r <= 'F')) {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') && (r < 'A' || r > 'F') {
 			return ""
 		}
 	}
@@ -282,7 +282,7 @@ func (c *Client) fetchUserInfo(ctx context.Context, cred Credentials) (userInfoR
 		}
 		return userInfoResult{}, provider.NewTransportError(ProviderName, err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 512<<10))
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {

@@ -72,7 +72,7 @@ func (c *Client) fetchBalance(ctx context.Context, cred Credentials) (balanceDat
 		}
 		return balanceData{}, provider.NewTransportError(ProviderName, err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 512<<10))
 	if resp.StatusCode == http.StatusUnauthorized {
@@ -148,7 +148,7 @@ func (c *Client) fetchSettingInfo(ctx context.Context, cred Credentials) (map[st
 		}
 		return nil, provider.NewTransportError(ProviderName, err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 512<<10))
 	if resp.StatusCode == http.StatusUnauthorized {
@@ -199,7 +199,7 @@ func (c *Client) fetchIncomeBillsV2(ctx context.Context, cred Credentials) ([]in
 			return nil, err
 		}
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-		resp.Body.Close()
+		_ = resp.Body.Close()
 
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 			return nil, providerhttp.Failure(ProviderName, resp.StatusCode)
@@ -241,7 +241,7 @@ func (c *Client) fetchIncomeBillsV1(ctx context.Context, cred Credentials) ([]in
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, providerhttp.Failure(ProviderName, resp.StatusCode)
@@ -441,7 +441,7 @@ func (c *Client) claimOnboardingGrant(ctx context.Context, cred Credentials, pat
 	if err != nil {
 		return false
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 128<<10))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return false
