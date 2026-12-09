@@ -9,7 +9,7 @@ Access CodeArts, WorkBuddy, and Trae CN/SOLO accounts through Chat Completions, 
 [中文](README.md) · **English**
 
 [![CI](https://github.com/aiprofesserzhaofeng8-jpg/codearts2api-panel/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/aiprofesserzhaofeng8-jpg/codearts2api-panel/actions/workflows/ci.yml)
-[![Go](https://img.shields.io/badge/Go-1.27.3%2B-00ADD8?logo=go)](backend/go.mod)
+[![Go](https://img.shields.io/badge/Go-1.27.4%2B-00ADD8?logo=go)](backend/go.mod)
 
 [Deployment](#deployment) · [Client setup](#client-setup) · [Documentation](#documentation) · [Commit history](https://github.com/aiprofesserzhaofeng8-jpg/codearts2api-panel/commits/main/) · [Contributors](#contributors-and-acknowledgments)
 
@@ -105,7 +105,7 @@ The installer verifies the release archive and operations tool before execution.
 
 ### Option 1: Build from source
 
-Requires Git, Go 1.27.3 or later, Node.js 24.11.x, and npm. The build script uses a pinned pnpm version. The commands below use a POSIX shell.
+Requires Git, Go 1.27.4 or later, Node.js 24.11.x, and npm. The build script uses a pinned pnpm version. The commands below use a POSIX shell.
 
 ```bash
 git clone --branch main https://github.com/aiprofesserzhaofeng8-jpg/codearts2api-panel.git

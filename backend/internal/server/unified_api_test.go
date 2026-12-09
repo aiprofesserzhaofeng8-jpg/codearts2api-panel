@@ -514,3 +514,71 @@ func TestUnifiedAPIProtocolReasonsAndUpstreamIsolation(t *testing.T) {
 	body := `{"model":"` + m.Name + `","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"read","parameters":{"type":"object"}}}]}`
 	checkModelError(t, responseRequest(s, key, "/v1/chat/completions", body), 400, "model_capability_unavailable")
 }
+
+func TestIssue1QualifiedOnlyCodeArtsCapabilityErrors(t *testing.T) {
+	const name = "deepseek-v4.1-flash"
+	const withTools = `{"messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"read_marker","parameters":{"type":"object"}}}],"max_tokens":16}`
+	const withImage = `{"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,AA=="}}]}]}`
+	const withLimit = `{"messages":[{"role":"user","content":"hi"}],"max_tokens":4097}`
+	calls := 0
+	s, _ := responseTestServer(t, func(r *http.Request) (*http.Response, error) {
+		calls++
+		w := httptest.NewRecorder()
+		policySuccess(w, provider.CodeArts, false)
+		return w.Result(), nil
+	})
+	model, err := s.Store.SaveUnifiedModel(config.UnifiedModel{
+		Name: name, Enabled: true, Sources: []config.ModelSource{{ID: "codearts/" + name, Enabled: true}},
+	}, nil, 0, s.Store.UnifiedSnapshot().Revision, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	group, err := s.Store.SaveUnifiedGroup(storage.AccountGroup{
+		Name: "issue-1", AccountIDs: []string{"a"}, RawModelMode: "qualified_only",
+		UnifiedModels: []access.UnifiedGrant{{ModelID: model.ID, Visible: true, Callable: true, SourceMode: "all", SourceIDs: []string{}}},
+	}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := s.Store.AddKeyInGroupAndSave("case", group.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, body string
+		source     provider.Model
+		message    string
+	}{
+		// No upstream tool flag: the reviewed exact-source record admits the reporter's original request.
+		{"reviewed_tools", withTools, provider.Model{}, ""},
+		// Explicit upstream negatives override the bundled positive or unknown capabilities.
+		{"tools", withTools, provider.Model{ToolCalling: "unsupported"}, "当前分组可用来源：所有候选来源均不支持客户端工具"},
+		{"image", withImage, provider.Model{ImageInput: "unsupported"}, "当前分组可用来源：所有候选来源均不支持图片"},
+		{"limit", withLimit, provider.Model{MaxOutput: 4096}, "当前分组可用来源：请求的最大输出 4097 token 超过各候选来源的上限"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source := tc.source
+			source.ID, source.Source = name, "upstream"
+			s.Reg.Replace([]provider.Model{source})
+			markModelsFresh(s)
+			before := calls
+			var body map[string]json.RawMessage
+			if err := json.Unmarshal([]byte(tc.body), &body); err != nil {
+				t.Fatal(err)
+			}
+			body["model"] = mustJSON(name)
+			w := responseRequest(s, key.Key, "/v1/chat/completions", string(mustJSON(body)))
+			if tc.message == "" {
+				if w.Code != http.StatusOK || calls != before+1 {
+					t.Fatalf("reviewed source: status=%d calls=%d body=%s", w.Code, calls-before, w.Body)
+				}
+				return
+			}
+			checkModelError(t, w, http.StatusBadRequest, "model_capability_unavailable")
+			var result struct{ Error struct{ Message string } }
+			if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil || result.Error.Message != tc.message || calls != before {
+				t.Fatalf("status=%d calls=%d body=%s", w.Code, calls-before, w.Body)
+			}
+		})
+	}
+}
