@@ -22,16 +22,16 @@
   },
   "adapted_source_files": {
     "responses_stream_event_wire.go": {
-      "sha256": "4d4248997157af77174d4d0d7d67bca72b28dbcff5c7e71ebd27f977e9cbdefa",
-      "reason": "Preserve optional Gemini extra_content and Cline reasoning_details; see UPSTREAM.md and local regression tests. Emit nonempty raw reasoning_details on streamed reasoning items."
+      "sha256": "33b7a3e302ca993241b291ace75a23372da5f6d7efe43c1b98600b78bc697f9d",
+      "reason": "Preserve optional Gemini extra_content and Cline reasoning_details; see UPSTREAM.md and local regression tests. Emit nonempty raw reasoning_details on streamed reasoning items. Encode refusal parts and refusal delta/done events with explicit indices."
     },
     "chatcompletions_responses_bridge.go": {
-      "sha256": "39e1b5ff1655100e19a0e8569aad45d9e72e55da243997b0d152430cc79123b7",
-      "reason": "Preserve Gemini extra_content, Cline reasoning_details and tool announcement order. For cutoffs use response.completed with incomplete status, finalize valid tool inputs and omit invalid buffered calls."
+      "sha256": "87a580aeda75ac18bcd596b7dcb46596b491640541087ab8f1f13c4296bdbb48",
+      "reason": "Preserve Gemini extra_content, Cline reasoning_details and tool announcement order. For cutoffs use response.completed with incomplete status, finalize valid tool inputs and omit invalid buffered calls. Preserve Chat refusal alongside text in buffered output and the streamed part lifecycle."
     },
     "types.go": {
-      "sha256": "8c9bc63bf1cc53268fd94c74d54b4508617ece9f6fa19cbb2f01f6ef83dfbae1",
-      "reason": "Preserve optional Gemini extra_content and Cline reasoning_details; see UPSTREAM.md and local regression tests."
+      "sha256": "652f5a00f1a9c6faf57bd5b20ee147bfe6814f6aa13e9fc2d5bb83764c8f2a25",
+      "reason": "Preserve optional Gemini extra_content and Cline reasoning_details; see UPSTREAM.md and local regression tests. Carry the final refusal text on response.refusal.done."
     }
   }
 }

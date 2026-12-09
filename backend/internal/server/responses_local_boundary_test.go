@@ -50,9 +50,6 @@ func TestResponsesImageTurnWithRefusal(t *testing.T) {
 				}
 				part := resp.Output[0].Content[0]
 				if kind == "refusal" {
-					if part.Type == "output_text" && part.Text == "" && part.Refusal == "" {
-						t.Skip("已知缺陷：Chat 合法 refusal 在 /v1/responses 的终态中变成空 output_text")
-					}
 					if part.Type != "refusal" || part.Refusal != "fixture reply" {
 						t.Fatalf("refusal lost: %+v", part)
 					}

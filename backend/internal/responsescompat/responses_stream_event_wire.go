@@ -23,14 +23,17 @@ import "encoding/json"
 // events.
 func (e ResponsesStreamEvent) MarshalJSON() ([]byte, error) {
 	switch e.Type {
-	case "response.output_text.delta", "response.output_text.done":
+	case "response.output_text.delta", "response.output_text.done", "response.refusal.delta", "response.refusal.done":
 		m := e.wireBase()
 		e.putItemID(m)
 		m["output_index"] = e.OutputIndex
 		m["content_index"] = e.ContentIndex
-		if e.Type == "response.output_text.done" {
+		switch e.Type {
+		case "response.output_text.done":
 			m["text"] = e.Text
-		} else {
+		case "response.refusal.done":
+			m["refusal"] = e.Refusal
+		default:
 			m["delta"] = e.Delta
 		}
 		return json.Marshal(m)
@@ -40,7 +43,11 @@ func (e ResponsesStreamEvent) MarshalJSON() ([]byte, error) {
 		e.putItemID(m)
 		m["output_index"] = e.OutputIndex
 		m["content_index"] = e.ContentIndex
-		m["part"] = outputTextPartWire(e.Part)
+		if e.Part != nil && e.Part.Type == "refusal" {
+			m["part"] = refusalPartWire(e.Part.Refusal)
+		} else {
+			m["part"] = outputTextPartWire(e.Part)
+		}
 		return json.Marshal(m)
 
 	case "response.reasoning_summary_text.delta", "response.reasoning_summary_text.done":
@@ -140,6 +147,10 @@ func outputTextPartWire(part *ResponsesContentPart) map[string]any {
 	}
 }
 
+func refusalPartWire(text string) map[string]any {
+	return map[string]any{"type": "refusal", "refusal": text}
+}
+
 // summaryTextPartWire renders a reasoning summary part.
 func summaryTextPartWire(part *ResponsesContentPart) map[string]any {
 	text := ""
@@ -216,6 +227,10 @@ func responsesItemWire(item *ResponsesOutput) map[string]any {
 func messageContentWire(parts []ResponsesContentPart) []map[string]any {
 	out := make([]map[string]any, 0, len(parts))
 	for _, p := range parts {
+		if p.Type == "refusal" {
+			out = append(out, refusalPartWire(p.Refusal))
+			continue
+		}
 		typ := p.Type
 		if typ == "" {
 			typ = "output_text"
