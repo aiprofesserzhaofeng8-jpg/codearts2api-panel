@@ -1,5 +1,7 @@
 # 项目改进待办与分批计划
 
+状态：（2026-12-09 盘点：P9/P10 测试及转换修复已合并，P5/P11 已合并；初查统计与旧排序保留为历史，核实结果见本文 P12。依然未读取生产状态。）
+
 日期：2026-12-08（同日按代码复核修订）。基线：`origin/main` `b24a985`，状态 schema 17。扫描时生产实例运行 `v0.5.6-local.20261206194657`。
 
 各项以本节状态为准。初次盘点采用只读扫描。扫描范围：各包代码量、storage 写盘路径、日志与 `/metrics`、CI 与 Sub2API 兼容检查、开放 issue、本地及远端分支、`docs/architecture/` 中各计划的状态。没有运行性能测试或覆盖率统计，没有读取生产状态文件（需要 sudo），也没有调用真实上游。文中凡是推测，都标注了“待测量”或“待核实”。
@@ -33,6 +35,7 @@
 | P11 | CI 接入 lint 和 govulncheck | 中 | 低 | 无 |
 | P12 | 计划文档状态盘点 | 低 | 低 | P2 完成后更准确 |
 | P13 | 已确定的功能待办 | 按项 | 按项 | 见各项 |
+| P14 | Kiro 等响应头超时：区分日志原因并测量等待 | 中 | 日志低，超时值待测 | 确定数值需一次授权真实 Opus 请求 |
 
 P1、P2 已完成。建议接着做 P3；P4、P6 可以随时插入；然后做 P11、P5、P9、P10。P8 先测量，再决定是否修改。
 
@@ -106,6 +109,8 @@ app 装配标准库 slog，默认文本，可选 JSON。失败尝试与重试决
 
 ## P8 请求路径上的整份状态写盘
 
+状态：**设计已确认（方案 A、schema 18），待实施**。第 1、2 步清点和测量已完成；第二阶段的 [搜索额度尝试持久化设计](SEARCH-ATTEMPT-PERSISTENCE-DESIGN.md)比较增量日志、周期保存和独立小文件，维护者已于 2026-12-09 批准专属增量日志与 schema 18，四项取舍见设计文档末节。生产状态当日约 7.2 MB。尚未实施。
+
 第 1、2 步已完成。[清点表、合成状态基准和复现命令](../benchmarks/STATE-WRITE-2026-12-09.md)记录了锁内完整写盘的调用链、三种规模的耗时、分配及并发选号分位数。限额外部搜索每次实际尝试保存预留，只有符合退回条件的失败尝试再保存一次。普通客户端的目录查询也可异步触发分区保存和默认模型同步。
 
 后续步骤待决定：
@@ -151,6 +156,51 @@ govulncheck v1.10.0 在 Go 1.27.3 上报告标准库 GO-2026-6859（net/http HTT
 
 做法：P2 完成后，逐份核对计划与代码、验收记录，更新 README 中的状态。已完成的计划附上验收记录链接，不删除历史内容。本文已列在 README 的计划索引中。
 
+### 2026-12-09 核对结果
+
+基线为 PR #16 合并后的 `origin/main 62b7ea7`。盘点 34 份：所有 `*PLAN*.md`，以及账号同步/发布/引导、目录迁移、部署交付、系统安装、TeleAgent 交接、M1–M7 与统一模型迁移文档。`MODULES.md`、`RUNTIME.md`、`ENGINEERING.md`、`GATEWAY-CAPABILITIES.md`、`UNIFIED-MODELS-CONTRACT.md` 是持续维护的职责/契约/能力规范，不另算实施计划；`sub2api-platform-expansion/UPSTREAM.md` 是来源清单。README 是索引。
+
+表内“文档自述”及“README 状态”保存盘点前口径。代码提交证明实现存在；历史验收只证明记录当时的范围。计划自述部署而缺少验收或提交中的对应部署证据时，列为“部署待核实”；没有把它改判为“未部署”。本次没有运行代码、CI 或真实上游，也没有查询当前部署。
+
+索引中 7 项需改正：账号同步、目录同步、分组联动、模型能力六类修复、思考控制、协议对齐、全局统一模型。计划首述另有 2 项需更新理解：部署首轮之后已有发布交付；本改进计划的 P9/P10 及转换修复已合并。其他项目保留既有范围，补足部分完成及证据缺口。
+
+| 文档 | 文档自述状态 | README 状态 | 核实后状态 | 依据 |
+|---|---|---|---|---|
+| [ACCOUNT-EGRESS-PROXY-PLAN.md](ACCOUNT-EGRESS-PROXY-PLAN.md) | 首版交付及 schema 15 页面已实现 | 未收录 | 已实现；首版隔离验收完成；独立页面完整验收、真实出口及部署待核实 | `8b5861a`，`egress/transport.go`、`storage/egress.go`；[首版验收](../acceptance/ACCOUNT-EGRESS-PROXY-2026-11-30.md) 仅覆盖 13→14 和模拟出口，缺 schema 15 页面完整执行与部署记录 |
+| [ACCOUNT-MODEL-PUBLICATION.md](ACCOUNT-MODEL-PUBLICATION.md) | 全平台实施、同步后发布 | 未收录 | 实现及测试在主线；全平台验收执行、真实同步与部署待核实 | `27a57a6`、`04e2f02`，`storage/published_models.go`、`server/account_model_publication_test.go`；缺通过记录及版本对应的部署记录 |
+| [ACCOUNT-MODEL-SYNC.md](ACCOUNT-MODEL-SYNC.md) | Qoder 首批；文末隔离 HTTP/浏览器通过 | Qoder 首批 | 已扩展为多平台同步；隔离验收有文内记录；真实同步及部署待核实 | `27a57a6`，`catalog/account_discovery.go`、`storage/account_model_snapshot.go`；文末结果，缺独立真实同步/部署记录 |
+| [ACCOUNT-ONBOARDING-REDESIGN.md](ACCOUNT-ONBOARDING-REDESIGN.md) | 已实现、隔离验收；未部署 | 未收录 | 已实现并完成隔离验收；真实授权及后续部署待核实 | `d360150`、`70e7fa0`、`780e9ee`；[验收](../acceptance/ACCOUNT-ONBOARDING-2026-11-18.md) 记录 22 项浏览器场景，缺真实授权与后续部署记录 |
+| [API-KEY-GROUP-ENFORCEMENT-PLAN.md](API-KEY-GROUP-ENFORCEMENT-PLAN.md) | 2026-11-22 已实施、隔离验收；待部署 | 未收录 | 已实现，文内隔离验收通过；部署待核实 | `04e2f02`，`storage/users.go`、`server/key_first_call_test.go`；缺本功能对应部署记录，不能借用前一天分组联动的自述 |
+| [CLIENT-COMPACTION-PLAN.md](CLIENT-COMPACTION-PLAN.md) | 2026-12-03 已实现、隔离 Pi 通过；正文称已部署 | 未收录 | 已实现，文内记录隔离回放；部署与 Body Timeout 原因待核实 | `8b5861a`，`config/model_recommendations.go`、`scripts/pi/compaction-session-check.mjs`；缺独立部署证据和 Body Timeout 复现 |
+| [CLIENT-TOOLS-ROUTING-PLAN.md](CLIENT-TOOLS-ROUTING-PLAN.md) | 2026-12-04 已实施并部署 | 未收录 | 已实现；Kiro 指定型号真实验收与历史部署有记录；新型号全平台验证待核实 | `8b5861a`，`catalog/unified_routing.go`、`server/new_model_tools_test.go`；[Kiro 验收](../acceptance/KIRO-OPUS-TOOLS-VISION-2026-12-04.md) 仅证明所测型号；缺全平台新型号真实闭环 |
+| [CODEX-SEARCH-PLAN.md](CODEX-SEARCH-PLAN.md) | 目标与实施计划，无首行状态 | 未收录 | 已实现、隔离及限定真实闭环完成，历史部署有记录；ChatGPT 原生 alpha 真实权限待核实 | `b2c4364`，`server/alpha_search.go`；[验收](../acceptance/CODEX-BUILTIN-SEARCH-2026-11-28.md) 记录 Codex/Kimi 外部搜索；缺 ChatGPT 原生 alpha 实测 |
+| [CONSOLE-FIRST-CALL-PLAN.md](CONSOLE-FIRST-CALL-PLAN.md) | 三批行为；首批浏览器结果 | 未收录 | 三批实现存在，部分隔离验收有记录；整体三批验收与部署待核实 | `04e2f02`，`server/key_use.go`、`scripts/console-first-call-smoke.cjs`；缺统一三批通过报告及部署记录 |
+| [DEPLOYMENT-DELIVERY.md](DEPLOYMENT-DELIVERY.md) | v0.3.3 发布、下载、本机迁移升级完成 | 未单列 | 已完成，保留原验收范围；ARM 真机与公网证书未验收 | `9a1c488`，`deploy/install.sh`；[交付验收](../acceptance/DEPLOYMENT-DELIVERY-2026-11-02.md) 的公开发布、本机最终状态 |
+| [DEPLOYMENT-PLAN.md](DEPLOYMENT-PLAN.md) | D1–D4 隔离完成；GitHub 发布未执行 | 未单列 | D1–D4 完成；后续 v0.3.3 已发布并本机迁移；公网 ACME、ARM 真机仍未验收 | `9a1c488`，`deploy/panelctl.py`；[首轮](../acceptance/DEPLOYMENT-2026-11-02.md)、[后续交付](../acceptance/DEPLOYMENT-DELIVERY-2026-11-02.md) 记录正式发布、本机迁移与升级 |
+| [EXTERNAL-SEARCH-POOL-PLAN.md](EXTERNAL-SEARCH-POOL-PLAN.md) | 文末记实现、隔离浏览器及 schema 17 迁移通过 | 未收录 | 已实现，文内记录隔离验收；真实服务商与部署待核实 | `8b5861a`、`07840b3`，`storage/search_pool.go`、`websearch/brave.go`；缺真实三家服务及发布版本的验收记录 |
+| [EXTERNAL-WEB-SEARCH-PLAN.md](EXTERNAL-WEB-SEARCH-PLAN.md) | 独立入口、Pi、隔离与真实联网通过 | 未收录 | 第一版已实现，文内真实 Pi 记录；生产部署待核实 | `afdc910`，`websearch/deepseek.go`、`scripts/pi/codearts-web-search.ts`；首段记录隔离实例一次真实搜索 448 ms；缺正式实例版本与入口验证 |
+| [GROUP-LIFECYCLE-ALIGNMENT-PLAN.md](GROUP-LIFECYCLE-ALIGNMENT-PLAN.md) | 2026-11-21 已实施、审查并部署 | 待实施 | 已实现，文内隔离验收完整；部署待独立核实；旧全局密钥规则已被强制分组计划取代 | `04e2f02`，`storage/groups.go`、`storage/group_lifecycle_test.go`；文末验收及后续 [强制分组计划](API-KEY-GROUP-ENFORCEMENT-PLAN.md)；缺独立部署记录 |
+| [GROUP-MODEL-DIRECTORY-PLAN.md](GROUP-MODEL-DIRECTORY-PLAN.md) | 实施及验收要求，无首行状态 | 未收录 | 实现和测试已入主线；测试执行、浏览器与部署待核实 | `04e2f02`，`catalog/published_directory.go`、`server/account_model_publication_test.go`；缺结果记录 |
+| [IMPROVEMENT-BACKLOG-PLAN.md](IMPROVEMENT-BACKLOG-PLAN.md) | 初查 2026-12-08；P5/P11 待远端验收，P9/P10 待测 | 优先级、约束及进度索引 | 持续待办；P9/P10 及两个转换修复已合并；P5/P11 已合并，远端 CI 未读取 | `137c7b4`、`d26884e`、`8a48567`、`13fcaa7`、`2dbcf3f`；PR #15 `89a258b`、PR #16 `62b7ea7`；[P8 基准](../benchmarks/STATE-WRITE-2026-12-09.md)、[issue 核查](../acceptance/ISSUE-1-CODEARTS-2026-12-09.md)；CI 结论仍缺运行结果 |
+| [INTERNAL-UPSTREAM-LAYOUT.md](INTERNAL-UPSTREAM-LAYOUT.md) | 设计已审查；尚未迁移 | 目标布局及 OfficeAce 首批 | 设计已审查、尚未实施首批迁移 | `37015be`、`efeb1bc`，OfficeAce 仍在 `backend/internal/officeace/`；目标 `backend/internal/upstream/officeace/` 不存在 |
+| [MIGRATION.md](MIGRATION.md) | M1–M7 已完成，单实例多用户 | M1–M7 已完成 | M1–M7 在所选单实例范围已完成，多实例不在已完成范围 | `aa53f6c`、`04e2f02`，`gateway/admission.go`、`access/users.go`；[M5](../acceptance/STRUCTURE-M5-COMPLETE-2026-11-02.md)、[M7](../acceptance/STRUCTURE-M7-COMPLETE-2026-11-02.md) |
+| [MODEL-CAPABILITY-REPAIR-PLAN.md](MODEL-CAPABILITY-REPAIR-PLAN.md) | R1 撤回文件仓库；R2–R6 实现、部分真实受阻；未部署 | R1–R6 待分批实施 | 实现和隔离验收完成；真实验收部分完成、专项部署待核实 | `c465949`，`server/attachment_input.go`、`catalog/source_capabilities.go`；[R1](../acceptance/FILES-R1-REMOVAL-2026-11-07.md)、[R2](../acceptance/SOURCE-CAPABILITIES-R2-2026-11-07.md)、[R3](../acceptance/MESSAGES-HISTORY-R3-2026-11-07.md)、[R4](../acceptance/QODER-TOOLS-R4-2026-11-07.md)、[R5](../acceptance/SOURCE-HEALTH-R5-2026-11-07.md)、[R6](../acceptance/CLIENT-METADATA-R6-2026-11-07.md)；缺两个 404 来源、R5 四项及 R6 七项复验 |
+| [MODEL-CATALOG-SYNC-PLAN.md](MODEL-CATALOG-SYNC-PLAN.md) | P1–P4 已实施、本地部署通过 | 待实施 | P1–P4 已实现，文内隔离验收通过；部署待独立核实 | `04e2f02`，`catalog/refresh.go`、`storage/catalog_partition.go`、`app/catalog_restore_http_test.go`；缺候选版本对应的部署和恢复记录 |
+| [MODEL-PRICING-FALLBACK-PLAN.md](MODEL-PRICING-FALLBACK-PLAN.md) | 已实施、隔离三个 402→200，按 0.0024 USD 结算 | 未收录 | 已实现，隔离结果在正文；真实结算及部署待核实 | `04e2f02`，`storage/pricing.go`、`server/pricing_fallback_test.go`；缺实际费率、真实结算及部署记录 |
+| [RATE-LIMIT-SETTLEMENT-PLAN.md](RATE-LIMIT-SETTLEMENT-PLAN.md) | 2026-11-21 规则已采用并部署 | 未收录 | 规则及测试已入主线；部署待独立核实 | `04e2f02`，`access/budget.go`、`storage/consumer_billing.go`、`server/rate_limit_billing_test.go`；文末记 v0.4.23-local 部署，缺独立部署验收记录 |
+| [REASONING-CONTROL-PLAN.md](REASONING-CONTROL-PLAN.md) | 首批与 52 来源扩展、真实和部署通过；12/06 补声明档位 | 七个来源、未部署 | 首批与 52 来源扩展已实现并有真实/部署记录；全平台扩展未完成 | `b2c4364`、`97c7c7b`，`provider/reasoning_sources.json`、`server/reasoning.go`；[首批](../acceptance/REASONING-CONTROL-2026-11-27.md)、[扩展](../acceptance/REASONING-CONTROL-R4-2026-11-27.md)、[部署](../acceptance/REASONING-CONTROL-DEPLOY-2026-11-27.md) 记录 52 项目录、六次线上生成及 Pi；声明档位不等同实测 |
+| [RESPONSES-FAILURE-PLAN.md](RESPONSES-FAILURE-PLAN.md) | 2026-12-04 模拟 ChatGPT 两入口验收 | 未收录 | 已实现，文内隔离结果；真实与部署待核实 | `8b5861a`，`providerhttp/responses_error.go`、`server/responses_failure_test.go`；[发布清单](../acceptance/WORKBUDDY-RELEASE-INVENTORY-2026-12-06.md) 明列本计划未纳入，不能据该发布认定部署 |
+| [SUB2API-CONCURRENCY-USAGE-PLAN.md](SUB2API-CONCURRENCY-USAGE-PLAN.md) | 2026-11-21 保留前两项，撤回断开后有界读取 | 含实现与回归入口 | 预算/并发分离与部分用量已实现；完整执行验收与部署待核实；有界读取已撤回 | `04e2f02`，`storage/budget.go`、`server/native_partial_usage_test.go`、`gateway/completions_test.go`；缺完整执行记录，测试存在不等于本次重跑 |
+| [SUB2API-MODEL-METADATA-PLAN.md](SUB2API-MODEL-METADATA-PLAN.md) | 五来源隔离通过；实例迁移、部署、Pi 同步待完成 | 未收录 | 源码与隔离部分完成；迁移、部署和 Pi 生效待核实 | `afdc910`，`catalog/client_references.go`、`scripts/migrate-teleagent-policies.py`；[限额记录](../acceptance/TELEAGENT-LIMITS-2026-11-23.md) 称当前部署已保存策略，与计划冲突；缺迁移恢复和 Pi 配置读回 |
+| [SUB2API-PLATFORM-EXPANSION-PLAN.md](SUB2API-PLATFORM-EXPANSION-PLAN.md) | P0–P6 工程/隔离逐批通过；多项真实、原生系统和发布待完成 | 未收录 | 工程及隔离交付完成，整体部分完成；真实账号各模式、跨系统及发布部署待核实 | `dcddb55`，`app/platforms/adapters.go` 及各平台包；[P6 汇总](../acceptance/SUB2API-PLATFORM-P6-2026-11-16.md) 记录 Pi 签名限制、ARM 失败和 Windows 未原生执行；TypeSafe 独立目录明确跳过 |
+| [SUB2API-PROTOCOL-ALIGNMENT-PLAN.md](SUB2API-PROTOCOL-ALIGNMENT-PLAN.md) | 已实现、本地验收及部署；未推送发布 | 待实施 | 已实现、隔离验收和历史本机部署通过；源码已在主线，真实推理未验收 | `a54f274`，`server/native_protocol.go`、`providerhttp/native.go`；[验收](../acceptance/SUB2API-PROTOCOL-ALIGNMENT-2026-11-17.md) 记 v0.4.17-local 本机部署 |
+| [SYSTEM-SERVICE-INSTALL.md](SYSTEM-SERVICE-INSTALL.md) | 已完成，随 v0.3.5 发布 | 未单列 | 已实现、隔离系统服务验收及 v0.3.5 发布完成；不代表当时本机已改系统服务 | `9fdcbb0`、`54a4684`，`deploy/install.sh`；[验收](../acceptance/SYSTEM-SERVICE-INSTALL-2026-11-03.md) 明确当时本机仍为用户服务，ARM 真机未验收 |
+| [TARGETED-REFACTOR-PLAN.md](TARGETED-REFACTOR-PLAN.md) | 2026-12-02 三步已实施、隔离通过 | 已完成、隔离通过 | 三步已实现及隔离验收完成；未据此宣称生产验收 | `8b5861a`，`config/unified_models.go`、`tools/check_architecture.py`；[验收](../acceptance/TARGETED-REFACTOR-2026-12-02.md) 覆盖升级、档位、路由与依赖检查 |
+| [TELEAGENT-LOGIN-DESIGN.md](TELEAGENT-LOGIN-DESIGN.md) | 2026-11-05 自动交接已实现；真实认证与 Windows 待验收 | 未收录 | 自动交接及隔离验收完成；真实认证、远程 HTTPS、桌面跨平台与部署待核实 | `6e8a6cd`，`scripts/teleagent-login.mjs`；[连接器验收](../acceptance/TELEAGENT-CONNECTOR-2026-11-05.md) 使用官方接口 fixture；缺真实登录→身份→调用及 Windows/macOS 证据 |
+| [UNIFIED-MODELS-MIGRATION.md](UNIFIED-MODELS-MIGRATION.md) | U1–U6 与隔离升级恢复完成；生产部署未验收 | 经主计划引用，未单列 | 配套迁移矩阵已实现并隔离验收；生产 10→11 执行待核实 | `2aa8095`，`storage/model_migration.go`、`deploy/tests/test_schema_recovery.py`；[U2](../acceptance/UNIFIED-MODELS-U2-2026-11-05.md)、[U6](../acceptance/UNIFIED-MODELS-U6-2026-11-05.md) 覆盖七种中断布局；缺生产迁移执行记录 |
+| [UNIFIED-MODELS-PLAN.md](UNIFIED-MODELS-PLAN.md) | U1–U6 隔离完成，双平台真实通过；未发布部署 | U1–U6 完成；未发布部署 | U1–U6 完成、限定真实通过；后续已有线上共享名称记录；最初生产迁移及正式发布待核实 | `2aa8095`，`catalog/unified_routing.go`、`storage/unified_admission.go`；[U6](../acceptance/UNIFIED-MODELS-U6-2026-11-05.md)、[双平台真实](../acceptance/UNIFIED-MODELS-LIVE-2026-11-05.md)、[11/27 线上记录](../acceptance/REASONING-CONTROL-DEPLOY-2026-11-27.md)；缺最初 10→11 生产迁移记录 |
+| [WORKBUDDY-RETRY-AND-HEALTH-PLAN.md](WORKBUDDY-RETRY-AND-HEALTH-PLAN.md) | 1–3 完成、6 部分、4–5 待启动；2026-12-06 已部署 | 未收录 | 1–3 已完成，6 部分完成，4–5 未启动；历史部署已核实 | `92bd562`、`6a6960c`；[健康验收](../acceptance/WORKBUDDY-HEALTH-2026-12-06.md)、[性能](../acceptance/HISTORY-STORAGE-BASELINE-2026-12-06.md)、[部署](../acceptance/LIVE-WORKBUDDY-2026-12-06.md#部署) 记录 2026-12-06 本机升级 |
+
 ## P13 已确定的功能待办
 
 | 事项 | 说明 |
@@ -161,6 +211,38 @@ govulncheck v1.10.0 在 Go 1.27.3 上报告标准库 GO-2026-6859（net/http HTT
 | OfficeAce 端点报错 | “模型网关地址不是受信任的官方端点”（`officeace/models.go` 中的 `maasBase`），原因待查 |
 | 请求超时 | 在面板中改为 1800 秒，属于运维操作，不改代码 |
 | 搜索配置 | 在面板中添加第二个搜索服务，默认改为“自动”。代码改进见 `feat/search-fetch` |
+
+## P14 Kiro 等响应头超时（观察与待定修复）
+
+优先级：**中**。状态：记录问题与候选改动，未复现、未修改。确定等待时长需要另行授权一次真实 Opus 请求；本批没有调用上游。
+
+### 2026-12-09 现象
+
+本次事故报告的生产版本为 `v0.5.7`。只读核对当日 21:09–21:23（UTC+8）的服务日志，唯一 Kiro 账号的 `opus-4.8`、`opus-5.5`、`sonnet-5.5` 共出现八次 `upstream_attempt_failed`，`error_class=deadline`，`duration_ms=30001–30008`，`decision=backoff`。客户端另报告过 `Kiro 网络请求失败（response_header_timeout）`，随后同类请求自行恢复。
+
+另有三个非 30 秒耗时，原日志分类应分别保留，不能都记为 deadline：
+
+| duration_ms | 实际型号 | error_class | decision | 尚未确定的原因 |
+|---:|---|---|---|---|
+| 11246 | opus-4.8 | canceled | stop | 谁触发取消、为何取消 |
+| 15314 | opus-4.5 | canceled | stop | 谁触发取消、为何取消 |
+| 88618 | opus-5.5 | deadline | backoff | 哪一层期限到期，是否包含建立连接等阶段 |
+
+此外有四次 400（`error_class=bad_request`、`decision=stop`）：Opus 5.5 一次 4775 ms，Opus 4.5 三次 512、513、456 ms，约 0.5–4.8 秒。现有事件没有错误码，原因未知。400 表示已收到上游拒绝，与未收到响应头的超时分别调查。本节不保存账号 ID、密钥、请求正文或上游 URL。
+
+### 源码事实与未复现的推断
+
+[kiro/client.go](../../backend/internal/kiro/client.go) 的 `New`（本基线第 47 行）将 Transport 的 `ResponseHeaderTimeout` 固定为 30 秒，独立于网关逻辑请求总期限。Opus 长时间思考时，首个响应头可能超过 30 秒才到达，这是待验证的解释；现有日志也不能排除出口或代理停滞，不能据此断言模型思考就是根因。
+
+[provider/transport_error.go](../../backend/internal/provider/transport_error.go) 已能输出 `response_header_timeout`。[server/event_log.go](../../backend/internal/server/event_log.go) 的 `failureClass` 却先检查 `context.DeadlineExceeded`、随后检查 `net.Error.Timeout()`，二者均返回 `deadline`，且均早于通用 `provider.TransportError` 分支。因此这批日志中的 deadline 不能单独区分响应头等待、请求总期限或其他网络超时；88,618 ms 也不能直接归因于该 30 秒设置。
+
+### 建议分开验证的三项小改动
+
+1. **仅放宽 Kiro 的响应头等待。** 数值先用一次授权的真实 Opus 请求测得首个响应头到达时间再定。测量要能观察当前 30 秒之后的首头，使用隔离诊断入口或仅该次请求的临时 Transport 参数，约定总期限；不直接放宽生产或其他平台。分别记录连接、TLS、写请求结束与响应头时间，不记录凭据或正文。一次样本只支持临时候选值；若连诊断期限内也无响应头，应继续定位链路，不能无依据继续调大。
+2. **增加日志分类 `header_timeout`。** 在取消和明确的父请求到期判定之后，优先识别 transport 的响应头等待超时，再归入通用网络超时。用合成错误分别覆盖 header timeout、客户端取消、总 deadline、连接超时；只改日志，不改变重试、冷却、健康和客户端状态码。
+3. **在 `upstream_attempt_failed` 增加可选 `code`。** 仅记录本项目定义且受限的 `provider.Error.Code` 等码值，没有时省略；不得使用原始 err、任意上游码文本、URL、响应正文或搜索词。用 400 与缺少 code 的夹具验证字段及脱敏，便于后续区分四次 400 的具体原因。
+
+待确认：真实请求的授权范围、最大等待/费用边界及隔离测量入口。先完成测量，再批准具体 timeout 数值；日志两项与超时参数分开验收。
 
 ## 未覆盖范围
 

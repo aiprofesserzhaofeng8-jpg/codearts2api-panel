@@ -1,6 +1,6 @@
 # WorkBuddy 限流恢复、被动健康统计与后续路线
 
-已部署：2026-12-06 12:49，本地生产实例 运行 `v0.5.6-local.20261206123618`（`release/live-workbuddy`，基于生产快照与 main `8b5861a`），状态 schema 17。[部署记录](../acceptance/LIVE-WORKBUDDY-2026-12-06.md#部署)。`release/workbuddy-health`（基线 `f452bc3`）仅保留为移植来源，不合并。
+已部署：2026-12-06 12:49，本地生产实例 运行 `v0.5.6-local.20261206123618`（`release/live-workbuddy`，基于生产快照与 main `8b5861a`），状态 schema 17。[部署记录](../acceptance/LIVE-WORKBUDDY-2026-12-06.md#部署)。`release/workbuddy-health`（基线 `f452bc3`）仅保留为移植来源，不合并。 （2026-12-09 盘点：1–3 已完成，6 部分完成，4–5 未启动；历史部署已核实；依据见[状态核对表](IMPROVEMENT-BACKLOG-PLAN.md#p12-计划文档状态盘点)。）
 
 | 批次 | 状态 | 验收依据 |
 |---|---|---|

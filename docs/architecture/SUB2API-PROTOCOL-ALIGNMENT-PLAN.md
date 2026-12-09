@@ -1,6 +1,6 @@
 # 对齐 Sub2API 的协议路由与转发计划
 
-状态：源码实施与本地验收完成，已升级本地服务，尚未推送或发布 GitHub Release。验收与兼容差异见 [实施验收](../acceptance/SUB2API-PROTOCOL-ALIGNMENT-2026-11-17.md)。
+状态：源码实施与本地验收完成，已升级本地服务，尚未推送或发布 GitHub Release。验收与兼容差异见 [实施验收](../acceptance/SUB2API-PROTOCOL-ALIGNMENT-2026-11-17.md)。 （2026-12-09 盘点：已实现、隔离验收和历史本机部署通过；源码已在主线，真实推理未验收；依据见[状态核对表](IMPROVEMENT-BACKLOG-PLAN.md#p12-计划文档状态盘点)。）
 
 ## 目标与边界
 

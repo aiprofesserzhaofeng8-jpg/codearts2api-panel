@@ -1,6 +1,6 @@
 # 全局统一模型实施计划
 
-日期：2026-11-05。状态：U1–U6 已完成（隔离验收与本地包）；后续已完成 WorkBuddy/Trae 同一公开名的首批真实验证，未发布/部署。证据见 [U1 验收记录](../acceptance/UNIFIED-MODELS-U1-2026-11-05.md)、[U2 验收记录](../acceptance/UNIFIED-MODELS-U2-2026-11-05.md)、[U3 验收记录](../acceptance/UNIFIED-MODELS-U3-2026-11-05.md)、[U4 验收记录](../acceptance/UNIFIED-MODELS-U4-2026-11-05.md)、[U5 验收记录](../acceptance/UNIFIED-MODELS-U5-2026-11-05.md)、[U6 验收记录](../acceptance/UNIFIED-MODELS-U6-2026-11-05.md) 和 [真实验证范围](../acceptance/UNIFIED-MODELS-LIVE-2026-11-05.md)。
+日期：2026-11-05。状态：U1–U6 已完成（隔离验收与本地包）；后续已完成 WorkBuddy/Trae 同一公开名的首批真实验证，未发布/部署。证据见 [U1 验收记录](../acceptance/UNIFIED-MODELS-U1-2026-11-05.md)、[U2 验收记录](../acceptance/UNIFIED-MODELS-U2-2026-11-05.md)、[U3 验收记录](../acceptance/UNIFIED-MODELS-U3-2026-11-05.md)、[U4 验收记录](../acceptance/UNIFIED-MODELS-U4-2026-11-05.md)、[U5 验收记录](../acceptance/UNIFIED-MODELS-U5-2026-11-05.md)、[U6 验收记录](../acceptance/UNIFIED-MODELS-U6-2026-11-05.md) 和 [真实验证范围](../acceptance/UNIFIED-MODELS-LIVE-2026-11-05.md)。 （2026-12-09 盘点：U1–U6 完成、限定真实通过；后续已有线上共享名称记录；最初生产迁移及正式发布待核实；依据见[状态核对表](IMPROVEMENT-BACKLOG-PLAN.md#p12-计划文档状态盘点)。）
 
 ## 1. 最终目标
 

@@ -1,6 +1,6 @@
 # 思考等级控制修改计划
 
-日期：2026-11-27。状态：**R0–R3 首批通过；已接入五个平台的 52 个正常来源（47 个五档、5 个三档）；已部署 v0.4.25-local.20261127210000，见[交付记录](../acceptance/REASONING-CONTROL-DEPLOY-2026-11-27.md)**。实现、证据与使用说明见 [首批验收](../acceptance/REASONING-CONTROL-2026-11-27.md) 和 [R4 进展与 23 平台状态](../acceptance/REASONING-CONTROL-R4-2026-11-27.md)。
+日期：2026-11-27。状态：**R0–R3 首批通过；已接入五个平台的 52 个正常来源（47 个五档、5 个三档）；已部署 v0.4.25-local.20261127210000，见[交付记录](../acceptance/REASONING-CONTROL-DEPLOY-2026-11-27.md)**。实现、证据与使用说明见 [首批验收](../acceptance/REASONING-CONTROL-2026-11-27.md) 和 [R4 进展与 23 平台状态](../acceptance/REASONING-CONTROL-R4-2026-11-27.md)。 （2026-12-09 盘点：首批与 52 来源扩展已实现并有真实/部署记录；全平台扩展未完成；依据见[状态核对表](IMPROVEMENT-BACKLOG-PLAN.md#p12-计划文档状态盘点)。）
 
 2026-12-06 更新：Pi 对精确来源另可展示已声明档位，准入和计量继续使用已验证契约。以下为首批历史设计。见 [ADR 0019](../adr/0019-declared-reasoning-capability.md)。
 
