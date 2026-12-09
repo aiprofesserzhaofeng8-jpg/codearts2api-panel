@@ -10,6 +10,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -19,6 +20,21 @@ import (
 	"codearts2api/internal/provider"
 	"codearts2api/internal/providerhttp"
 )
+
+func declaredThinkingLevel(raw json.RawMessage, allowed []string) (string, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return "", nil
+	}
+	var effort string
+	if json.Unmarshal(trimmed, &effort) != nil || strings.TrimSpace(effort) == "" {
+		return "", invalid("reasoning_effort 必须为非空字符串")
+	}
+	if len(allowed) == 0 || !slices.Contains(allowed, effort) {
+		return "", invalid("当前模型未声明支持该 reasoning_effort 档位，请移除此参数或改用目录声明的档位")
+	}
+	return effort, nil
+}
 
 func deriveSessionAndTurn(hostSession, accountSeed string, messages []json.RawMessage) (string, string) {
 	session := strings.TrimSpace(hostSession)
@@ -110,19 +126,15 @@ func (c *Client) Stream(ctx context.Context, raw json.RawMessage, r provider.Req
 		delete(body, "title")
 	}
 
-	// Capture OpenAI reasoning_effort and translate to Raccoon's private raccoon_thinking_level
-	// using cached catalog specs (falls back to standard 1..5 mapping without extra hot-path I/O).
-	var effort string
-	if eRaw, ok := body["reasoning_effort"]; ok && len(eRaw) > 0 && string(eRaw) != "null" {
-		_ = json.Unmarshal(eRaw, &effort)
+	// Forward reasoning_effort as raccoon_thinking_level only when explicitly declared
+	// by upstream /model_catalog (params.raccoon_thinking) or administrator policy.
+	level, err := declaredThinkingLevel(body["reasoning_effort"], r.ReasoningEfforts)
+	if err != nil {
+		return err
 	}
-	if effort != "" {
-		spec, _ := c.thinkingSpecFor(r.Model)
-		if level, ok := mapEffortToLevel(effort, spec); ok {
-			body["raccoon_thinking_level"], _ = json.Marshal(level)
-		} else {
-			delete(body, "raccoon_thinking_level")
-		}
+	delete(body, "raccoon_thinking_level")
+	if level != "" {
+		body["raccoon_thinking_level"], _ = json.Marshal(level)
 	}
 
 	// Strip parameters known to cause upstream 400/500 or degraded reasoning (verified in xhx2api & modelmux).

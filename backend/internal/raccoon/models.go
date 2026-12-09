@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"codearts2api/internal/egress"
 	"codearts2api/internal/provider"
@@ -59,115 +61,70 @@ func parseFloatAny(v any) (float64, bool) {
 	return 0, false
 }
 
-func parseLevelNumber(s string) int {
-	s = strings.ToLower(strings.TrimSpace(s))
-	if strings.HasPrefix(s, "level_") {
-		if n, err := strconv.Atoi(strings.TrimPrefix(s, "level_")); err == nil && n >= 1 && n <= 5 {
-			return n
-		}
+func declaredThinkingLevels(params map[string]any) []string {
+	if params == nil {
+		return nil
 	}
-	if n, err := strconv.Atoi(s); err == nil && n >= 1 && n <= 5 {
-		return n
-	}
-	return 0
-}
-
-func parseThinkingSpec(raw map[string]any) (ThinkingSpec, bool) {
-	if raw == nil {
-		return ThinkingSpec{}, false
-	}
-	rt, ok := raw["raccoon_thinking"].(map[string]any)
+	rt, ok := params["raccoon_thinking"].(map[string]any)
 	if !ok || rt == nil {
-		return ThinkingSpec{}, false
+		return nil
 	}
-	var spec ThinkingSpec
-	if b, ok := rt["can_disable"].(bool); ok {
-		spec.CanDisable = b
-	}
-	if def, ok := rt["default"].(string); ok {
-		if strings.EqualFold(strings.TrimSpace(def), "off") || strings.EqualFold(strings.TrimSpace(def), "disabled") {
-			spec.DefaultOff = true
-			spec.CanDisable = true
+	var levels []string
+	add := func(raw string) {
+		s := strings.TrimSpace(raw)
+		if s == "" || len(s) > 64 || strings.ContainsAny(s, "\r\n\x00,") {
+			return
+		}
+		if strings.EqualFold(s, "off") || strings.EqualFold(s, "disabled") || strings.EqualFold(s, "none") {
+			return
+		}
+		if !slices.Contains(levels, s) {
+			levels = append(levels, s)
 		}
 	}
-	seen := map[int]bool{}
-	addLevel := func(val any) {
-		switch v := val.(type) {
-		case string:
-			if n := parseLevelNumber(v); n > 0 && !seen[n] {
-				seen[n] = true
-				spec.Levels = append(spec.Levels, n)
-			} else if strings.EqualFold(strings.TrimSpace(v), "off") {
-				spec.CanDisable = true
-			}
-		case map[string]any:
-			for _, k := range []string{"value", "level", "id", "key"} {
-				if sv, ok := v[k].(string); ok {
-					if n := parseLevelNumber(sv); n > 0 && !seen[n] {
-						seen[n] = true
-						spec.Levels = append(spec.Levels, n)
-					} else if strings.EqualFold(strings.TrimSpace(sv), "off") {
-						spec.CanDisable = true
+	for _, key := range []string{"levels", "options", "supported_levels", "choices"} {
+		arr, ok := rt[key].([]any)
+		if !ok {
+			continue
+		}
+		for _, item := range arr {
+			switch v := item.(type) {
+			case string:
+				add(v)
+			case map[string]any:
+				for _, k := range []string{"value", "level", "id", "key"} {
+					if sv, ok := v[k].(string); ok {
+						add(sv)
+						break
 					}
-					break
 				}
 			}
 		}
 	}
-	for _, key := range []string{"levels", "options", "supported_levels", "choices"} {
-		if arr, ok := rt[key].([]any); ok {
-			for _, item := range arr {
-				addLevel(item)
-			}
-		}
-	}
-	sort.Ints(spec.Levels)
-	return spec, len(spec.Levels) > 0 || spec.CanDisable
+	return levels
 }
 
-// mapEffortToLevel maps an OpenAI reasoning_effort value to the nearest
-// supported raccoon_thinking_level (rounding up, capping at highest available).
-// Returns ("", false) when thinking should be omitted (e.g. "off"/"none").
-func mapEffortToLevel(effort string, spec ThinkingSpec) (string, bool) {
-	e := strings.ToLower(strings.TrimSpace(effort))
-	if e == "" || e == "off" || e == "none" || e == "disabled" {
-		return "", false
+func modelReasoningFromParams(params map[string]any, checkedAt string) *provider.ReasoningCapability {
+	levels := declaredThinkingLevels(params)
+	if len(levels) == 0 {
+		return nil
 	}
-	target := 0
-	switch e {
-	case "minimal":
-		target = 1
-	case "low":
-		target = 2
-	case "medium":
-		target = 3
-	case "high":
-		target = 4
-	case "max", "xhigh":
-		target = 5
-	default:
-		if n := parseLevelNumber(e); n > 0 {
-			target = n
-		} else {
-			return "", false
-		}
+	return &provider.ReasoningCapability{
+		Output: "unknown",
+		Controls: map[provider.Protocol]provider.ReasoningControl{
+			provider.ChatProtocol: {
+				Status:       "declared",
+				EffortLevels: levels,
+				Disable:      "unknown",
+				Adaptive:     "unknown",
+				Evidence: provider.ReasoningEvidence{
+					Kind:      "upstream_declared",
+					Reference: provider.RaccoonThinkingLevelsRef,
+					CheckedAt: checkedAt,
+				},
+			},
+		},
 	}
-	if len(spec.Levels) == 0 {
-		return fmt.Sprintf("level_%d", target), true
-	}
-	for _, lvl := range spec.Levels {
-		if lvl >= target {
-			return fmt.Sprintf("level_%d", lvl), true
-		}
-	}
-	return fmt.Sprintf("level_%d", spec.Levels[len(spec.Levels)-1]), true
-}
-
-func (c *Client) thinkingSpecFor(modelID string) (ThinkingSpec, bool) {
-	c.thinkingMu.RLock()
-	defer c.thinkingMu.RUnlock()
-	s, ok := c.thinkingSpecs[modelID]
-	return s, ok
 }
 
 func (c *Client) Models(ctx context.Context, raw json.RawMessage) ([]provider.Model, error) {
@@ -214,14 +171,10 @@ func (c *Client) Models(ctx context.Context, raw json.RawMessage) ([]provider.Mo
 		return nil, providerhttp.Failure(ProviderName, resp.StatusCode)
 	}
 
-	models, specs, err := parseModelCatalog(body)
+	checkedAt := time.Now().UTC().Format(time.DateOnly)
+	models, err := parseModelCatalog(body, checkedAt)
 	if err != nil {
 		return nil, err
-	}
-	if len(specs) > 0 {
-		c.thinkingMu.Lock()
-		c.thinkingSpecs = specs
-		c.thinkingMu.Unlock()
 	}
 	if len(models) == 0 {
 		return nil, providerhttp.Broken(ProviderName)
@@ -229,7 +182,7 @@ func (c *Client) Models(ctx context.Context, raw json.RawMessage) ([]provider.Mo
 	return models, nil
 }
 
-func parseModelCatalog(body []byte) ([]provider.Model, map[string]ThinkingSpec, error) {
+func parseModelCatalog(body []byte, checkedAt string) ([]provider.Model, error) {
 	var env struct {
 		Code int `json:"code"`
 		Data struct {
@@ -242,7 +195,7 @@ func parseModelCatalog(body []byte) ([]provider.Model, map[string]ThinkingSpec, 
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(body, &env); err != nil {
-		return nil, nil, providerhttp.Broken(ProviderName)
+		return nil, providerhttp.Broken(ProviderName)
 	}
 
 	var rawItems []map[string]any
@@ -252,7 +205,6 @@ func parseModelCatalog(body []byte) ([]provider.Model, map[string]ThinkingSpec, 
 	rawItems = append(rawItems, env.Data.Models...)
 
 	seen := map[string]bool{}
-	specs := map[string]ThinkingSpec{}
 	out := make([]provider.Model, 0, len(rawItems))
 
 	for _, item := range rawItems {
@@ -302,12 +254,9 @@ func parseModelCatalog(body []byte) ([]provider.Model, map[string]ThinkingSpec, 
 			maxOut = 0
 		}
 
-		if spec, ok := parseThinkingSpec(params); ok {
-			specs[id] = spec
-		}
-
 		imageInput := declaredImageInput(item, params)
 		toolCalling := declaredToolCalling(item, params)
+		reasoning := modelReasoningFromParams(params, checkedAt)
 
 		credit := ""
 		billingStatus := strings.ToLower(strings.TrimSpace(stringAny(item["billing_status"])))
@@ -335,6 +284,7 @@ func parseModelCatalog(body []byte) ([]provider.Model, map[string]ThinkingSpec, 
 			StreamOnly:  true,
 			ImageInput:  imageInput,
 			ToolCalling: toolCalling,
+			Reasoning:   reasoning,
 		})
 	}
 
@@ -353,7 +303,7 @@ func parseModelCatalog(body []byte) ([]provider.Model, map[string]ThinkingSpec, 
 	}
 
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
-	return out, specs, nil
+	return out, nil
 }
 
 func stringAny(v any) string {

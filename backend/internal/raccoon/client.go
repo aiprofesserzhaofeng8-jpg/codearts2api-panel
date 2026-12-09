@@ -62,13 +62,6 @@ type Credentials struct {
 	Source         string `json:"source,omitempty"`
 }
 
-// ThinkingSpec records the thinking levels advertised by /model_catalog for a model.
-type ThinkingSpec struct {
-	Levels     []int
-	CanDisable bool
-	DefaultOff bool
-}
-
 type Client struct {
 	HTTP          *http.Client
 	Origin        string
@@ -77,9 +70,6 @@ type Client struct {
 
 	loginMu sync.Mutex
 	logins  map[string]*loginSession
-
-	thinkingMu    sync.RWMutex
-	thinkingSpecs map[string]ThinkingSpec
 }
 
 func New() *Client {
@@ -89,7 +79,6 @@ func New() *Client {
 		ClientVersion: DefaultClientVersion,
 		UserAgent:     DefaultUserAgent,
 		logins:        make(map[string]*loginSession),
-		thinkingSpecs: make(map[string]ThinkingSpec),
 	}
 }
 

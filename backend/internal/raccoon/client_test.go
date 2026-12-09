@@ -170,7 +170,8 @@ func TestModelsThinkingMappingAndChatStream(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case LLMPrefix + CatalogPath:
-			io.WriteString(w, `{
+			// Synthetic catalog test fixture (not a runtime fallback).
+			if _, err := io.WriteString(w, `{
 				"code": 0,
 				"data": {
 					"categories": [{
@@ -201,15 +202,23 @@ func TestModelsThinkingMappingAndChatStream(t *testing.T) {
 						]
 					}]
 				}
-			}`)
+			}`); err != nil {
+				t.Errorf("write catalog: %v", err)
+			}
 		case LLMPrefix + ChatPath:
 			capturedHeaders = r.Header.Clone()
 			b, _ := io.ReadAll(r.Body)
 			_ = json.Unmarshal(b, &capturedBody)
 			w.Header().Set("Content-Type", "text/event-stream")
-			io.WriteString(w, "data: {\"id\":\"chatcmpl-1\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"通\"}}]}\n\n")
-			io.WriteString(w, "data: {\"id\":\"chatcmpl-1\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":2,\"total_tokens\":7}}\n\n")
-			io.WriteString(w, "data: [DONE]\n\n")
+			if _, err := io.WriteString(w, "data: {\"id\":\"chatcmpl-1\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"通\"}}]}\n\n"); err != nil {
+				t.Errorf("write chunk 1: %v", err)
+			}
+			if _, err := io.WriteString(w, "data: {\"id\":\"chatcmpl-1\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":2,\"total_tokens\":7}}\n\n"); err != nil {
+				t.Errorf("write chunk 2: %v", err)
+			}
+			if _, err := io.WriteString(w, "data: [DONE]\n\n"); err != nil {
+				t.Errorf("write done: %v", err)
+			}
 		default:
 			w.WriteHeader(404)
 		}
@@ -229,25 +238,22 @@ func TestModelsThinkingMappingAndChatStream(t *testing.T) {
 		t.Fatalf("expected 2 models (incl visible=false), got %d", len(models))
 	}
 
-	// Verify round-up mapping on level_1/3/5: low -> level_3, high -> level_5, off -> omitted
-	spec, ok := c.thinkingSpecFor("sn-qwen4-max")
-	if !ok {
-		t.Fatal("missing thinking spec")
+	var qwen provider.Model
+	for _, m := range models {
+		if m.ID == "sn-qwen4-max" {
+			qwen = m
+		}
 	}
-	if lvl, ok := mapEffortToLevel("low", spec); !ok || lvl != "level_3" {
-		t.Fatalf("expected level_3, got %q %v", lvl, ok)
+	if qwen.Reasoning == nil {
+		t.Fatal("missing upstream_declared reasoning on sn-qwen4-max")
 	}
-	if lvl, ok := mapEffortToLevel("high", spec); !ok || lvl != "level_5" {
-		t.Fatalf("expected level_5, got %q %v", lvl, ok)
-	}
-	if _, ok := mapEffortToLevel("off", spec); ok {
-		t.Fatal("expected off to omit level")
-	}
+	declared := qwen.Reasoning.Controls[provider.ChatProtocol].EffortLevels
 
 	var chunks []string
 	err = c.Stream(context.Background(), rawCred, provider.Request{
-		Model: "sn-qwen4-max",
-		Body:  []byte(`{"model":"sn-qwen4-max","temperature":0.7,"title":"test-turn","reasoning_effort":"low","messages":[{"role":"user","content":"hi"}]}`),
+		Model:            "sn-qwen4-max",
+		Body:             []byte(`{"model":"sn-qwen4-max","temperature":0.7,"title":"test-turn","reasoning_effort":"level_3","messages":[{"role":"user","content":"hi"}]}`),
+		ReasoningEfforts: declared,
 	}, func(b []byte) error {
 		chunks = append(chunks, string(b))
 		return nil
