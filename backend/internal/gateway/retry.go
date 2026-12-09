@@ -36,10 +36,12 @@ type RetryDriver interface {
 }
 
 type RetryOptions struct {
-	Attempts    int
-	Timeout     time.Duration
-	Unavailable error
-	Wait        func(context.Context, time.Duration) error
+	// AttemptFailed observes the effective loop decision after release and health updates.
+	AttemptFailed func(RetryAttempt, error, int, RetryDecision)
+	Attempts      int
+	Timeout       time.Duration
+	Unavailable   error
+	Wait          func(context.Context, time.Duration) error
 }
 
 // TransientBackoff preserves the existing 1s, 2s, 3s capped sequence.
@@ -96,16 +98,23 @@ func RunAccountRetry(ctx context.Context, options RetryOptions, driver RetryDriv
 		if repeated {
 			i++
 		}
+		observe := func(cause error, decision RetryDecision) {
+			if options.AttemptFailed != nil {
+				options.AttemptFailed(attempt, cause, i+1, decision)
+			}
+		}
 		if err == nil && ctx.Err() == nil {
 			driver.Succeeded(attempt)
 			return used, nil
 		}
 		if ctx.Err() != nil {
 			driver.Canceled(attempt)
+			observe(context.Cause(ctx), RetryDecision{Stop: true})
 			return used, context.Cause(ctx)
 		}
 		var terminal interface{ NonRetryableRequest() bool }
 		if errors.As(err, &terminal) && terminal.NonRetryableRequest() || errors.Is(err, accounts.ErrCredentialChanged) || PromptBlocked(err) {
+			observe(err, RetryDecision{Stop: true})
 			return used, err
 		}
 		lastErr = err
@@ -115,7 +124,13 @@ func RunAccountRetry(ctx context.Context, options RetryOptions, driver RetryDriv
 		}
 		var committed *CommittedStreamError
 		if decision.Stop || errors.As(err, &committed) {
+			observe(err, RetryDecision{Stop: true})
 			return used, err
+		}
+		if i+1 == attempts {
+			observe(err, RetryDecision{Stop: true})
+		} else {
+			observe(err, decision)
 		}
 		if decision.Backoff {
 			if i == attempts-1 {

@@ -7,6 +7,8 @@ Wants=network-online.target
 Type=simple
 WorkingDirectory=%h/codearts2api-panel
 ExecStart=%h/codearts2api-panel/start.sh -host 127.0.0.1 -port 10087
+# 可选：取消注释，以 JSON 写入结构化事件，供 journalctl -o cat | jq 检索。
+# Environment=CODEARTS_LOG_FORMAT=json
 Restart=on-failure
 RestartSec=3
 TimeoutStopSec=30

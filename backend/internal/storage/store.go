@@ -214,6 +214,11 @@ func (s *Store) SetAccountSession(id string, sess *codearts.Session) bool {
 
 // MarkAccountResult 记录一次账号调用结果。
 func (s *Store) MarkAccountResult(id string, ok bool, note string) {
+	s.MarkAccountResultUntil(id, ok, note)
+}
+
+// MarkAccountResultUntil returns the breaker deadline when this result extends it.
+func (s *Store) MarkAccountResultUntil(id string, ok bool, note string) int64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, a := range s.st.Accounts {
@@ -237,11 +242,13 @@ func (s *Store) MarkAccountResult(id string, ok bool, note string) {
 				if until > a.CooldownUntil {
 					a.CooldownUntil = until
 					a.CooldownReason = "连续失败熔断"
+					return until
 				}
 			}
 		}
-		return
+		return 0
 	}
+	return 0
 }
 
 // MarkClaimResult 记录一次每日签到结果。

@@ -29,6 +29,7 @@ var version = "0.3.0-dev"
 
 func main() {
 	var (
+		logFormat       = flag.String("log-format", envOr("CODEARTS_LOG_FORMAT", "text"), "结构化事件格式（text/json）")
 		host            = flag.String("host", envOr("CODEARTS_HOST", "127.0.0.1"), "监听地址")
 		port            = flag.Int("port", envInt("CODEARTS_PORT", 10087), "监听端口")
 		dataPath        = flag.String("data", envOr("CODEARTS_DATA_PATH", ""), "状态文件路径（默认在可执行文件同目录）")
@@ -160,7 +161,7 @@ func main() {
 	if !*noImport {
 		autoImport(st, *userData)
 	}
-	srv, err := app.Build(st)
+	srv, err := app.BuildWithLogFormat(st, *logFormat)
 	if err != nil {
 		log.Fatalf("初始化服务失败: %v", err)
 	}

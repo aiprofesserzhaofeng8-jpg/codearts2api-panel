@@ -138,17 +138,21 @@ func (s *Server) providerAccountError(ctx context.Context, acct *accounts.Accoun
 		return true
 	}
 	if p.AccountFault {
-		s.Store.MarkAccountResult(acct.ID, false, p.Error())
-		s.Store.CooldownAccount(acct.ID, p.Error(), s.Store.Settings().Pool.BreakerCooldownSec)
+		until := s.Store.MarkAccountResultUntil(acct.ID, false, p.Error())
+		s.logCooldown(ctx, "account_cooldown", eventSource{acct.ProviderID(), acct.ID, model}, err, until)
+		until = s.Store.CooldownAccount(acct.ID, p.Error(), s.Store.Settings().Pool.BreakerCooldownSec)
+		s.logCooldown(ctx, "account_cooldown", eventSource{acct.ProviderID(), acct.ID, model}, err, until)
 	} else if p.Status == 429 || p.Status >= 500 || p.Status == 404 {
 		cooldown := s.Store.Settings().Pool.RateCooldownSec
 		if p.RetryAt == 0 && acct.ProviderID() == provider.WorkBuddy && workBuddyTransientStatus(p.Status) {
 			cooldown = min(cooldown, 5)
 		}
 		if acct.ProviderID() == provider.Kiro && p.Status == 502 && (p.Code == "kiro_invalid_stream" || p.Code == "kiro_invalid_state") {
-			s.Store.MarkModelStreamCooldown(acct.ID, model, p.Error(), cooldown)
+			until := s.Store.MarkModelStreamCooldown(acct.ID, model, p.Error(), cooldown)
+			s.logCooldown(ctx, "model_cooldown", eventSource{acct.ProviderID(), acct.ID, model}, err, until)
 		} else {
-			s.Store.MarkModelFailure(acct.ID, model, p.Error(), cooldown, p.RetryAt, p.Status == 429)
+			until := s.Store.MarkModelFailure(acct.ID, model, p.Error(), cooldown, p.RetryAt, p.Status == 429)
+			s.logCooldown(ctx, "model_cooldown", eventSource{acct.ProviderID(), acct.ID, model}, err, until)
 		}
 	}
 

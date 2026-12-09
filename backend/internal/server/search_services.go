@@ -10,7 +10,7 @@ import (
 	"codearts2api/internal/websearch"
 	"context"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -154,7 +154,7 @@ func (s *Server) serveExternalSearchQueries(w http.ResponseWriter, r *http.Reque
 	for _, q := range queries {
 		if !v.Automatic && v.Provider == "deepseek" && utf8.RuneCountInString(q.Query) > 128 {
 			invalid := &provider.Error{Status: 400, Message: "DeepSeek 搜索词不能超过 128 个字符"}
-			logSearchFailure(id, v, false, false, invalid, websearch.FailureInfo{Class: "local_validation"})
+			s.logSearchFailure(r.Context(), id, v, false, false, invalid, websearch.FailureInfo{Class: "local_validation"})
 			fail(invalid)
 			return
 		}
@@ -246,7 +246,7 @@ func (s *Server) searchWithFailover(ctx context.Context, requestID, key string, 
 			s.Store.ClearSearchCooldown(v.ID)
 			return result, v, attempts, nil
 		}
-		logSearchFailure(requestID, v, route.Automatic, probe, err, info)
+		s.logSearchFailure(ctx, requestID, v, route.Automatic, probe, err, info)
 		recordCooldown := !probe && !errors.Is(ctx.Err(), context.Canceled)
 		var cooldown time.Duration
 		if recordCooldown {
@@ -262,7 +262,7 @@ func (s *Server) searchWithFailover(ctx context.Context, requestID, key string, 
 	}
 }
 
-func logSearchFailure(requestID string, v storage.SearchService, automatic, probe bool, err error, info websearch.FailureInfo) {
+func (s *Server) logSearchFailure(ctx context.Context, requestID string, v storage.SearchService, automatic, probe bool, err error, info websearch.FailureInfo) {
 	status, code := apierr.From(err).Status, "search_upstream_error"
 	var public *provider.Error
 	if errors.As(err, &public) {
@@ -271,6 +271,11 @@ func logSearchFailure(requestID string, v storage.SearchService, automatic, prob
 			code = public.Code
 		}
 	}
-	log.Printf("external_search_failed request_id=%q service_id=%q provider=%q automatic=%t admin_test=%t upstream_status=%d client_status=%d code=%q class=%s",
-		requestID, v.ID, v.Provider, automatic, probe, info.Status, status, code, info.Class)
+	s.logger().LogAttrs(ctx, slog.LevelWarn, "external_search_failed",
+		slog.String("event", "external_search_failed"),
+		slog.String("request_id", requestID), slog.String("service_id", v.ID), slog.String("provider", v.Provider),
+		slog.Bool("automatic", automatic), slog.Bool("admin_test", probe),
+		slog.Int("upstream_status", info.Status), slog.Int("client_status", status),
+		slog.String("code", code), slog.String("class", info.Class),
+	)
 }

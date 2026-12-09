@@ -27,9 +27,10 @@ type CredentialAdapter interface {
 // ProviderCredentials coordinates opaque provider credentials. It owns the
 // per-account refresh lock; the store remains the only credential writer.
 type ProviderCredentials struct {
-	store        ProviderCredentialStore
-	allowRefresh func() bool
-	locks        OperationLocks
+	RefreshFailed func(context.Context, string, string, error)
+	store         ProviderCredentialStore
+	allowRefresh  func() bool
+	locks         OperationLocks
 }
 
 // NewProviderCredentials does no I/O. allowRefresh reads the current setting
@@ -76,6 +77,9 @@ func (s *ProviderCredentials) Resolve(ctx context.Context, id string, adapter Cr
 	}
 	updated, err := adapter.Refresh(ctx, raw)
 	if err != nil {
+		if s.RefreshFailed != nil {
+			s.RefreshFailed(ctx, latest.ProviderID(), latest.ID, err)
+		}
 		return nil, err
 	}
 	normalized, fresh, err := adapter.Normalize(updated)

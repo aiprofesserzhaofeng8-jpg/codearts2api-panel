@@ -52,9 +52,11 @@ func TestSearchCooldownAcrossRequests(t *testing.T) {
 		}
 		return &http.Response{StatusCode: statuses[id], Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"results":[],"web":{"results":[]}}`))}, nil
 	})
-	var logs bytes.Buffer
+	var logs eventBuffer
+	s.Logger = logs.logger()
+	var globalLogs bytes.Buffer
 	old := log.Writer()
-	log.SetOutput(&logs)
+	log.SetOutput(&globalLogs)
 	defer log.SetOutput(old)
 	ask := func(id string, want int, wantIDs ...string) {
 		t.Helper()
@@ -136,12 +138,42 @@ func TestSearchCooldownAcrossRequests(t *testing.T) {
 	})
 	for _, marker := range []string{"QUERY_MARKER", "CREDENTIAL_MARKER", "api.search.brave.com", "https://"} {
 		if strings.Contains(logs.String(), marker) {
-			t.Fatalf("log contains forbidden marker %q", marker)
+			t.Fatalf("injected logger contains forbidden marker %q", marker)
+		}
+		if strings.Contains(globalLogs.String(), marker) {
+			t.Fatalf("global log contains forbidden marker %q", marker)
 		}
 	}
-	for _, marker := range []string{"request_id=", "service_id=", "provider=\"brave\"", "automatic=true", "admin_test=true", "upstream_status=401", "client_status=502", "class=refused", "code=\"search_upstream_auth\""} {
-		if !strings.Contains(logs.String(), marker) {
-			t.Fatalf("missing %s in logs", marker)
-		}
+	if strings.Contains(globalLogs.String(), "external_search_failed") {
+		t.Fatal("external_search_failed written to global log")
 	}
+
+	rows := logs.rows(t)
+	requireFailure := func(serviceID string, automatic, adminTest bool, want map[string]any) {
+		t.Helper()
+		for _, row := range rows {
+			if row["event"] != "external_search_failed" || row["service_id"] != serviceID ||
+				row["automatic"] != automatic || row["admin_test"] != adminTest {
+				continue
+			}
+			if id, ok := row["request_id"].(string); !ok || strings.TrimSpace(id) == "" {
+				t.Fatal("search failure missing request_id")
+			}
+			if _, duplicate := row["error_class"]; duplicate {
+				t.Fatal("search failure should use only class")
+			}
+			checkEvent(t, row, want)
+			return
+		}
+		t.Fatalf("missing search failure for service_id=%q automatic=%t admin_test=%t", serviceID, automatic, adminTest)
+	}
+	requireFailure(second, true, false, map[string]any{
+		"provider": "brave", "upstream_status": 0.0, "client_status": 502.0, "class": "refused",
+	})
+	requireFailure(first, false, false, map[string]any{
+		"provider": "deepseek", "upstream_status": 401.0, "client_status": 502.0, "class": "http_status", "code": "search_upstream_auth",
+	})
+	requireFailure(first, false, true, map[string]any{
+		"provider": "deepseek", "upstream_status": 503.0, "client_status": 502.0, "class": "http_status",
+	})
 }

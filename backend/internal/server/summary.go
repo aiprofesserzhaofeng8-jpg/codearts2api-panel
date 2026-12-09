@@ -42,7 +42,8 @@ func (s *Server) summaryChunks(ctx context.Context, sess *codearts.Session, mode
 				if err == nil {
 					s.Store.MarkModelResult(c.accountID, target, true, "", 0)
 				} else if codearts.IsTransientUpstream(err) || modelUnavailable(err) {
-					s.Store.MarkModelResult(c.accountID, target, false, "摘要上游暂不可用", s.Store.Settings().Pool.RateCooldownSec)
+					until := s.Store.MarkModelResult(c.accountID, target, false, "摘要上游暂不可用", s.Store.Settings().Pool.RateCooldownSec)
+					s.logCooldown(ctx, "model_cooldown", eventSource{modelProvider(model), c.accountID, target}, err, until)
 				}
 			}
 		},
