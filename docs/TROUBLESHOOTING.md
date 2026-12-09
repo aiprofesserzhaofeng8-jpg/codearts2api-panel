@@ -235,6 +235,37 @@ rm codearts2api-data.json
 
 ---
 
+## 用请求 ID 查失败原因
+
+从推理响应的 `X-Request-ID` 取请求 ID。默认情况下，网关把关键事件以文本写到 stderr，可直接在 journal 中查看。需要用 jq 聚合时，在服务的环境中设置 `CODEARTS_LOG_FORMAT=json`，或在启动时传 `-log-format=json`。启动参数优先，格式在进程启动时生效。其他启动、导入等日志仍为原文本。
+
+| event | 何时写入、如何解读 |
+| --- | --- |
+| `upstream_attempt_failed` | 一次账号尝试失败。`decision=stop` 结束；`exclude` 排除当前账号并再次选号；`backoff` 进入退避重试流程。退避同时排除账号时有 `exclude_account=true`。决定继续并不保证下一次能取得租约。 |
+| `model_cooldown` | 某账号上的物理模型开始冷却或延长冷却。 |
+| `account_cooldown` | 整个账号开始冷却或延长冷却。两种冷却的 `cooldown_until` 都是已写入的 Unix 秒。 |
+| `credential_refresh_failed` | 实际调用平台续期失败。独立于推理的续期可能没有请求 ID 和模型。 |
+| `external_search_failed` | 一次外部搜索失败。保留搜索的 `request_id`、`service_id`、`provider`、`automatic`、`admin_test`、`upstream_status`、`client_status`、`code`、`class`。上游状态 0 表示没有收到 HTTP 响应。 |
+
+推理事件用 `request_id` 串联。`attempt` 从 1 起数，`duration_ms` 是该次尝试已测得的毫秒数。`platform`、`account_id`、`model` 分别指平台、内部账号 ID、实际型号。`status` 是错误类型携带的 HTTP 状态；`error_class` 是网关分类。未知字段省略，成功的尝试可在请求明细中查看。
+
+以下示例适用于系统级安装；用户级安装将 `journalctl -u codearts2api.service` 换为 `journalctl --user -u codearts2api-managed.service`。JSON 示例用 `fromjson?` 跳过混排的文本日志。
+
+```sh
+# 文本或 JSON：查看当天的冷却事件
+journalctl -u codearts2api.service --since today -o cat | grep -E 'model_cooldown|account_cooldown'
+
+# JSON：串联一次请求，包括冷却和重试决定
+journalctl -u codearts2api.service --since today -o cat |
+  jq -Rc --arg id '替换为请求 ID' 'fromjson? | select(.request_id == $id)'
+
+# JSON：按原因统计最近一小时失败的尝试，每次尝试只计一次
+journalctl -u codearts2api.service --since '1 hour ago' -o cat |
+  jq -Rn 'reduce (inputs | fromjson? | select(.event == "upstream_attempt_failed")) as $e ({}; .[$e.error_class] += 1)'
+```
+
+这些事件不记录提示词、模型输出、账号名、邮箱、手机号、密钥、访问或刷新令牌、Cookie、请求头、上游正文、完整 URL 和搜索词。
+
 ## 收集诊断信息
 
 ```bash

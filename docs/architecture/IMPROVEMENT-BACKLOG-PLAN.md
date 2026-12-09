@@ -64,30 +64,13 @@ P1、P2 已完成。建议接着做 P3；P4、P6 可以随时插入；然后做 
 
 `TestIssue1QualifiedOnlyCodeArtsCapabilityErrors` 在 HTTP 入口覆盖原请求和三种拒绝条件。客户端工具、图片、超出来源上限的输出分别返回具体原因，三个拒绝均未调用假上游。14 个 CodeArts 来源的声明已逐项核对。[请求结果及目录核查表](../acceptance/ISSUE-1-CODEARTS-2026-12-09.md)
 
-## P5 结构化日志
+## P5 结构化日志（第一批已实现，搜索日志兼容性待验收）
 
-现状：
+app 装配标准库 slog，默认文本，可选 JSON。失败尝试与重试决定合记一条；模型和账号只在冷却实际开始或延长时记录到期时间。CodeArts 原生 Manager 和共享 ProviderCredentials 两个续期出口都已接入。搜索沿用原有字段。事件名和检索方法见[故障排查](../TROUBLESHOOTING.md#用请求-id-查失败原因)。
 
-- 非测试代码中有 35 处 `log.Print*`，其中 11 处在 `backend/cmd/panel/main.go`，其余分布在 internal 中。没有结构化日志。
-- 这次 DeepSeek 搜索失败时，原始错误没有留下任何记录。推理失败、换号、模型冷却、凭据刷新失败，也都缺少可检索的字段。
+范围限于账号重试、WorkBuddy 同租约重试、推理冷却、凭据续期和外部搜索失败。后台探活触发的账号熔断、提示词替换和摘要内部重试、代理与搜索服务冷却未新增独立事件；既有启动等普通日志留待后续。正常请求不逐帧写日志。
 
-做法：
-
-1. 在 app 中装配 `slog.Logger`，格式可以配置为文本或 JSON，默认文本，通过依赖注入传给 server、gateway、jobs，不使用包级全局变量。
-2. Logger 为 `nil` 时必须安全回退到 `slog.New(slog.DiscardHandler)`。现有测试大量直接构造 `&Server{...}`，或者直接调用 gateway 函数，不能因为注入 Logger 而需要大面积修改测试。
-3. 固定字段：`request_id`、`platform`、`account_id`、`model`、`attempt`、`error_class`、`status`、`duration_ms`。
-4. 第一批只覆盖四类事件：请求失败、换号或重试、模型冷却、凭据刷新失败。现有的 `log.Print*` 暂时不动，后续再逐步迁移。
-5. 禁止记录提示词、模型输出、API Key、refresh_token、Cookie、请求头、上游响应正文和完整 URL。不能直接打印原始 `err.Error()`：Go 的 `*url.Error` 会带上完整 URL，其中可能有查询词或密钥。用特征字符串在测试中断言这些内容不会出现。
-6. 不逐个 SSE 帧写日志，不在推理热路径上增加额外的阻塞 I/O 或重计算。
-
-与 `feat/search-fetch` 的关系：那条分支中的搜索失败日志先用 `log.Printf` 实现，本批再统一迁移到 slog。
-
-验收：
-
-- 在模拟上游的失败场景中，能用 `request_id` 串起一次请求的全部尝试。
-- 敏感信息相关的断言全部通过。
-- 现有测试不需要因为 Logger 修改。
-- `make check` 通过。
+待验收项是旧搜索冷却测试。它从全局 log 捕获未注入 Logger 的 Server 输出，而新契约要求这种 Server 丢弃日志。
 
 ## P6 `finish_reason: error` 的处理
 
