@@ -35,6 +35,7 @@
 | P11 | CI 接入 lint 和 govulncheck | 中 | 低 | 无 |
 | P12 | 计划文档状态盘点 | 低 | 低 | P2 完成后更准确 |
 | P13 | 已确定的功能待办 | 按项 | 按项 | 见各项 |
+| P14 | Kiro 等响应头超时：区分日志原因并测量等待 | 中 | 日志低，超时值待测 | 确定数值需一次授权真实 Opus 请求 |
 
 P1、P2 已完成。建议接着做 P3；P4、P6 可以随时插入；然后做 P11、P5、P9、P10。P8 先测量，再决定是否修改。
 
@@ -210,6 +211,38 @@ govulncheck v1.10.0 在 Go 1.27.3 上报告标准库 GO-2026-6859（net/http HTT
 | OfficeAce 端点报错 | “模型网关地址不是受信任的官方端点”（`officeace/models.go` 中的 `maasBase`），原因待查 |
 | 请求超时 | 在面板中改为 1800 秒，属于运维操作，不改代码 |
 | 搜索配置 | 在面板中添加第二个搜索服务，默认改为“自动”。代码改进见 `feat/search-fetch` |
+
+## P14 Kiro 等响应头超时（观察与待定修复）
+
+优先级：**中**。状态：记录问题与候选改动，未复现、未修改。确定等待时长需要另行授权一次真实 Opus 请求；本批没有调用上游。
+
+### 2026-12-09 现象
+
+本次事故报告的生产版本为 `v0.5.7`。只读核对当日 21:09–21:23（UTC+8）的服务日志，唯一 Kiro 账号的 `opus-4.8`、`opus-5.5`、`sonnet-5.5` 共出现八次 `upstream_attempt_failed`，`error_class=deadline`，`duration_ms=30001–30008`，`decision=backoff`。客户端另报告过 `Kiro 网络请求失败（response_header_timeout）`，随后同类请求自行恢复。
+
+另有三个非 30 秒耗时，原日志分类应分别保留，不能都记为 deadline：
+
+| duration_ms | 实际型号 | error_class | decision | 尚未确定的原因 |
+|---:|---|---|---|---|
+| 11246 | opus-4.8 | canceled | stop | 谁触发取消、为何取消 |
+| 15314 | opus-4.5 | canceled | stop | 谁触发取消、为何取消 |
+| 88618 | opus-5.5 | deadline | backoff | 哪一层期限到期，是否包含建立连接等阶段 |
+
+此外有四次 400（`error_class=bad_request`、`decision=stop`）：Opus 5.5 一次 4775 ms，Opus 4.5 三次 512、513、456 ms，约 0.5–4.8 秒。现有事件没有错误码，原因未知。400 表示已收到上游拒绝，与未收到响应头的超时分别调查。本节不保存账号 ID、密钥、请求正文或上游 URL。
+
+### 源码事实与未复现的推断
+
+[kiro/client.go](../../backend/internal/kiro/client.go) 的 `New`（本基线第 47 行）将 Transport 的 `ResponseHeaderTimeout` 固定为 30 秒，独立于网关逻辑请求总期限。Opus 长时间思考时，首个响应头可能超过 30 秒才到达，这是待验证的解释；现有日志也不能排除出口或代理停滞，不能据此断言模型思考就是根因。
+
+[provider/transport_error.go](../../backend/internal/provider/transport_error.go) 已能输出 `response_header_timeout`。[server/event_log.go](../../backend/internal/server/event_log.go) 的 `failureClass` 却先检查 `context.DeadlineExceeded`、随后检查 `net.Error.Timeout()`，二者均返回 `deadline`，且均早于通用 `provider.TransportError` 分支。因此这批日志中的 deadline 不能单独区分响应头等待、请求总期限或其他网络超时；88,618 ms 也不能直接归因于该 30 秒设置。
+
+### 建议分开验证的三项小改动
+
+1. **仅放宽 Kiro 的响应头等待。** 数值先用一次授权的真实 Opus 请求测得首个响应头到达时间再定。测量要能观察当前 30 秒之后的首头，使用隔离诊断入口或仅该次请求的临时 Transport 参数，约定总期限；不直接放宽生产或其他平台。分别记录连接、TLS、写请求结束与响应头时间，不记录凭据或正文。一次样本只支持临时候选值；若连诊断期限内也无响应头，应继续定位链路，不能无依据继续调大。
+2. **增加日志分类 `header_timeout`。** 在取消和明确的父请求到期判定之后，优先识别 transport 的响应头等待超时，再归入通用网络超时。用合成错误分别覆盖 header timeout、客户端取消、总 deadline、连接超时；只改日志，不改变重试、冷却、健康和客户端状态码。
+3. **在 `upstream_attempt_failed` 增加可选 `code`。** 仅记录本项目定义且受限的 `provider.Error.Code` 等码值，没有时省略；不得使用原始 err、任意上游码文本、URL、响应正文或搜索词。用 400 与缺少 code 的夹具验证字段及脱敏，便于后续区分四次 400 的具体原因。
+
+待确认：真实请求的授权范围、最大等待/费用边界及隔离测量入口。先完成测量，再批准具体 timeout 数值；日志两项与超时参数分开验收。
 
 ## 未覆盖范围
 
