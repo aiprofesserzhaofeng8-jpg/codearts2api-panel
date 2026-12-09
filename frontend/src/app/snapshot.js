@@ -14,12 +14,12 @@ import { renderKeys } from '../features/keys/controller';
 import { renderSettings } from '../features/settings/controller';
 import { loadAudit } from '../features/logs/controller';
 import { loadHealth } from './shell';
-import { loadCredits } from '../features/accounts/credits';
+import { ensureCredits } from '../features/accounts/credits';
 import { sessionState, showAdminLogin } from './session';
 
 
 
-export function refresh() {
+export function refresh({ skipCredits = false } = {}) {
     return api("/admin/api/state").then(function (d) {
         serverState.data = d;
         if (domState.$("#tab-users").classList.contains("on")) window.dispatchEvent(new Event("users-refresh"));
@@ -33,15 +33,15 @@ export function refresh() {
         }
         if (domState.$("#tab-overview").classList.contains("on"))
             refreshUsageLogs();
-        renderAccounts(d);
+        renderAccounts(d, {skipCredits});
         renderKeys(d);
         renderSettings(d.settings || {});
         if (domState.$("#tab-audit").classList.contains("on"))
             loadAudit();
         loadHealth();
         // 账号页可见时补一次额度（首次进页签时 refresh 可能还没回来）
-        if (domState.$("#tab-accounts").classList.contains("on"))
-            loadCredits(false);
+        if (!skipCredits && domState.$("#tab-accounts").classList.contains("on"))
+            ensureCredits();
     }).catch(function (e) { if (isAbortError(e)) return;
         if (e.status === 401) {
             showAdminLogin();

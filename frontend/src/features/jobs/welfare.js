@@ -5,7 +5,8 @@ import { isAbortError } from '../../api/client';
 // Native DOM controller: this feature exclusively owns its static Vue subtree.
 import { domState, toast } from '../../shared/dom';
 import { api } from '../../api/client';
-import { pendingCredits, invalidateCredit, loadCredits } from '../accounts/credits';
+import { serverState } from '../../shared/read-model';
+import { creditClaim } from '../accounts/credits';
 import { listen } from '../../shared/lifecycle';
 import { refresh } from '../../shared/refresh';
 const welfareState = {};
@@ -22,17 +23,16 @@ export function checkin(id) {
 
 export function claim(id) {
     toast(tr("领取中，请稍候…"));
+    const credits = creditClaim();
+    credits.begin(id ? [id] : (serverState.data?.accounts || []).map(a => a.id));
     return api("/admin/api/claim", { method: "POST", body: id ? { id: id } : {} }).then(function (r) {
         var results = r.results || [];
         var bad = results.filter(function (x) { return !x.ok; });
         toast(tr("领取完成：") + (r.succeeded || 0) + "/" + (r.total || 0) + tr(" 成功") +
             (results.length ? "\n" + results.map(function (x) { return x.name + ": " + x.message; }).join("\n") : ""), bad.length ? "err" : "ok");
-        // Discard balances fetched before the claim, including any in-flight query.
-        return Promise.resolve(pendingCredits()).then(function () {
-            results.forEach(function (x) { invalidateCredit(x.id); });
-            return refresh();
-        }).then(function () { return pendingCredits(); }).then(function () { return loadCredits(true); });
-    }).catch(function (e) { if (isAbortError(e)) return; toast(tr("领取失败：") + e.message, "err"); });
+        return credits.finish(results.map(x => x.id));
+    }).catch(function (e) { if (isAbortError(e)) return; toast(tr("领取失败：") + e.message, "err"); })
+      .finally(credits.release);
 }
 
 welfareState.WELFARE_STATUS = {

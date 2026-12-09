@@ -48,12 +48,12 @@ func (t *TavilyProvider) Search(ctx context.Context, req SearchRequest) (*Search
 
 	bodyBytes, err := json.Marshal(payload)
 	if err != nil {
-		return nil, fmt.Errorf("tavily: encode request: %w", err)
+		return nil, observed(fmt.Errorf("tavily: encode request: %w", err), 0, "local_validation")
 	}
 
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, tavilySearchEndpoint, bytes.NewReader(bodyBytes))
 	if err != nil {
-		return nil, fmt.Errorf("tavily: build request: %w", err)
+		return nil, observed(fmt.Errorf("tavily: build request: %w", err), 0, "local_validation")
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	// Tavily authenticates with a Bearer token; the documented request body has no api_key field.
@@ -61,25 +61,25 @@ func (t *TavilyProvider) Search(ctx context.Context, req SearchRequest) (*Search
 
 	resp, err := egress.Do(t.httpClient, httpReq)
 	if err != nil {
-		return nil, fmt.Errorf("tavily: request failed: %w", err)
+		return nil, observed(fmt.Errorf("tavily: request failed: %w", err), responseStatus(resp), transportClass(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseSize+1))
 	if err != nil {
-		return nil, fmt.Errorf("tavily: read body: %w", err)
+		return nil, observed(fmt.Errorf("tavily: read body: %w", err), resp.StatusCode, transportClass(err))
 	}
 
 	if len(body) > maxResponseSize {
-		return nil, fmt.Errorf("search response too large")
+		return nil, observed(fmt.Errorf("search response too large"), resp.StatusCode, "invalid_response")
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("tavily: status %d", resp.StatusCode)
+		return nil, observed(fmt.Errorf("tavily: status %d", resp.StatusCode), resp.StatusCode, "http_status")
 	}
 
 	var raw tavilyResponse
 	if err := json.Unmarshal(body, &raw); err != nil {
-		return nil, fmt.Errorf("tavily: decode response: %w", err)
+		return nil, observed(fmt.Errorf("tavily: decode response: %w", err), resp.StatusCode, "invalid_response")
 	}
 
 	results := make([]SearchResult, 0, len(raw.Results))

@@ -10,7 +10,7 @@ import { domState, fmtDur, fmtTime, toast } from '../../shared/dom';
 import { usageSVG } from '../usage/controller';
 import { cleanup, listen } from '../../shared/lifecycle';
 import { checkin, claim } from '../jobs/welfare';
-import { accountPlanName, creditCell, openGrowth, openGrowthAccounts, invalidateCredit, refreshAccountCredit, loadCredits } from './credits';
+import { accountPlanName, creditCell, openGrowth, openGrowthAccounts, invalidateCredit, refreshAccountCredit, ensureCredits, cancelCreditReads, creditClaim } from './credits';
 import { api } from '../../api/client';
 import { refresh } from '../../shared/refresh';
 import { readPreferences, savePreferences, optionalColumns, pageSizes, paginateAccounts, sortAccounts, runSelected } from './table';
@@ -127,7 +127,7 @@ function accountIconButton(label, path, action, danger = false) {
     return button;
 }
 
-export function renderAccounts(d) {
+export function renderAccounts(d, {skipCredits = false} = {}) {
     closeAccountMenu(false);
     const body = domState.$("#accounts");
     const tb = document.createDocumentFragment();
@@ -184,7 +184,10 @@ export function renderAccounts(d) {
     accountPage = pagination.page; visible = pagination.items;
     const changedPage = visibleAccounts.map(a => a.id).join('\0') !== visible.map(a => a.id).join('\0');
     visibleAccounts = visible;
-    if (changedPage) queueMicrotask(() => { if (mounted) loadCredits(false); });
+    if (changedPage) {
+        cancelCreditReads(currentAccountPage().map(a => a.id));
+        if (!skipCredits) queueMicrotask(() => { if (mounted) ensureCredits(); });
+    }
     // Selection is scoped to the current page, never to unseen matching accounts.
     const visibleIDs = new Set(visible.map(a => a.id));
     selected.forEach(id => { if (!visibleIDs.has(id)) selected.delete(id); });
@@ -404,7 +407,7 @@ export function openModelHealth(a) {
 export function mountAccounts() {
 mountProtocolSettings();
 mounted = true; lifetime++;
-cleanup(() => { mounted = false; lifetime++; selected.clear(); expandedAccounts.clear(); rewardQueries.clear(); bulkPlan = null; bulkBusy = false; accountPage = 1; accountFilterSignature = ''; });
+cleanup(() => { mounted = false; lifetime++; visibleAccounts = []; selected.clear(); expandedAccounts.clear(); rewardQueries.clear(); bulkPlan = null; bulkBusy = false; accountPage = 1; accountFilterSignature = ''; });
 domState.$('#accountSort').value = preferences.sort;
 domState.$('#accountSort').dispatchEvent(new Event('input'));
 listen(domState.$('#accountSort'), 'change', e => { preferences.sort = e.target.value; saveTablePreferences(); if (serverState.data) renderAccounts(serverState.data); });
@@ -580,6 +583,8 @@ async function executeBulk() {
     if (serverState.data) renderAccounts(serverState.data);
     const currentLifetime = lifetime;
     const active = () => mounted && lifetime === currentLifetime;
+    const credits = action === 'claim' ? creditClaim() : null;
+    const claimed = [];
     let completed = 0;
     try {
         await runSelected(targets, async a => {
@@ -593,10 +598,12 @@ async function executeBulk() {
                 if (reward.state !== 'claimable') return tr('已跳过：当前未确认可领取') + ' · ' + reward.message;
             }
             if (action === 'probe' || action === 'claim') {
+                credits?.begin([a.id]);
                 const r = await api(action === 'probe' ? '/admin/api/checkin' : '/admin/api/claim', { method: 'POST', body: { id: a.id } });
                 const entry = (r.results || []).find(x => x.id === a.id);
+                if (credits && entry) claimed.push(entry.id);
                 if (!entry || !entry.ok) throw new Error(entry?.err || entry?.message || tr('操作结果未确认'));
-                if (action === 'claim') { rewardQueries.delete(a.id); invalidateCredit(a.id); }
+                if (action === 'claim') { rewardQueries.delete(a.id); }
                 return entry.message || tr('操作成功');
             }
             if (!['pause', 'resume', 'clear-errors', 'remove'].includes(action)) throw new Error(tr('未知操作'));
@@ -611,11 +618,13 @@ async function executeBulk() {
         }, active);
         if (active()) {
             domState.$('#accountBulkResults').appendChild(mk('p', 'hint', tr('已处理 ') + completed + ' / ' + targets.length));
-            await refresh();
+            if (credits) await credits.finish(claimed);
+            else await refresh();
         }
     } catch (e) {
         if (active()) domState.$('#accountBulkResults').appendChild(mk('p', 'err-text', tr('刷新列表失败：') + e.message));
     } finally {
+        credits?.release();
         if (active()) {
             bulkBusy = false;
             domState.$('#accountBulkConfirm').disabled = true;
@@ -627,3 +636,20 @@ async function executeBulk() {
 }
 
 export function currentAccountPage() { return mounted && domState.$('#tab-accounts')?.classList.contains('on') ? visibleAccounts.slice() : []; }
+
+// Replace only quota content and its plan badge. Preserve the row's focus,
+// selection, open controls and column visibility as other accounts finish.
+export function renderAccountCredit(id) {
+    const account = currentAccountPage().find(a => a.id === id);
+    if (!account) return;
+    const row = Array.from(domState.$('#accounts').rows).find(row => row.dataset.accountId === id);
+    if (!row) return;
+    const quota = row.querySelector('[data-column="quota"]');
+    const updated = creditCell(account);
+    quota.className = updated.className;
+    quota.replaceChildren(...updated.childNodes);
+    const platform = row.querySelector('[data-column="platform"]');
+    platform.querySelector('.account-platform-plan')?.remove();
+    const plan = accountPlanName(account);
+    if (plan) platform.appendChild(pill(plan, 'account-platform-plan'));
+}

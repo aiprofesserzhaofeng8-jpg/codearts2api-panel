@@ -221,11 +221,14 @@ func TestSearchPoolSharedProxyCooldown(t *testing.T) {
 	if err != nil || p == nil || p.ID != proxy {
 		t.Fatal("missing bound proxy", err)
 	}
-	if err = s.CancelSearchAttempt(v, true); err != nil {
+	if err = s.FailSearchAttempt(v, true, time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err = s.ReserveSearchAttempt("", b, nil, true); err == nil {
 		t.Fatal("shared failing proxy was retried")
+	}
+	if !s.searchServiceCooldown[a].IsZero() {
+		t.Fatal("proxy failure cooled service")
 	}
 	s.searchProxyCooldown[proxy] = time.Now().Add(-time.Second)
 	if _, _, err = s.ReserveSearchAttempt("", b, nil, true); err != nil {

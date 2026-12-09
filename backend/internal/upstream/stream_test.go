@@ -61,3 +61,30 @@ func TestStreamSessionReturnsOriginalPlatformAndCancellationErrors(t *testing.T)
 		}
 	}
 }
+
+func TestStreamSessionForwardsCatalogContextWindow(t *testing.T) {
+	var got int
+	adapter := streamFunc(func(_ context.Context, _ json.RawMessage, input provider.Request, _ func([]byte) error) error {
+		got = input.ContextWindow
+		return nil
+	})
+	if err := BindStream(adapter, nil, "", "").WithModel(provider.Model{Context: 200000}).Stream(t.Context(), "kiro/us-east-1/m", nil, nil); err != nil || got != 200000 {
+		t.Fatal(err, got)
+	}
+}
+
+func TestStreamSessionForwardsNarrowReasoningFields(t *testing.T) {
+	efforts := []string{"low", "high"}
+	var got provider.Request
+	session := BindStream(streamFunc(func(_ context.Context, _ json.RawMessage, input provider.Request, _ func([]byte) error) error {
+		got = input
+		return nil
+	}), nil, "sess", "req").WithReasoning(efforts, provider.ReasoningFieldReasoning)
+	efforts[0] = "mutated"
+	if err := session.Stream(t.Context(), "kiro/us-east-1/gpt-5.6-sol", []byte(`{}`), func([]byte) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.ReasoningEfforts) != 2 || got.ReasoningEfforts[0] != "low" || got.ReasoningEfforts[1] != "high" || got.ReasoningField != provider.ReasoningFieldReasoning {
+		t.Fatalf("unexpected narrow reasoning fields: %+v", got)
+	}
+}

@@ -26,6 +26,8 @@ type usageSnapshot struct {
 	CompletionDetails struct {
 		Reasoning int64 `json:"reasoning_tokens"`
 	} `json:"completion_tokens_details"`
+	// Client-facing estimates (Kiro context occupancy) never reach the ledger.
+	Estimated bool `json:"estimated"`
 }
 
 type usageFrame struct {

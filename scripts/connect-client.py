@@ -595,30 +595,48 @@ def configure_pi_discovery(model_file):
 
 
 def configure_pi_search(model_file, install):
-    """Install only the opt-in extension. Provider keys stay in Pi's registry."""
-    source = Path(__file__).with_name('pi') / 'codearts-web-search.ts'
     extensions = model_file.expanduser().parent / 'extensions'
-    target = extensions / source.name
-    shipped = source.read_bytes()
-    if target.is_symlink():
-        raise ValueError(f'Extension path is a symbolic link: {target}')
-    if target.exists() and target.read_bytes() != shipped:
-        raise ValueError(f'Existing extension differs from project source: {target}')
-    if not install:
-        if target.exists():
-            target.unlink()
-        return f'Removed project web_search extension: {target}'
-    # Pi also detects dynamically registered tools when the session starts.
+    sources = Path(__file__).with_name('pi')
+    pending = {}
+    if extensions.is_symlink():
+        raise ValueError(f'Extension directory is a symbolic link: {extensions}')
+    targets = {extensions / name for name in ('codearts-web-search.ts', 'codearts-web-fetch.ts')}
+    for target in sorted(targets):
+        shipped = (sources / target.name).read_bytes()
+        if target.is_symlink():
+            raise ValueError(f'Extension path is a symbolic link: {target}')
+        exists = target.exists()
+        if exists and (not target.is_file() or target.read_bytes() != shipped):
+            raise ValueError(f'Existing extension differs from project source: {target}')
+        if install != exists:
+            pending[target] = shipped
     for file in extensions.rglob('*'):
-        if file == target or file.suffix not in ('.ts', '.js', '.mjs') or 'node_modules' in file.parts:
+        if file in targets or file.suffix not in ('.ts', '.js', '.mjs') or 'node_modules' in file.parts:
             continue
-        if re.search(r"""\bname\s*:\s*['"]web_search['"]""", file.read_text()):
-            raise ValueError(f'web_search is already registered in {file}')
-    if not target.exists():
-        extensions.mkdir(parents=True, exist_ok=True, mode=0o700)
-        with target.open('xb') as out:
-            out.write(shipped)
-    return f'Installed web_search: {target} (restart Pi or /reload)'
+        match = re.search(r"""\bname\s*:\s*['"](web_search|web_fetch)['"]""", file.read_text())
+        if match:
+            raise ValueError(f'{match[1]} is already registered in {file}')
+    changed = []
+    try:
+        for target, shipped in pending.items():
+            if install:
+                extensions.mkdir(parents=True, exist_ok=True, mode=0o700)
+                with target.open('xb') as out:
+                    changed.append(target)
+                    out.write(shipped)
+            else:
+                target.unlink()
+                changed.append(target)
+    except OSError:
+        for target in reversed(changed):
+            if install:
+                target.unlink()
+            else:
+                with target.open('xb') as out:
+                    out.write(pending[target])
+        raise
+    action = 'Installed' if install else 'Removed'
+    return f'{action} web_search and web_fetch: {extensions} (restart Pi or /reload)'
 
 def main():
     argv = sys.argv[1:]

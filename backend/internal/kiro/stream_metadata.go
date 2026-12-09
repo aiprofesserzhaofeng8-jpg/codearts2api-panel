@@ -3,6 +3,7 @@ package kiro
 import (
 	"encoding/json"
 	"log"
+	"math"
 	"strconv"
 	"strings"
 )
@@ -11,6 +12,7 @@ import (
 // belong in logs.
 type streamReport struct {
 	contextPercent *float64
+	contextWindow  int // catalog input window of the selected model; 0 is unknown
 	counts         map[string]int
 	finish         string
 	delivered      bool
@@ -26,6 +28,21 @@ func (r *streamReport) count(kind string) {
 		r.counts = make(map[string]int)
 	}
 	r.counts[kind]++
+}
+
+// contextEstimate converts Kiro's context occupancy into a client-facing
+// prompt_tokens figure so clients can display context size and trigger
+// compaction. It is marked estimated: the gateway ledger ignores it and the
+// request remains unknown usage. No output estimate is fabricated.
+func (r *streamReport) contextEstimate() map[string]any {
+	if r.contextPercent == nil || r.contextWindow <= 0 {
+		return nil
+	}
+	tokens := int64(math.Round(*r.contextPercent / 100 * float64(r.contextWindow)))
+	if tokens <= 0 {
+		return nil
+	}
+	return map[string]any{"prompt_tokens": tokens, "completion_tokens": 0, "total_tokens": tokens, "estimated": true}
 }
 
 func (r *streamReport) logFailure(requestID, model string) {

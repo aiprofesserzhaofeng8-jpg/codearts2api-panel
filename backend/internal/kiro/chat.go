@@ -1,15 +1,39 @@
 package kiro
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 
 	"codearts2api/internal/provider"
 	"codearts2api/internal/providerhttp"
 )
+
+func additionalReasoningFields(raw json.RawMessage, allowed []string, wireField string) (map[string]any, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return nil, nil
+	}
+	var effort string
+	if json.Unmarshal(trimmed, &effort) != nil || effort == "" {
+		return nil, invalid("reasoning_effort 必须为非空字符串")
+	}
+	if len(allowed) == 0 || !slices.Contains(allowed, effort) {
+		return nil, invalid("当前模型未声明支持该 reasoning_effort 档位，请移除此参数或改用目录声明的档位")
+	}
+	switch wireField {
+	case "", provider.ReasoningFieldOutputConfig:
+		return map[string]any{provider.ReasoningFieldOutputConfig: map[string]string{"effort": effort}}, nil
+	case provider.ReasoningFieldReasoning:
+		return map[string]any{provider.ReasoningFieldReasoning: map[string]string{"effort": effort}}, nil
+	default:
+		return nil, invalid("不支持的思考档位协议字段")
+	}
+}
 
 func contentText(raw json.RawMessage) (string, []any, error) {
 	if len(raw) == 0 || string(raw) == "null" {
@@ -69,10 +93,14 @@ func chatBody(a Credentials, r provider.Request) (any, error) {
 	if json.Unmarshal(r.Body, &input) != nil || input == nil {
 		return nil, invalid("请求必须为 JSON 对象")
 	}
-	for _, key := range []string{"response_format", "thinking", "reasoning_effort"} {
+	for _, key := range []string{"response_format", "thinking"} {
 		if b := input[key]; len(b) > 0 && string(b) != "null" {
 			return nil, invalid("暂不支持 " + key + " 控制，请移除此参数")
 		}
+	}
+	additionalFields, e := additionalReasoningFields(input["reasoning_effort"], r.ReasoningEfforts, r.ReasoningField)
+	if e != nil {
+		return nil, e
 	}
 	if b := input["parallel_tool_calls"]; len(b) > 0 && string(b) != "null" {
 		var parallel bool
@@ -150,6 +178,9 @@ func chatBody(a Credentials, r provider.Request) (any, error) {
 	if a.ProfileARN != "" {
 		body["profileArn"] = a.ProfileARN
 	}
+	if additionalFields != nil {
+		body["additionalModelRequestFields"] = additionalFields
+	}
 	return body, nil
 }
 func (c *Client) Stream(ctx context.Context, raw json.RawMessage, r provider.Request, emit func([]byte) error) error {
@@ -176,10 +207,15 @@ func (c *Client) Stream(ctx context.Context, raw json.RawMessage, r provider.Req
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
+		if resp.StatusCode == http.StatusBadRequest {
+			if err := effortRejectedResponse(resp.Body); err != nil {
+				return err
+			}
+		}
 		return providerhttp.FailureResponse("Kiro", resp)
 	}
 	model := provider.ModelID(provider.Kiro, a.Region, r.Model)
-	var report streamReport
+	report := streamReport{contextWindow: r.ContextWindow}
 	err := report.convertResponse(ctx, resp.Body, model, func(chunk []byte) error {
 		err := emit(chunk)
 		if err == nil {

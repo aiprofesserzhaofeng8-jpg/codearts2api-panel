@@ -26,6 +26,38 @@ class ClientSetupTests(unittest.TestCase):
         self.assertEqual(connect.apply_pi_reasoning(model, metadata), 'manual_conflict')
         self.assertFalse(model['reasoning'])
 
+    def test_pi_web_pair_preflight_and_partial_install(self):
+        with tempfile.TemporaryDirectory() as folder:
+            models = Path(folder) / 'models.json'
+            directory = models.parent / 'extensions'
+            directory.mkdir()
+            search = directory / 'codearts-web-search.ts'
+            fetch = directory / 'codearts-web-fetch.ts'
+            source = Path(__file__).parent / 'pi'
+            search.write_bytes((source / search.name).read_bytes())
+            stamp = search.stat().st_mtime_ns
+            connect.configure_pi_search(models, True)
+            self.assertEqual(fetch.read_bytes(), (source / fetch.name).read_bytes())
+            self.assertEqual(search.stat().st_mtime_ns, stamp)
+            search.write_text('local changes')
+            with self.assertRaises(ValueError):
+                connect.configure_pi_search(models, False)
+            self.assertTrue(fetch.exists())
+            search.unlink()
+            connect.configure_pi_search(models, False)
+            self.assertFalse(fetch.exists())
+            fetch.symlink_to(search)
+            with self.assertRaises(ValueError):
+                connect.configure_pi_search(models, True)
+            self.assertFalse(search.exists())
+            fetch.unlink()
+            for name in ('web_search', 'web_fetch'):
+                (directory / 'another.ts').write_text(f'tool({{name:"{name}"}})')
+                with self.assertRaisesRegex(ValueError, name):
+                    connect.configure_pi_search(models, True)
+                self.assertFalse(fetch.exists())
+                self.assertFalse(search.exists())
+
     def test_discovery_installs_the_shipped_pi_extension(self):
         source = Path(__file__).parent / 'pi/codearts-models.ts'
         with tempfile.TemporaryDirectory() as tmp:

@@ -62,6 +62,15 @@ const fs = require('node:fs');
       await close.focus();
       await close.press('Enter');
       await dialog.waitFor({state:'hidden'});
+      // Project a synthetic active cooldown into the real settings page.
+      await page.route('**/admin/api/search-services',async route=>{
+        const response=await route.fetch();
+        const catalog=await response.json();
+        catalog.services.find(item=>item.id===chosen.id).cooldown_until=Math.floor(Date.now()/1000)+60;
+        await route.fulfill({response,json:catalog});
+      },{times:1});
+      await area.locator('.card-head button').first().click();
+      await row.getByText(locale==='zh-CN'?/冷却至 \d{2}:\d{2}/:/Cooling down until \d{2}:\d{2}/).waitFor();
       await area.scrollIntoViewIfNeeded();
       await area.screenshot({path:'artifacts/search/settings-'+locale+'.png'});
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

@@ -51,10 +51,12 @@ API Key 不经过 OAuth 刷新，也不伪造一个远期过期时间。面板�
 
 - 保留 system / developer 文本、历史、工具定义/结果、工具参数及大整数。Kiro 没有独立 system 字段，系统/开发者文本以明确角色标记放入首个用户输入，不保证与原生 system 权限完全等价。末条助手预填暂不支持。
 - 图片仅接受受限大小的 base64 data URL，不由服务器读取远程图片地址。不支持音频、视频或任意文件内容块。
-- 工具选择支持 `auto` / `none`；强制指定工具、禁止并行工具、结构化 JSON 输出、显式思考控制（包括禁用）、temperature/top_p/stop/seed 等无已验证原生控制，明确返回 400。默认自动选择工具不会执行任何工具，由客户端自行处理返回的工具调用。
+- 工具选择支持 `auto` / `none`；强制指定工具、禁止并行工具、结构化 JSON 输出、`thinking` 控制（含 `thinking.type=disabled`）、temperature/top_p/stop/seed 等无已验证原生控制，明确返回 400。默认自动选择工具不会执行任何工具，由客户端自行处理返回的工具调用。
+- 思考档位（`reasoning_effort`）按逆向协议参考实现声明式转发，当前目录能力状态保持 `declared`（未经真实上游验收，未加入 `VerifiedReasoning`）：仅当模型通过目录 `additionalModelRequestFieldsSchema`（`upstream_declared`）或管理员策略（`admin_declared`）声明了档位列表，且请求值严格位于该列表内时，才在请求体根部写入 `additionalModelRequestFields`；未传档位时不发送该字段；未声明档位或值不在列表内返回 400、不静默降级。当上游目录 schema 明确声明 `reasoning.effort` 时发送 `{"reasoning":{"effort":"..."}}`，明确声明 `output_config.effort` 或仅存在管理员声明且无上游 schema 元数据时发送 `{"output_config":{"effort":"..."}}`（不按模型名猜测）。若上游返回 400 拒绝思考档位配置，仅作为本次请求失败返回，不换号重试、不冷却模型、不记账号故障。
 - Kiro 原生数据请求不提供 `max_tokens` 控制。为兼容 Anthropic 必填字段和现有测活，该参数接受但**不保证执行**，实际输出预算以上游为准；有严格输出上限要求时不要依赖此路径。
-- 不从模型名称推断上下文窗口、思考能力或价格。仅使用目录返回的元数据。
-- 已接入 Credits 额度查询；签到和独立联网搜索暂未接入。未知 token 用量不会当作免费调用。设置 USD 预算时仍需按现有规则配置模型价格。
+- 不从模型名称推断上下文窗口、思考能力或价格。仅使用目录返回的元数据（或管理员显式声明的策略）。
+- 已接入 Credits 额度查询；签到和独立联网搜索暂未接入。未知 token 用量不会当作免费调用。
+- Kiro 通常不返回 token 数，只返回上下文占用百分比。Chat Completions 流会据此附带标记 `estimated` 的输入 token 估算，让 Pi 等客户端在压缩后仍能显示上下文长度；该值不进入账本、预算或费用。Responses 的 usage 也会带出该输入估算（无 estimated 标记）；Messages 仍使用原有本地输入估计。设置 USD 预算时仍需按现有规则配置模型价格。
 - 网络重试、并发、分组权限、取消、租约和结算沿用原有网关；不另建调度器。二进制帧损坏、工具参数不完整或上游异常会终止，已输出的部分不会换号重放。
 
 ## 验证范围

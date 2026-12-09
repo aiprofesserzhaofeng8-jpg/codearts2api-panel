@@ -45,13 +45,14 @@ func (c *Client) External(ctx context.Context, kind, endpoint, apiKey string, in
 		}
 		result, err := engine.Search(ctx, SearchRequest{Query: input.Query, MaxResults: input.MaxResults})
 		if err != nil {
-			if e := egress.Failure(err); e != nil {
-				return nil, e
+			info := InspectFailure(err)
+			public := failed(502, kind+" 搜索请求失败")
+			if proxy := egress.Failure(err); proxy != nil {
+				public = proxy
+			} else if ctx.Err() != nil {
+				public = ctx.Err()
 			}
-			if ctx.Err() != nil {
-				return nil, ctx.Err()
-			}
-			return nil, failed(502, kind+" 搜索请求失败")
+			return nil, observed(public, info.Status, info.Class)
 		}
 		hits := []provider.SearchResult{}
 		seen := map[string]bool{}
@@ -68,7 +69,7 @@ func (c *Client) External(ctx context.Context, kind, endpoint, apiKey string, in
 		}
 		return &provider.SearchOutcome{Query: input.Query, Results: hits, TotalResults: len(hits)}, nil
 	default:
-		return nil, failed(503, "未知搜索服务商")
+		return nil, observed(failed(503, "未知搜索服务商"), 0, "local_validation")
 	}
 }
 
@@ -77,7 +78,7 @@ func (c *Client) External(ctx context.Context, kind, endpoint, apiKey string, in
 func (c *Client) Search(ctx context.Context, endpoint string, input provider.SearchRequest) (*provider.SearchOutcome, error) {
 	u, err := url.Parse(endpoint)
 	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return nil, failed(503, "SearXNG 搜索服务尚未正确配置")
+		return nil, observed(failed(503, "SearXNG 搜索服务尚未正确配置"), 0, "local_validation")
 	}
 	if u.Path == "" || u.Path == "/" {
 		u.Path = "/search"
@@ -85,16 +86,16 @@ func (c *Client) Search(ctx context.Context, endpoint string, input provider.Sea
 	form := url.Values{"q": {input.Query}, "format": {"json"}, "categories": {"general"}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), strings.NewReader(form.Encode()))
 	if err != nil {
-		return nil, failed(503, "SearXNG 搜索地址无效")
+		return nil, observed(failed(503, "SearXNG 搜索地址无效"), 0, "local_validation")
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
 	resp, err := egress.Do(c.HTTP, req)
 	if err != nil {
 		if egress.Failure(err) != nil {
-			return nil, egress.Failure(err)
+			return nil, observed(egress.Failure(err), responseStatus(resp), "proxy")
 		}
-		return nil, failed(502, "SearXNG 搜索连接失败")
+		return nil, observed(failed(502, "SearXNG 搜索连接失败"), responseStatus(resp), transportClass(err))
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
@@ -102,11 +103,11 @@ func (c *Client) Search(ctx context.Context, endpoint string, input provider.Sea
 		if resp.StatusCode == 429 {
 			status = 429
 		}
-		return nil, failed(status, fmt.Sprintf("SearXNG 搜索失败（HTTP %d）；请检查服务及 JSON 输出配置", resp.StatusCode))
+		return nil, observed(failed(status, fmt.Sprintf("SearXNG 搜索失败（HTTP %d）；请检查服务及 JSON 输出配置", resp.StatusCode)), resp.StatusCode, "http_status")
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, (1<<20)+1))
 	if err != nil || len(raw) > 1<<20 {
-		return nil, failed(502, "SearXNG 搜索响应读取失败或超过 1 MiB")
+		return nil, observed(failed(502, "SearXNG 搜索响应读取失败或超过 1 MiB"), resp.StatusCode, bodyClass(err))
 	}
 	var obj struct {
 		Results *[]struct {
@@ -116,7 +117,7 @@ func (c *Client) Search(ctx context.Context, endpoint string, input provider.Sea
 		} `json:"results"`
 	}
 	if json.Unmarshal(raw, &obj) != nil || obj.Results == nil {
-		return nil, failed(502, "SearXNG 未返回有效 JSON 搜索结果")
+		return nil, observed(failed(502, "SearXNG 未返回有效 JSON 搜索结果"), resp.StatusCode, "invalid_response")
 	}
 	limit := input.MaxResults
 	if limit <= 0 {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -527,9 +528,16 @@ func (s *Server) handleAdminCredits(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusMethodNotAllowed, "仅支持 GET", "invalid_request_error")
 		return
 	}
-	fresh := r.URL.Query().Get("fresh") != ""
+	query := r.URL.Query()
+	fresh := query.Get("fresh") != ""
+	snapshot := slices.Contains(query["snapshot"], "1")
+	invalidSnapshot := slices.ContainsFunc(query["snapshot"], func(v string) bool { return v != "" && v != "1" })
+	if invalidSnapshot || snapshot && slices.ContainsFunc(query["fresh"], func(v string) bool { return v != "" }) {
+		writeErr(w, http.StatusBadRequest, "snapshot 只接受 1，且不能与 fresh 同用", "invalid_request_error")
+		return
+	}
 	targets := s.Store.Accounts()
-	if ids, scoped := r.URL.Query()["id"]; scoped {
+	if ids, scoped := query["id"]; scoped {
 		if len(ids) > 100 {
 			writeErr(w, 400, "一次最多查询 100 个账号", "invalid_request_error")
 			return
@@ -559,7 +567,22 @@ func (s *Server) handleAdminCredits(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	results := s.Credits.Rows(r.Context(), targets, fresh, s.creditOperations())
+	var results []map[string]any
+	if snapshot {
+		for _, a := range targets {
+			info, at, stale, ok := s.Credits.Snapshot(a.ID)
+			row := map[string]any{"id": a.ID, "name": a.DisplayName(), "ok": ok, "stale": ok && stale}
+			if ok {
+				row["credit"] = info
+				row["observed_at"] = at
+			} else {
+				row["missing"] = true
+			}
+			results = append(results, row)
+		}
+	} else {
+		results = s.Credits.Rows(r.Context(), targets, fresh, s.creditOperations())
+	}
 
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "accounts": results})
 }

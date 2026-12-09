@@ -48,7 +48,7 @@ func SourceReasoning(m provider.Model, p config.ModelPolicy) *provider.Reasoning
 func forwardsDeclaredEffort(m provider.Model) bool {
 	platform, _, _ := provider.ParseModel(m.ID)
 	switch platform {
-	case provider.Trae, provider.WorkBuddy, provider.Qoder, provider.TeleAgent, provider.MobileClaw, provider.Cline, provider.CodeArts:
+	case provider.Trae, provider.WorkBuddy, provider.Qoder, provider.TeleAgent, provider.MobileClaw, provider.Cline, provider.CodeArts, provider.Kiro:
 		return true
 	}
 	return false

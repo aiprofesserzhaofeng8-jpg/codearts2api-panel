@@ -6,6 +6,15 @@ import (
 	"slices"
 )
 
+// Exact wire-field identifiers and upstream schema references for declared effort controls.
+const (
+	ReasoningFieldOutputConfig = "output_config"
+	ReasoningFieldReasoning    = "reasoning"
+
+	KiroOutputConfigEffortRef = "ListAvailableModels#additionalModelRequestFieldsSchema.output_config.effort"
+	KiroReasoningEffortRef    = "ListAvailableModels#additionalModelRequestFieldsSchema.reasoning.effort"
+)
+
 // ReasoningCapability describes this transport, not a similarly named base model.
 // Published values are immutable. Unknown controls are deliberately absent.
 type ReasoningCapability struct {

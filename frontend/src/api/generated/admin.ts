@@ -2328,6 +2328,11 @@ export interface components {
             expires_at: number;
             proxy_id: string;
             quota_used: number;
+            /**
+             * Format: int64
+             * @description End of the current service cooldown, in Unix seconds.
+             */
+            readonly cooldown_until?: number;
         };
         SearchCatalog: {
             revision: number;
@@ -3682,7 +3687,10 @@ export interface operations {
     get__admin_api_credits: {
         parameters: {
             query?: {
-                fresh?: "1";
+                /** @description Any non-empty value forces an upstream read. */
+                fresh?: string;
+                /** @description Read the last in-memory observation only. Exclusive with non-empty fresh. */
+                snapshot?: "1";
                 /** @description Optional explicit account IDs; repeated id parameters query only these accounts (maximum 100). Omission retains the legacy all-account query. */
                 id?: string[];
             };
@@ -3706,6 +3714,10 @@ export interface operations {
                             ok: boolean;
                             error?: string;
                             credit?: components["schemas"]["AccountQuota"];
+                            /** Format: date-time */
+                            observed_at?: string;
+                            stale?: boolean;
+                            missing?: boolean;
                         }[];
                     };
                 };

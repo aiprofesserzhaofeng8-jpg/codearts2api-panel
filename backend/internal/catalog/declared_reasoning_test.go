@@ -39,4 +39,35 @@ func TestDeclaredReasoningEvidence(t *testing.T) {
 	if c.Status != "supported" || strings.Contains(strings.Join(c.EffortLevels, ","), "xhigh") {
 		t.Fatal(c)
 	}
+	kiroUpstream := provider.Model{
+		ID:       "kiro/us-east-1/claude-opus-5",
+		Provider: provider.Kiro,
+		Scope:    "us-east-1",
+		Reasoning: &provider.ReasoningCapability{
+			Output: "unknown",
+			Controls: map[provider.Protocol]provider.ReasoningControl{
+				provider.ChatProtocol: {
+					Status:       "declared",
+					EffortLevels: []string{"low", "medium", "high", "xhigh", "max"},
+					Evidence:     provider.ReasoningEvidence{Kind: "upstream_declared", Reference: provider.KiroOutputConfigEffortRef, CheckedAt: "2026-12-07"},
+				},
+			},
+		},
+	}
+	kc := SourceReasoning(kiroUpstream, config.ModelPolicy{})
+	if kc == nil || provider.VerifiedReasoning(kiroUpstream.ID) != nil {
+		t.Fatalf("expected declared-only Kiro capability, got %+v", kc)
+	}
+	kctrl := kc.Controls[provider.ChatProtocol]
+	if kctrl.Status != "declared" || kctrl.Evidence.Kind != "upstream_declared" || strings.Join(kctrl.EffortLevels, ",") != five || kctrl.Disable != "unknown" {
+		t.Fatalf("unexpected Kiro upstream declared control: %+v", kctrl)
+	}
+	kiroPlain := provider.Model{ID: "kiro/us-east-1/claude-haiku-4.5", Provider: provider.Kiro, Scope: "us-east-1"}
+	if got := SourceReasoning(kiroPlain, config.ModelPolicy{}); got != nil {
+		t.Fatalf("expected nil capability for undeclared Kiro model, got %+v", got)
+	}
+	kiroAdmin := SourceReasoning(kiroPlain, config.ModelPolicy{DeclaredEffortLevels: "low,high", DeclaredAt: "2026-12-07"})
+	if kiroAdmin == nil || kiroAdmin.Controls[provider.ChatProtocol].Status != "declared" || strings.Join(kiroAdmin.Controls[provider.ChatProtocol].EffortLevels, ",") != "low,high" {
+		t.Fatalf("unexpected Kiro admin declared control: %+v", kiroAdmin)
+	}
 }

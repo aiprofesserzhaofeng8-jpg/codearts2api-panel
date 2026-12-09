@@ -1666,6 +1666,16 @@
                           },
                           "credit": {
                             "$ref": "#/components/schemas/AccountQuota"
+                          },
+                          "observed_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "stale": {
+                            "type": "boolean"
+                          },
+                          "missing": {
+                            "type": "boolean"
                           }
                         }
                       }
@@ -1699,11 +1709,20 @@
             "in": "query",
             "name": "fresh",
             "schema": {
+              "type": "string"
+            },
+            "description": "Any non-empty value forces an upstream read."
+          },
+          {
+            "in": "query",
+            "name": "snapshot",
+            "schema": {
               "type": "string",
               "enum": [
                 "1"
               ]
-            }
+            },
+            "description": "Read the last in-memory observation only. Exclusive with non-empty fresh."
           },
           {
             "in": "query",
@@ -9364,6 +9383,12 @@
           "quota_used": {
             "type": "integer",
             "minimum": 0
+          },
+          "cooldown_until": {
+            "type": "integer",
+            "format": "int64",
+            "readOnly": true,
+            "description": "End of the current service cooldown, in Unix seconds."
           }
         },
         "required": [
