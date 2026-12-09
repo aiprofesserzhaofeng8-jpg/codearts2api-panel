@@ -141,3 +141,30 @@ announcing an item. At stream end it assigns a missing call ID once. Output
 indices are assigned at announcement and terminal items retain their IDs and
 order. Reserved but unfilled slots are omitted. The existing reasoning-only
 text fallback remains covered by the regression test.
+
+## Refusal and streamed reasoning_details (2026-12-09)
+
+The local `responsesItemWire` includes nonempty `reasoning_details` on streamed
+reasoning items. Each array element retains its raw JSON numbers and key order.
+`response.completed` already serializes the typed `ResponsesResponse.Output`
+directly. Both wire paths omit the field when the array is empty.
+
+Chat refusal becomes a Responses message content part. For mixed messages the
+text part precedes refusal. SSE carries each fragment in `response.refusal.delta`
+and the complete string in `response.refusal.done`. A refusal that arrives before
+any text retains its chunk boundaries until the first text or the end of the
+message establishes its content index (1 with text, 0 alone).
+
+The refusal part shape follows `messageContentWire` in Sub2API revision
+`874e1b3` (`backend/internal/pkg/apicompat/responses_stream_event_wire.go`).
+In that revision, `BufferedResponseAccumulator.BuildOutput` uses the same
+part order and `ResponsesToChatCompletions` maps refusal back to Chat in
+`responses_to_chatcompletions.go`. The local bridge keeps its existing finish
+reason handling and emits the [Responses streaming events](https://developers.openai.com/api/reference/resources/responses/streaming-events).
+
+A replay of the gateway's refusal-only SSE through Pi 1.8.0's Responses parser
+produced one text block and a normal stop. In Codex CLI 0.174.0, the
+[content enum](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/protocol/src/models.rs#L955)
+has no refusal variant. Its [SSE reader](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/codex-api/src/sse/responses.rs#L409)
+skips unrecognized events and drops a message item that it cannot deserialize.
+A refusal-only turn can therefore finish without visible text in that client.

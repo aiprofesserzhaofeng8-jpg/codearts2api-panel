@@ -1436,19 +1436,16 @@ func chatMessageToResponsesOutput(message ChatMessage, customTools, functionTool
 	}
 
 	text := chatMessageContentText(message.Content)
-	if text == "" && strings.TrimSpace(reasoning) != "" && len(message.ToolCalls) == 0 {
+	if text == "" && message.Refusal == "" && strings.TrimSpace(reasoning) != "" && len(message.ToolCalls) == 0 {
 		text = reasoning
 	}
-	if text != "" || len(message.ToolCalls) == 0 {
+	if text != "" || message.Refusal != "" || len(message.ToolCalls) == 0 {
 		outputs = append(outputs, ResponsesOutput{
-			Type: "message",
-			ID:   generateItemID(),
-			Role: "assistant",
-			Content: []ResponsesContentPart{{
-				Type: "output_text",
-				Text: text,
-			}},
-			Status: "completed",
+			Type:    "message",
+			ID:      generateItemID(),
+			Role:    "assistant",
+			Content: chatMessageParts(text, message.Refusal),
+			Status:  "completed",
 		})
 	}
 
@@ -1531,6 +1528,17 @@ func toolSearchCallArgumentsJSON(arguments string) json.RawMessage {
 	}
 	fallback, _ := json.Marshal(arguments)
 	return fallback
+}
+
+func chatMessageParts(text, refusal string) []ResponsesContentPart {
+	if refusal == "" {
+		return []ResponsesContentPart{{Type: "output_text", Text: text}}
+	}
+	part := ResponsesContentPart{Type: "refusal", Refusal: refusal}
+	if text == "" {
+		return []ResponsesContentPart{part}
+	}
+	return []ResponsesContentPart{{Type: "output_text", Text: text}, part}
 }
 
 func emptyResponsesMessageOutput() ResponsesOutput {
@@ -1621,10 +1629,15 @@ type ChatCompletionsToResponsesStreamState struct {
 	ReasoningOpen    bool
 	ReasoningDone    bool
 
-	// Message item + output_text content-part lifecycle.
+	// Message item and its output_text and refusal parts.
 	MessageItemID string
 	MessageIndex  int
 	TextPartOpen  bool
+
+	// Before the first text delta, the refusal index could still be 0 or 1.
+	// Keep those chunks until the first text or the end of the message.
+	pendingRefusal []string
+	refusal        strings.Builder
 
 	Text      strings.Builder
 	Reasoning strings.Builder
@@ -1768,7 +1781,7 @@ func ChatCompletionsChunkToResponsesEvents(
 			// First real content closes the reasoning item, then opens the
 			// message item and its output_text content part.
 			events = append(events, closeChatReasoningItem(state)...)
-			events = append(events, ensureChatToResponsesMessageItem(state)...)
+			events = append(events, ensureChatToResponsesMessageItem(state, "output_text")...)
 			events = append(events, ensureChatToResponsesTextPart(state)...)
 			_, _ = state.Text.WriteString(*choice.Delta.Content)
 			events = append(events, chatToResponsesEvent(state, "response.output_text.delta", &ResponsesStreamEvent{
@@ -1777,6 +1790,16 @@ func ChatCompletionsChunkToResponsesEvents(
 				Delta:        *choice.Delta.Content,
 				ItemID:       state.MessageItemID,
 			}))
+			events = append(events, state.flushPendingRefusal()...)
+		}
+		if delta := choice.Delta.Refusal; delta != nil && *delta != "" {
+			events = append(events, closeChatReasoningItem(state)...)
+			events = append(events, ensureChatToResponsesMessageItem(state, "")...)
+			if state.TextPartOpen {
+				events = append(events, state.refusalDelta(*delta)...)
+			} else {
+				state.pendingRefusal = append(state.pendingRefusal, *delta)
+			}
 		}
 		for _, toolCall := range choice.Delta.ToolCalls {
 			idx := 0
@@ -1831,9 +1854,39 @@ func ChatCompletionsChunkToResponsesEvents(
 		}
 		if choice.FinishReason != nil && *choice.FinishReason != "" {
 			state.FinishReason = *choice.FinishReason
+			events = append(events, state.flushPendingRefusal()...)
 		}
 	}
 
+	return events
+}
+
+func (state *ChatCompletionsToResponsesStreamState) refusalEvent(kind string, event ResponsesStreamEvent) ResponsesStreamEvent {
+	event.OutputIndex = state.MessageIndex
+	event.ItemID = state.MessageItemID
+	if state.TextPartOpen {
+		event.ContentIndex = 1
+	}
+	return chatToResponsesEvent(state, kind, &event)
+}
+
+func (state *ChatCompletionsToResponsesStreamState) refusalDelta(delta string) []ResponsesStreamEvent {
+	var events []ResponsesStreamEvent
+	if state.refusal.Len() == 0 {
+		events = append(events, state.refusalEvent("response.content_part.added", ResponsesStreamEvent{
+			Part: &ResponsesContentPart{Type: "refusal"},
+		}))
+	}
+	state.refusal.WriteString(delta)
+	return append(events, state.refusalEvent("response.refusal.delta", ResponsesStreamEvent{Delta: delta}))
+}
+
+func (state *ChatCompletionsToResponsesStreamState) flushPendingRefusal() []ResponsesStreamEvent {
+	var events []ResponsesStreamEvent
+	for _, delta := range state.pendingRefusal {
+		events = append(events, state.refusalDelta(delta)...)
+	}
+	state.pendingRefusal = nil
 	return events
 }
 
@@ -1851,6 +1904,7 @@ func FinalizeChatCompletionsResponsesStream(state *ChatCompletionsToResponsesStr
 	events = append(events, synthesizeChatReasoningFallbackMessage(state)...)
 
 	if state.MessageItemID != "" {
+		events = append(events, state.flushPendingRefusal()...)
 		if state.TextPartOpen {
 			events = append(events, chatToResponsesEvent(state, "response.output_text.done", &ResponsesStreamEvent{
 				OutputIndex:  state.MessageIndex,
@@ -1865,13 +1919,19 @@ func FinalizeChatCompletionsResponsesStream(state *ChatCompletionsToResponsesStr
 				Part:         &ResponsesContentPart{Type: "output_text", Text: state.Text.String()},
 			}))
 		}
+		if refusal := state.refusal.String(); refusal != "" {
+			events = append(events,
+				state.refusalEvent("response.refusal.done", ResponsesStreamEvent{Refusal: refusal}),
+				state.refusalEvent("response.content_part.done", ResponsesStreamEvent{Part: &ResponsesContentPart{Type: "refusal", Refusal: refusal}}),
+			)
+		}
 		events = append(events, chatToResponsesEvent(state, "response.output_item.done", &ResponsesStreamEvent{
 			OutputIndex: state.MessageIndex,
 			Item: &ResponsesOutput{
 				Type:    "message",
 				ID:      state.MessageItemID,
 				Role:    "assistant",
-				Content: []ResponsesContentPart{{Type: "output_text", Text: state.Text.String()}},
+				Content: chatMessageParts(state.Text.String(), state.refusal.String()),
 				Status:  "completed",
 			},
 		}))
@@ -1994,11 +2054,11 @@ func synthesizeChatReasoningFallbackMessage(state *ChatCompletionsToResponsesStr
 
 	text := state.Reasoning.String()
 	if strings.TrimSpace(text) == "" {
-		return ensureChatToResponsesMessageItem(state)
+		return ensureChatToResponsesMessageItem(state, "output_text")
 	}
 
 	var events []ResponsesStreamEvent
-	events = append(events, ensureChatToResponsesMessageItem(state)...)
+	events = append(events, ensureChatToResponsesMessageItem(state, "output_text")...)
 	events = append(events, ensureChatToResponsesTextPart(state)...)
 	_, _ = state.Text.WriteString(text)
 	events = append(events, chatToResponsesEvent(state, "response.output_text.delta", &ResponsesStreamEvent{
@@ -2010,12 +2070,16 @@ func synthesizeChatReasoningFallbackMessage(state *ChatCompletionsToResponsesStr
 	return events
 }
 
-func ensureChatToResponsesMessageItem(state *ChatCompletionsToResponsesStreamState) []ResponsesStreamEvent {
+func ensureChatToResponsesMessageItem(state *ChatCompletionsToResponsesStreamState, initialPart string) []ResponsesStreamEvent {
 	if state.MessageItemID != "" {
 		return nil
 	}
 	state.MessageItemID = generateItemID()
 	state.MessageIndex = state.allocOutputIndex()
+	var content []ResponsesContentPart
+	if initialPart != "" {
+		content = []ResponsesContentPart{{Type: initialPart}}
+	}
 	return []ResponsesStreamEvent{chatToResponsesEvent(state, "response.output_item.added", &ResponsesStreamEvent{
 		OutputIndex: state.MessageIndex,
 		Item: &ResponsesOutput{
@@ -2023,7 +2087,7 @@ func ensureChatToResponsesMessageItem(state *ChatCompletionsToResponsesStreamSta
 			ID:      state.MessageItemID,
 			Role:    "assistant",
 			Status:  "in_progress",
-			Content: []ResponsesContentPart{{Type: "output_text"}},
+			Content: content,
 		},
 	})}
 }
@@ -2273,14 +2337,11 @@ func (state *ChatCompletionsToResponsesStreamState) chatOutput() []ResponsesOutp
 	}
 	if state.MessageItemID != "" || state.nextOutputIndex == 0 {
 		outputs[state.MessageIndex] = ResponsesOutput{
-			Type: "message",
-			ID:   nonEmpty(state.MessageItemID, generateItemID()),
-			Role: "assistant",
-			Content: []ResponsesContentPart{{
-				Type: "output_text",
-				Text: state.Text.String(),
-			}},
-			Status: "completed",
+			Type:    "message",
+			ID:      nonEmpty(state.MessageItemID, generateItemID()),
+			Role:    "assistant",
+			Content: chatMessageParts(state.Text.String(), state.refusal.String()),
+			Status:  "completed",
 		}
 	}
 	for i, toolCall := range state.ToolCalls {
