@@ -15,29 +15,6 @@ import (
 	"codearts2api/internal/providerhttp"
 )
 
-type fallbackModelDef struct {
-	Name      string
-	Context   int
-	MaxOutput int
-	Images    bool
-	Rate      float64
-	Free      bool
-}
-
-var FallbackModels = map[string]fallbackModelDef{
-	"raccoon-090dd3":              {Name: "Raccoon-Work", Context: 1000000, MaxOutput: 100000, Images: true, Rate: 1},
-	"raccoon-19b265":              {Name: "Raccoon-Work-260817-A", Context: 1000000, MaxOutput: 100000, Images: false, Rate: 1},
-	"raccoon-405a1c":              {Name: "Raccoon-Work-260817-B", Context: 1000000, MaxOutput: 100000, Images: false, Rate: 1},
-	"raccoon-chat-ml-5-5":         {Name: "Raccoon Chat (默认)", Context: 180000, MaxOutput: 80000, Images: false, Rate: 1},
-	"sn-sensenova-6-8-flash":      {Name: "SenseNova-6.8-Flash", Context: 256000, MaxOutput: 63999, Images: true, Rate: 0, Free: true},
-	"sn-sensenova-6-8-flash-lite": {Name: "SenseNova-6.8-Flash-Lite", Context: 256000, MaxOutput: 63999, Images: true, Rate: 0, Free: true},
-	"sn-qwen4-max":                {Name: "Qwen4-Max", Context: 256000, MaxOutput: 64000, Images: true, Rate: 1},
-	"sn-glm-5-3":                  {Name: "GLM-5.3", Context: 1000000, MaxOutput: 100000, Images: true, Rate: 0.75},
-	"sn-glm-5-3-flash":            {Name: "GLM-5.3-Flash", Context: 1000000, MaxOutput: 100000, Images: false, Rate: 0.2},
-	"sn-kimi-k3-1-pro":            {Name: "Kimi-K3.1-Pro", Context: 1000000, MaxOutput: 100000, Images: true, Rate: 1},
-	"sn-deepseek-v4-1-flash-1017": {Name: "DeepSeek-V4.1-Flash-1017", Context: 1000000, MaxOutput: 100000, Images: false, Rate: 0.25},
-}
-
 func parseIntAny(v any) int {
 	switch x := v.(type) {
 	case float64:
@@ -220,7 +197,7 @@ func (c *Client) Models(ctx context.Context, raw json.RawMessage) ([]provider.Mo
 		}
 		return nil, provider.NewTransportError(ProviderName, err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
 	if err != nil {
@@ -247,7 +224,7 @@ func (c *Client) Models(ctx context.Context, raw json.RawMessage) ([]provider.Mo
 		c.thinkingMu.Unlock()
 	}
 	if len(models) == 0 {
-		return c.staticFallbackModels(), nil
+		return nil, providerhttp.Broken(ProviderName)
 	}
 	return models, nil
 }
@@ -307,12 +284,8 @@ func parseModelCatalog(body []byte) ([]provider.Model, map[string]ThinkingSpec, 
 		if ctxWin <= 0 && params != nil {
 			ctxWin = parseIntAny(params["context_window"])
 		}
-		if ctxWin <= 0 {
-			if def, ok := FallbackModels[id]; ok {
-				ctxWin = def.Context
-			} else {
-				ctxWin = 256000
-			}
+		if ctxWin < 0 {
+			ctxWin = 0
 		}
 
 		maxOut := parseIntAny(item["max_tokens"])
@@ -322,32 +295,29 @@ func parseModelCatalog(body []byte) ([]provider.Model, map[string]ThinkingSpec, 
 		if maxOut <= 0 && params != nil {
 			maxOut = parseIntAny(params["max_tokens"])
 		}
-		if maxOut <= 0 {
-			if def, ok := FallbackModels[id]; ok {
-				maxOut = def.MaxOutput
-			} else {
-				maxOut = 64000
-			}
+		if maxOut <= 0 && params != nil {
+			maxOut = parseIntAny(params["max_output_tokens"])
+		}
+		if maxOut < 0 {
+			maxOut = 0
 		}
 
 		if spec, ok := parseThinkingSpec(params); ok {
 			specs[id] = spec
 		}
 
-		imageInput := "unsupported"
-		if supportsVision(item, params, id) {
-			imageInput = "supported"
-		}
+		imageInput := declaredImageInput(item, params)
+		toolCalling := declaredToolCalling(item, params)
 
 		credit := ""
 		billingStatus := strings.ToLower(strings.TrimSpace(stringAny(item["billing_status"])))
-		if effRate, ok := parseFloatAny(item["billing_effective_multiplier"]); ok {
+		if effRate, ok := parseFloatAny(item["billing_effective_multiplier"]); ok && effRate >= 0 {
 			if billingStatus == "limited_free" || effRate == 0 {
 				credit = "x0"
 			} else {
 				credit = fmt.Sprintf("x%g", effRate)
 			}
-		} else if rate, ok := parseFloatAny(item["billing_multiplier"]); ok {
+		} else if rate, ok := parseFloatAny(item["billing_multiplier"]); ok && rate >= 0 {
 			credit = fmt.Sprintf("x%g", rate)
 		}
 
@@ -364,26 +334,21 @@ func parseModelCatalog(body []byte) ([]provider.Model, map[string]ThinkingSpec, 
 			Credit:      credit,
 			StreamOnly:  true,
 			ImageInput:  imageInput,
-			ToolCalling: "supported",
+			ToolCalling: toolCalling,
 		})
 	}
 
-	// Ensure default_model is always included even if unlisted.
+	// Include default_model when declared by upstream, without fabricating limits or capabilities.
 	if defID := strings.TrimSpace(env.Data.DefaultModel); defID != "" && !seen[defID] && providerhttp.ModelID(defID) {
 		seen[defID] = true
 		out = append(out, provider.Model{
-			ID:          defID,
-			Name:        "Raccoon Chat (默认)",
-			Provider:    ProviderID,
-			Scope:       "cn",
-			UpstreamID:  defID,
-			Context:     180000,
-			MaxOutput:   80000,
-			Source:      "upstream",
-			Credit:      "x1",
-			StreamOnly:  true,
-			ImageInput:  "unsupported",
-			ToolCalling: "supported",
+			ID:         defID,
+			Name:       defID,
+			Provider:   ProviderID,
+			Scope:      "cn",
+			UpstreamID: defID,
+			Source:     "upstream",
+			StreamOnly: true,
 		})
 	}
 
@@ -398,75 +363,65 @@ func stringAny(v any) string {
 	return ""
 }
 
-func supportsVision(item, params map[string]any, id string) bool {
-	if b, ok := item["support_image"].(bool); ok {
-		return b
+func boolCapability(b bool) string {
+	if b {
+		return "supported"
 	}
-	if b, ok := item["vision"].(bool); ok {
-		return b
+	return "unsupported"
+}
+
+func hasImageModality(raw any) bool {
+	mods, ok := raw.([]any)
+	if !ok {
+		return false
 	}
-	if params != nil {
-		if b, ok := params["support_image"].(bool); ok {
-			return b
+	for _, m := range mods {
+		if strings.EqualFold(strings.TrimSpace(stringAny(m)), "image") {
+			return true
 		}
-		if b, ok := params["vision"].(bool); ok {
-			return b
-		}
-		if mods, ok := params["input_modalities"].([]any); ok {
-			for _, m := range mods {
-				if strings.EqualFold(stringAny(m), "image") {
-					return true
-				}
-			}
-		}
-	}
-	if tags, ok := item["tags"].([]any); ok {
-		for _, t := range tags {
-			tl := strings.ToLower(stringAny(t))
-			if strings.Contains(tl, "vision") || strings.Contains(tl, "视觉") || strings.Contains(tl, "多模态") || strings.Contains(tl, "image") {
-				return true
-			}
-		}
-	}
-	if mods, ok := item["modalities"].([]any); ok {
-		for _, m := range mods {
-			if strings.EqualFold(stringAny(m), "image") {
-				return true
-			}
-		}
-	}
-	if def, ok := FallbackModels[id]; ok {
-		return def.Images
 	}
 	return false
 }
 
-func (c *Client) staticFallbackModels() []provider.Model {
-	out := make([]provider.Model, 0, len(FallbackModels))
-	for id, def := range FallbackModels {
-		img := "unsupported"
-		if def.Images {
-			img = "supported"
+// declaredImageInput reads only structured boolean/modality fields from /model_catalog.
+// Missing fields remain "" (unknown); tags and model names are never inspected.
+func declaredImageInput(item, params map[string]any) string {
+	for _, key := range []string{"support_image", "vision"} {
+		if b, ok := item[key].(bool); ok {
+			return boolCapability(b)
 		}
-		credit := fmt.Sprintf("x%g", def.Rate)
-		if def.Free {
-			credit = "x0"
-		}
-		out = append(out, provider.Model{
-			ID:          id,
-			Name:        def.Name,
-			Provider:    ProviderID,
-			Scope:       "cn",
-			UpstreamID:  id,
-			Context:     def.Context,
-			MaxOutput:   def.MaxOutput,
-			Source:      "商汤小浣熊预置目录",
-			Credit:      credit,
-			StreamOnly:  true,
-			ImageInput:  img,
-			ToolCalling: "supported",
-		})
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
-	return out
+	if params != nil {
+		for _, key := range []string{"support_image", "vision"} {
+			if b, ok := params[key].(bool); ok {
+				return boolCapability(b)
+			}
+		}
+		if hasImageModality(params["input_modalities"]) || hasImageModality(params["modalities"]) {
+			return "supported"
+		}
+	}
+	if hasImageModality(item["input_modalities"]) || hasImageModality(item["modalities"]) {
+		return "supported"
+	}
+	return ""
+}
+
+// declaredToolCalling reads only explicit structured boolean fields from /model_catalog.
+// Missing fields remain "" (unknown) rather than assuming support.
+func declaredToolCalling(item, params map[string]any) string {
+	keys := []string{"support_tool", "support_tools", "support_function_call", "tool_calling", "function_calling"}
+	for _, key := range keys {
+		if b, ok := item[key].(bool); ok {
+			return boolCapability(b)
+		}
+	}
+	if params != nil {
+		for _, key := range keys {
+			if b, ok := params[key].(bool); ok {
+				return boolCapability(b)
+			}
+		}
+	}
+	return ""
 }
