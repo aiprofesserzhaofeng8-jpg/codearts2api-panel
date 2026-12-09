@@ -177,19 +177,9 @@ P1、P2 已完成。建议接着做 P3；P4、P6 可以随时插入；然后做 
 
 ## P11 CI 接入 lint 和漏洞扫描
 
-现状：Makefile 中有可选的 `lint` 目标（golangci-lint），CI 不运行；CI 中没有 `govulncheck`。仓库锁定的工具链是 `toolchain go1.27.3`（`backend/go.mod`）。
+本地已接入，等待远端 CI 验收。Linux CI 和 `make lint` 使用 golangci-lint v2.15.0，仅启用 govet、staticcheck、errcheck、ineffassign。[来源排除配置](../../backend/.golangci.yml)逐项标出上游文件；[初始告警清单](../acceptance/GO-LINT-BASELINE.md)记录 1,289 条存量。修改行上的告警会阻塞 CI，已用临时无效赋值验证。
 
-做法：
-
-1. CI 加入 `govulncheck ./...`，固定版本，先确认该版本支持 Go 1.27。
-2. CI 加入 golangci-lint：
-   - 固定版本，先确认支持 Go 1.27，并与 Makefile 的 `lint` 目标使用同一份配置。
-   - 只启用 `govet`、`staticcheck`、`errcheck`、`ineffassign`。
-   - 配置中排除原样引入的第三方文件：`responsescompat` 中 `upstream.json` 锁定的源文件，以及 `egress/proxyurl`、`egress/proxyutil` 等来源目录。实施前先运行一次，清点完整清单。
-   - 现有告警只在本项目自己的代码中修复；修不完的写入排除清单并注明原因，然后再设为阻塞项。
-3. 不得为了消除告警而修改哈希锁定的文件，否则 `check-sub2api-compat.py` 会失败。
-
-验收：CI 通过；新增的检查能拦下一个故意引入的问题；Sub2API 兼容检查不受影响。
+govulncheck v1.10.0 在 Go 1.27.3 上报告标准库 GO-2026-6859 可达。扫描暂允许失败。升级至 Go 1.27.4 或更新的修复版本并复扫后，移除 CI 步骤的 `continue-on-error`。
 
 ## P12 计划文档状态盘点
 

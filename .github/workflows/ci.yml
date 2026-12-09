@@ -20,6 +20,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # golangci-lint compares changed lines to the fixed baseline.
       - uses: actions/setup-go@v6
         with:
           go-version-file: backend/go.mod
@@ -59,6 +61,21 @@ jobs:
         run: |
           python3 -m unittest discover -s scripts -p test_sub2api_compat.py
           python3 scripts/check-sub2api-compat.py
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+          working-directory: backend
+          args: --config .golangci.yml ./...
+
+      - name: Install govulncheck v1.10.0
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+
+      - name: govulncheck (advisory pending Go 1.27.4 for GO-2026-6859)
+        working-directory: backend
+        continue-on-error: true
+        run: govulncheck -show verbose ./...
+
       - name: go vet
         working-directory: backend
         run: go vet ./...

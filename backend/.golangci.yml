@@ -1,0 +1,46 @@
+version: "2"
+linters:
+  default: none
+  enable:
+    - govet
+    - staticcheck
+    - errcheck
+    - ineffassign
+  exclusions:
+    paths:
+      # Sub2API apicompat. 按 responsescompat/upstream.json 的 source_files 逐文件锁定，包括清单已评审的本地适配。
+      - '^internal/responsescompat/chatcompletions_responses_bridge\.go$'
+      - '^internal/responsescompat/response_format\.go$'
+      - '^internal/responsescompat/responses_client_tools\.go$'
+      - '^internal/responsescompat/responses_namespace\.go$'
+      - '^internal/responsescompat/responses_stream_event_wire\.go$'
+      - '^internal/responsescompat/responses_tool_output_media\.go$'
+      - '^internal/responsescompat/responses_tool_search_discoveries\.go$'
+      - '^internal/responsescompat/types\.go$'
+      # Sub2API 代理解析器和拨号器，含同源测试。见 egress/UPSTREAM.md。
+      - '^internal/egress/proxyurl/'
+      - '^internal/egress/proxyutil/'
+      # Sub2API upstream_models.go 的元数据类型和六个纯函数。见 catalog/modelmeta/UPSTREAM.md。
+      - '^internal/catalog/modelmeta/upstream\.go$'
+      # Sub2API 国内服务商余额分类函数。见 cnapi/UPSTREAM.md。
+      - '^internal/cnapi/upstream\.go$'
+      # Sub2API 目录类型的直接摘录。见 antigravity/UPSTREAM.md。
+      - '^internal/antigravity/catalog_types\.go$'
+      # Sub2API geminicli 的协议类型、常量和目录副本。见 gemini/UPSTREAM.md。
+      - '^internal/gemini/cli_models\.go$'
+      - '^internal/gemini/codeassist_types\.go$'
+      - '^internal/gemini/oauth_constants\.go$'
+      - '^internal/gemini/token_types\.go$'
+      # Sub2API Gemini 工具 schema 转换函数，从 gemini 迁入共享包。见 googlewire/UPSTREAM.md。
+      - '^internal/googlewire/schema\.go$'
+      # Sub2API apicompat 的 SSE 及 ID 辅助函数。见 responsescompat/UPSTREAM.md 及文件头。
+      - '^internal/responsescompat/helpers\.go$'
+
+issues:
+  # 项目历史告警超过 40 处，批量调整错误处理会改变行为。
+  # 固定在首次全量盘点的提交，之后新增或修改行上的告警一律阻塞。
+  # 完整位置清单见 docs/acceptance/GO-LINT-BASELINE.md。
+  new-from-rev: ff14e51ee7c7b6edee7671af406be74c84ad5d9d
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  uniq-by-line: false
