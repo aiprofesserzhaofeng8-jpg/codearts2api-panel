@@ -14,7 +14,7 @@ COPY api /src/api
 COPY scripts/teleagent-login.mjs scripts/mobileclaw-export.mjs /src/scripts/
 RUN pnpm typecheck && pnpm test && pnpm build
 
-FROM --platform=$BUILDPLATFORM golang:1.27.3-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine AS build
 WORKDIR /src
 COPY backend/go.mod backend/go.sum ./
 COPY backend/cmd ./cmd

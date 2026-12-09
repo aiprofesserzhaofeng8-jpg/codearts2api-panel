@@ -167,7 +167,7 @@ P1、P2 已完成。建议接着做 P3；P4、P6 可以随时插入；然后做 
 
 本地已接入，等待远端 CI 验收。Linux CI 和 `make lint` 使用 golangci-lint v2.15.0，仅启用 govet、staticcheck、errcheck、ineffassign。[来源排除配置](../../backend/.golangci.yml)逐项标出上游文件；[初始告警清单](../acceptance/GO-LINT-BASELINE.md)记录 1,289 条存量。修改行上的告警会阻塞 CI，已用临时无效赋值验证。
 
-govulncheck v1.10.0 在 Go 1.27.3 上报告标准库 GO-2026-6859 可达。扫描暂允许失败。升级至 Go 1.27.4 或更新的修复版本并复扫后，移除 CI 步骤的 `continue-on-error`。
+govulncheck v1.10.0 在 Go 1.27.3 上报告标准库 GO-2026-6859（net/http HTTP/1 服务端可能崩溃）可达。工具链已升级到 Go 1.27.4（go.mod `toolchain`、Dockerfile），复扫结果为调用可达漏洞 0 项，CI 漏洞扫描已改为阻塞。golang.org/x/net v0.60.0 另有 GO-2026-6860、GO-2026-6866 两项仅模块级命中，受影响的包未被导入，暂不升级依赖。
 
 ## P12 计划文档状态盘点
 

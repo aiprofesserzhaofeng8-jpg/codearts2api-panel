@@ -9,7 +9,7 @@
 **中文** · [English](README_EN.md)
 
 [![CI](https://github.com/aiprofesserzhaofeng8-jpg/codearts2api-panel/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/aiprofesserzhaofeng8-jpg/codearts2api-panel/actions/workflows/ci.yml)
-[![Go](https://img.shields.io/badge/Go-1.27.3%2B-00ADD8?logo=go)](backend/go.mod)
+[![Go](https://img.shields.io/badge/Go-1.27.4%2B-00ADD8?logo=go)](backend/go.mod)
 
 [快速部署](#部署) · [客户端接入](#客户端接入) · [使用文档](#文档) · [提交记录](https://github.com/aiprofesserzhaofeng8-jpg/codearts2api-panel/commits/main/) · [贡献者](#贡献者与致谢)
 
@@ -130,7 +130,7 @@ sh install.sh upgrade --root "$HOME/codearts2api-managed"
 
 ### 方式一：从源码运行
 
-源码构建需要 Git、Go 1.27.3 或更新版本，以及 Node.js 24.11.x 和 npm。构建脚本自动使用固定版本的 pnpm；运行已编译的生产二进制不需要 Node.js。
+源码构建需要 Git、Go 1.27.4 或更新版本，以及 Node.js 24.11.x 和 npm。构建脚本自动使用固定版本的 pnpm；运行已编译的生产二进制不需要 Node.js。
 
 ```bash
 git clone --branch main https://github.com/aiprofesserzhaofeng8-jpg/codearts2api-panel.git
