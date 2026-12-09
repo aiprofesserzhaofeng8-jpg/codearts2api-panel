@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -241,13 +242,22 @@ func (c *Client) exchangeAuthCode(ctx context.Context, code string) (Credentials
 	access := stripBearer(env.Data.AccessToken)
 	refresh := stripBearer(env.Data.RefreshToken)
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 || access == "" {
-		msg := strings.TrimSpace(env.Message)
-		if msg == "" {
-			msg = fmt.Sprintf("HTTP %d", resp.StatusCode)
+		status := resp.StatusCode
+		if status < 400 || status > 599 {
+			status = http.StatusBadGateway
+		}
+		code := ""
+		if env.Code != 0 {
+			code = strconv.Itoa(env.Code)
+		}
+		msg := fmt.Sprintf("商汤小浣熊换取凭据失败（HTTP %d）", resp.StatusCode)
+		if code != "" {
+			msg += "，业务码 " + code
 		}
 		return Credentials{}, &provider.Error{
-			Status:  resp.StatusCode,
-			Message: "商汤小浣熊换取凭据失败：" + msg,
+			Status:  status,
+			Code:    code,
+			Message: msg,
 		}
 	}
 	return Credentials{

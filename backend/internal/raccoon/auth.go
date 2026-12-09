@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"math/big"
 	"net/http"
@@ -315,12 +316,13 @@ func (c *Client) fetchUserInfo(ctx context.Context, cred Credentials) (userInfoR
 		return userInfoResult{}, providerhttp.Broken(ProviderName)
 	}
 	if env.Code != 0 {
-		fault := env.Code == 200035 || strings.Contains(strings.ToLower(env.Message), "auth")
+		fault := env.Code == 200035 || env.Code == 200003 || strings.Contains(strings.ToLower(env.Message), "auth")
+		code := strconv.Itoa(env.Code)
 		return userInfoResult{}, &provider.Error{
 			Status:       401,
-			Code:         strconv.Itoa(env.Code),
+			Code:         code,
 			AccountFault: fault,
-			Message:      "商汤小浣熊身份核验失败：" + env.Message,
+			Message:      fmt.Sprintf("商汤小浣熊身份核验失败（业务码 %s）", code),
 		}
 	}
 

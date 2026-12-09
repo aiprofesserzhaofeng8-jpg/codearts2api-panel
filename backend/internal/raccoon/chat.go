@@ -247,14 +247,13 @@ func (c *Client) classifyChatError(resp *http.Response) error {
 	var obj map[string]json.RawMessage
 	_ = json.Unmarshal(rawBytes, &obj)
 	code := extractErrCode(obj)
-	msg := extractErrMsg(obj)
 
 	// 1. Parameter rejection returned as 4xx/5xx: client error, never penalize the account.
-	if status >= 400 && isParamError(lower) {
+	if status >= 400 && isParamError(code, lower) {
 		return &provider.Error{
 			Status:  400,
 			Code:    code,
-			Message: formatRaccoonErr(400, code, msg),
+			Message: formatRaccoonErr(400, code),
 		}
 	}
 
@@ -268,7 +267,7 @@ func (c *Client) classifyChatError(resp *http.Response) error {
 			Status:  429,
 			Code:    "200109",
 			RetryAt: retryAt,
-			Message: formatRaccoonErr(429, "200109", msg),
+			Message: formatRaccoonErr(429, "200109"),
 		}
 	}
 
@@ -282,7 +281,7 @@ func (c *Client) classifyChatError(resp *http.Response) error {
 			Status:  429,
 			Code:    "200103",
 			RetryAt: retryAt,
-			Message: formatRaccoonErr(429, "200103", msg),
+			Message: formatRaccoonErr(429, "200103"),
 		}
 	}
 
@@ -292,34 +291,26 @@ func (c *Client) classifyChatError(resp *http.Response) error {
 			Status:  429,
 			Code:    "point_exhausted",
 			RetryAt: nextBeijingReset(now).Unix(),
-			Message: formatRaccoonErr(429, code, msg),
+			Message: formatRaccoonErr(429, code),
 		}
 	}
 
 	// 5. Auth / session expired -> trigger credential refresh.
-	if status == http.StatusUnauthorized || code == "200035" || isSessionDead(lower) {
+	if status == http.StatusUnauthorized || code == "200035" || code == "200003" || isSessionDead(lower) {
 		return &provider.Error{
 			Status:       401,
 			Code:         code,
 			AccountFault: true,
-			Message:      formatRaccoonErr(401, code, msg),
+			Message:      formatRaccoonErr(401, code),
 		}
 	}
 
-	// 6. Content moderation block.
-	if strings.Contains(lower, "blocked") || strings.Contains(lower, "violation") || strings.Contains(rawText, "违规") || strings.Contains(rawText, "敏感") {
-		return &provider.Error{
-			Status:         status,
-			Code:           code,
-			ContentBlocked: true,
-			Message:        formatRaccoonErr(status, code, msg),
-		}
-	}
-
+	// No verified upstream content-moderation business code is documented yet;
+	// avoid setting ContentBlocked from broad free-text substring matches.
 	out := &provider.Error{
 		Status:  status,
 		Code:    code,
-		Message: formatRaccoonErr(status, code, msg),
+		Message: formatRaccoonErr(status, code),
 	}
 	if status == http.StatusTooManyRequests || status == http.StatusServiceUnavailable {
 		out.RetryAt = providerhttp.RetryAt(resp.Header, now)
@@ -333,13 +324,12 @@ func classifyStreamChunkError(raw json.RawMessage) error {
 	var obj map[string]json.RawMessage
 	_ = json.Unmarshal(raw, &obj)
 	code := extractErrCode(obj)
-	msg := extractErrMsg(obj)
 	if code == "200109" || strings.Contains(rawText, "200109") {
 		return &provider.Error{
 			Status:  429,
 			Code:    "200109",
 			RetryAt: time.Now().Add(RestrictedCooldown).Unix(),
-			Message: formatRaccoonErr(429, "200109", msg),
+			Message: formatRaccoonErr(429, "200109"),
 		}
 	}
 	if code == "200103" || strings.Contains(lower, "limiter_request_error") {
@@ -347,13 +337,13 @@ func classifyStreamChunkError(raw json.RawMessage) error {
 			Status:  429,
 			Code:    "200103",
 			RetryAt: time.Now().Add(LimiterRetryWait).Unix(),
-			Message: formatRaccoonErr(429, "200103", msg),
+			Message: formatRaccoonErr(429, "200103"),
 		}
 	}
 	return &provider.Error{
 		Status:  502,
 		Code:    code,
-		Message: formatRaccoonErr(502, code, msg),
+		Message: formatRaccoonErr(502, code),
 	}
 }
 
@@ -380,26 +370,16 @@ func extractErrCode(obj map[string]json.RawMessage) string {
 	return ""
 }
 
-func extractErrMsg(obj map[string]json.RawMessage) string {
-	if obj == nil {
-		return ""
+func isParamError(code, lower string) bool {
+	// Prefer explicit business error codes first when upstream provides one.
+	switch strings.ToLower(strings.TrimSpace(code)) {
+	case "invalid_request_error", "invalid_parameter", "invalid_argument":
+		return true
 	}
-	if m := firstString(obj, "message", "msg", "details", "error_msg"); m != "" {
-		return m
-	}
-	if sub, ok := obj["error"]; ok && len(sub) > 0 {
-		var nested map[string]json.RawMessage
-		if json.Unmarshal(sub, &nested) == nil {
-			return firstString(nested, "message", "msg", "details", "error_msg")
-		}
-	}
-	return ""
-}
-
-func isParamError(lower string) bool {
+	// Fallback substring checks for upstream 5xx validation errors that omit a
+	// structured parameter error code (see errors_test.go for documented fixtures).
 	for _, s := range []string{
 		"unexpected keyword argument",
-		"unexpected keyword",
 		"invalid parameter",
 		"unsupported parameter",
 		"extra fields not permitted",
@@ -456,13 +436,10 @@ func nextBeijingReset(now time.Time) time.Time {
 	return next
 }
 
-func formatRaccoonErr(status int, code, msg string) string {
+func formatRaccoonErr(status int, code string) string {
 	out := fmt.Sprintf("商汤小浣熊上游请求失败（HTTP %d）", status)
 	if code != "" {
 		out += "，业务码 " + code
-	}
-	if msg != "" && len(msg) < 160 {
-		out += "：" + msg
 	}
 	return out
 }

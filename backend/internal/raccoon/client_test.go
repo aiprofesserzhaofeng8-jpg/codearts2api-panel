@@ -293,19 +293,22 @@ func TestChatErrorClassification(t *testing.T) {
 		wantCode   string
 		wantFault  bool
 		wantRetry  bool
+		forbidText string
 	}{
-		{"restricted_200109", 429, `{"code":200109,"message":"检测到异常调用或非官方客户端访问，账号已临时限制使用"}`, 429, "200109", false, true},
-		{"limiter_200103", 429, `{"code":200103,"message":"limiter_request_error"}`, 429, "200103", false, true},
-		{"quota_14018", 429, `{"code":14018,"message":"积分不足"}`, 429, "point_exhausted", false, true},
-		{"param_500", 500, `{"message":"Unexpected keyword argument 'foo'"}`, 400, "", false, false},
-		{"auth_401", 401, `{"code":200035,"message":"unauthorized"}`, 401, "200035", true, false},
+		{"restricted_200109", 429, `{"code":200109,"message":"检测到异常调用或非官方客户端访问，账号已临时限制使用"}`, 429, "200109", false, true, "检测到异常调用"},
+		{"limiter_200103", 429, `{"code":200103,"message":"limiter_request_error"}`, 429, "200103", false, true, "limiter_request_error"},
+		{"quota_14018", 429, `{"code":14018,"message":"积分不足"}`, 429, "point_exhausted", false, true, "积分不足"},
+		{"param_500", 500, `{"message":"Unexpected keyword argument 'foo'"}`, 400, "", false, false, "Unexpected keyword argument"},
+		{"auth_401", 401, `{"code":200035,"message":"unauthorized"}`, 401, "200035", true, false, "unauthorized"},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(tc.status)
-				io.WriteString(w, tc.body)
+				if _, err := io.WriteString(w, tc.body); err != nil {
+					t.Errorf("write error body: %v", err)
+				}
 			}))
 			defer srv.Close()
 			c := New()
@@ -324,6 +327,9 @@ func TestChatErrorClassification(t *testing.T) {
 			}
 			if tc.wantRetry && pe.RetryAt <= time.Now().Unix() {
 				t.Fatalf("expected future RetryAt, got %d", pe.RetryAt)
+			}
+			if tc.forbidText != "" && strings.Contains(pe.Message, tc.forbidText) {
+				t.Fatalf("raw upstream message leaked into client error: %q", pe.Message)
 			}
 		})
 	}

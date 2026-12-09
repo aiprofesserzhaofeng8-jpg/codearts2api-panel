@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"codearts2api/internal/egress"
@@ -119,15 +120,24 @@ func (c *Client) callRefresh(ctx context.Context, path string, cred Credentials)
 	access := stripBearer(env.Data.AccessToken)
 	refresh := stripBearer(env.Data.RefreshToken)
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 || access == "" {
-		msg := strings.TrimSpace(env.Message)
-		if msg == "" {
-			msg = fmt.Sprintf("HTTP %d", resp.StatusCode)
+		status := resp.StatusCode
+		if status < 400 || status > 599 {
+			status = http.StatusBadGateway
 		}
-		fault := (resp.StatusCode >= 400 && resp.StatusCode < 500 && resp.StatusCode != http.StatusNotFound && resp.StatusCode != http.StatusTooManyRequests) || env.Code == 200035
+		code := ""
+		if env.Code != 0 {
+			code = strconv.Itoa(env.Code)
+		}
+		msg := fmt.Sprintf("商汤小浣熊续期失败（HTTP %d）", resp.StatusCode)
+		if code != "" {
+			msg += "，业务码 " + code
+		}
+		fault := (resp.StatusCode >= 400 && resp.StatusCode < 500 && resp.StatusCode != http.StatusNotFound && resp.StatusCode != http.StatusTooManyRequests) || env.Code == 200035 || env.Code == 200003
 		return "", "", &provider.Error{
-			Status:       resp.StatusCode,
+			Status:       status,
+			Code:         code,
 			AccountFault: fault,
-			Message:      "商汤小浣熊续期失败：" + msg,
+			Message:      msg,
 		}
 	}
 	return access, refresh, nil
