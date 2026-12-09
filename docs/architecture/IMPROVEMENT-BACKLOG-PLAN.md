@@ -70,7 +70,7 @@ app 装配标准库 slog，默认文本，可选 JSON。失败尝试与重试决
 
 范围限于账号重试、WorkBuddy 同租约重试、推理冷却、凭据续期和外部搜索失败。后台探活触发的账号熔断、提示词替换和摘要内部重试、代理与搜索服务冷却未新增独立事件；既有启动等普通日志留待后续。正常请求不逐帧写日志。
 
-待验收项是旧搜索冷却测试。它从全局 log 捕获未注入 Logger 的 Server 输出，而新契约要求这种 Server 丢弃日志。
+`TestSearchCooldownAcrossRequests` 原先从全局 log 截取输出并匹配旧文本格式。现改为注入 JSON Logger，按字段逐项断言，禁止字符串检查同时覆盖注入 Logger 与全局 log（`ce766dc`）。本地 `make check` 及 server、gateway、accounts 的 race 测试均已通过，远端 CI 待验收。
 
 ## P6 `finish_reason: error` 的处理
 
