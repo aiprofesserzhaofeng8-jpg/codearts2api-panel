@@ -160,3 +160,11 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 Brave, Tavily and Exa search transports: Sub2API (LGPL-3.0), see backend/internal/websearch/UPSTREAM.md.
+
+SenseTime Raccoon adapter:
+Protocol endpoints, desktop identity headers, device binding/heartbeat shapes and
+error-signal classification heuristics in backend/internal/raccoon reference
+rsfree/xhx2api (revision 6a34766db277ed2b3e17c39dc15253b8f81d093b, MIT) and
+protocol documentation in bluechonk/modelmux (revision
+702eb6a599fabc846d3874a4d67bf5e31c6c34e7, MIT). See
+licenses/THIRD-PARTY-MIT.txt and backend/internal/raccoon/UPSTREAM.md.
