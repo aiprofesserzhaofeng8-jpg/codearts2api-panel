@@ -249,6 +249,27 @@ rm codearts2api-data.json
 
 推理事件用 `request_id` 串联。`attempt` 从 1 起数，`duration_ms` 是该次尝试已测得的毫秒数。`platform`、`account_id`、`model` 分别指平台、内部账号 ID、实际型号。`status` 是错误类型携带的 HTTP 状态；`error_class` 是网关分类。未知字段省略，成功的尝试可在请求明细中查看。
 
+`upstream_attempt_failed` 另有可选 `code`：来自 `provider.Error.Code`，或 CodeArts 适配器已识别的业务码。只接受 1–64 个 ASCII 字符 `[A-Za-z0-9_.:-]`，空值、超长或含非法字符时整个字段省略，不截断或删除字符后再输出。CodeArts 的旧错误类型没有独立 Code 字段，只提取结构化错误码或规范前缀中已知的并发、积分、凭据及请求状态码；其他正文不进入日志。
+
+| error_class | 含义 |
+|---|---|
+| `header_timeout` | Transport 等待响应头超时，尚未取得完整响应头 |
+| `deadline` | 请求期限或其他网络超时 |
+| `canceled` | 请求取消 |
+| `idle_timeout` | 上游流空闲超时 |
+| `proxy` | 已识别的指定出口故障 |
+| `transport` | 其他传输故障、EOF |
+| `empty_completion` | 缺少有效生成内容 |
+| `content_blocked` | 内容策略拒绝 |
+| `credit_exhausted` | 额度耗尽 |
+| `auth` | 凭据或鉴权错误 |
+| `rate_limited` | 上游 429 |
+| `bad_request` | 其他上游 4xx |
+| `upstream_5xx` | 上游 5xx |
+| `other` | 未匹配上述类别 |
+
+响应头超时在 Go 中也可能匹配 `context.DeadlineExceeded`，因此先按 Transport 的明确类型区分；客户端取消仍优先。分类及 code 仅用于日志，不改变重试、冷却或响应状态。
+
 以下示例适用于系统级安装；用户级安装将 `journalctl -u codearts2api.service` 换为 `journalctl --user -u codearts2api-managed.service`。JSON 示例用 `fromjson?` 跳过混排的文本日志。
 
 ```sh

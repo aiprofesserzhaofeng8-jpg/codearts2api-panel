@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net"
-	"strings"
 	"syscall"
 )
 
@@ -24,13 +23,13 @@ func NewTransportError(service string, cause error) *TransportError {
 	switch {
 	case errors.Is(cause, context.Canceled):
 		kind = "canceled"
+	case isResponseHeaderTimeout(cause):
+		kind = "response_header_timeout"
 	case errors.Is(cause, context.DeadlineExceeded):
 		kind = "timeout"
 	case errors.As(cause, &network) && network.Timeout():
 		kind = "timeout"
-		if strings.Contains(cause.Error(), "timeout awaiting response headers") {
-			kind = "response_header_timeout"
-		} else if errors.As(cause, &op) && op.Op == "dial" {
+		if errors.As(cause, &op) && op.Op == "dial" {
 			kind = "connect_timeout"
 		}
 	case errors.As(cause, &dns):
@@ -52,3 +51,15 @@ func (e *TransportError) Error() string {
 }
 func (e *TransportError) Unwrap() error       { return e.cause }
 func (e *TransportError) FailureKind() string { return e.kind }
+
+// Go's response-header timeout also matches context.DeadlineExceeded. Inspect
+// the underlying timeout, not the URL carried by an outer url.Error.
+func isResponseHeaderTimeout(err error) bool {
+	for err != nil {
+		if n, ok := err.(net.Error); ok && n.Timeout() && n.Error() == "net/http: timeout awaiting response headers" {
+			return true
+		}
+		err = errors.Unwrap(err)
+	}
+	return false
+}

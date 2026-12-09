@@ -34,6 +34,8 @@ func failureClass(err error) (string, int) {
 		return "idle_timeout", 0
 	case errors.Is(err, context.Canceled):
 		return "canceled", 0
+	case errors.As(err, &transport) && transport.FailureKind() == "response_header_timeout":
+		return "header_timeout", 0
 	case errors.Is(err, context.DeadlineExceeded):
 		return "deadline", 0
 	case egress.Failure(err) != nil:
@@ -125,6 +127,9 @@ func (s *Server) attemptFailed(a gateway.RetryAttempt, err error, n int, decisio
 		action = "exclude"
 	}
 	attrs := []slog.Attr{slog.String("decision", action)}
+	if code := attemptErrorCode(err); code != "" {
+		attrs = append(attrs, slog.String("code", code))
+	}
 	if c, ok := a.Context.Value(usageContextKey{}).(*usageCapture); ok && c.attempts > 0 {
 		n = c.attempts
 		if c.attemptDurationMS != nil {
@@ -141,4 +146,28 @@ func (s *Server) logCooldown(ctx context.Context, event string, src eventSource,
 	if until > 0 {
 		s.failureEvent(ctx, event, src, requestAttempts(ctx), err, slog.Int64("cooldown_until", until))
 	}
+}
+
+// attemptErrorCode never derives a code from arbitrary error text.
+func attemptErrorCode(err error) string {
+	var external *provider.Error
+	var native *codearts.UpstreamError
+	var code string
+	switch {
+	case errors.As(err, &external):
+		code = external.Code
+	case errors.As(err, &native):
+		code = native.LogCode()
+	}
+	if len(code) == 0 || len(code) > 64 {
+		return ""
+	}
+	for _, c := range code {
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '_', c == '.', c == ':', c == '-':
+		default:
+			return ""
+		}
+	}
+	return code
 }
