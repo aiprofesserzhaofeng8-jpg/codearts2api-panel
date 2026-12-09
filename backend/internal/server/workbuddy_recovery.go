@@ -26,14 +26,18 @@ func (s *Server) runAccountAttempt(ctx context.Context, acct *accounts.Account, 
 }
 
 type accountRecovery struct {
-	s     *Server
-	acct  *accounts.Account
-	model string
-	fn    func(context.Context, *accounts.Account) error
+	failed error
+	s      *Server
+	acct   *accounts.Account
+	model  string
+	fn     func(context.Context, *accounts.Account) error
 }
 
-func (a *accountRecovery) Run(ctx context.Context) error       { return a.fn(ctx, a.acct) }
-func (*accountRecovery) Finish(ctx context.Context, err error) { finishAttempt(ctx, err) }
+func (a *accountRecovery) Run(ctx context.Context) error { return a.fn(ctx, a.acct) }
+func (a *accountRecovery) Finish(ctx context.Context, err error) {
+	a.failed = err
+	finishAttempt(ctx, err)
+}
 func (a *accountRecovery) CanRecover(ctx context.Context, err error) bool {
 	return canRecoverWorkBuddy(ctx, a.acct, err)
 }
@@ -45,6 +49,7 @@ func (a *accountRecovery) AdmitRecovery(ctx context.Context) (bool, error) {
 	if err := a.s.checkRequestBudget(ctx, a.model); err != nil {
 		return false, err
 	}
+	a.s.attemptFailed(gateway.RetryAttempt{Account: a.acct, Model: a.model, Context: ctx}, a.failed, c.attempts, gateway.RetryDecision{Backoff: true})
 	return true, nil
 }
 

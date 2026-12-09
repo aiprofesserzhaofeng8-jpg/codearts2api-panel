@@ -35,7 +35,7 @@ func (s *Server) withAccountRetry(ctx context.Context, timeout time.Duration, fn
 		unavailable = config.ModelFailure(503, "model_sources_unavailable", "此统一模型暂无可调度账号，请检查来源与账号状态")
 	}
 	driver := &accountRetryDriver{s: s, fn: fn, session: session, model: model, plan: plan}
-	account, err := gateway.RunAccountRetry(ctx, gateway.RetryOptions{Attempts: attempts, Timeout: timeout, Unavailable: unavailable, Wait: waitRetry}, driver)
+	account, err := gateway.RunAccountRetry(ctx, gateway.RetryOptions{AttemptFailed: s.attemptFailed, Attempts: attempts, Timeout: timeout, Unavailable: unavailable, Wait: waitRetry}, driver)
 	if err != nil && len(driver.rateDeadlines) > 0 && apierr.From(err).Status == 429 {
 		now := time.Now().Unix()
 		var earliest int64
@@ -159,7 +159,8 @@ func (d *accountRetryDriver) Failed(a gateway.RetryAttempt, err error) gateway.R
 		return gateway.RetryDecision{Backoff: true, Exclude: d.plan != nil && d.plan.Selection.ID != ""}
 	}
 	if codearts.IsCreditExhausted(err) {
-		d.s.Store.CooldownAccount(a.Account.ID, "CodeArts 积分耗尽", d.s.Store.Settings().Pool.BreakerCooldownSec)
+		until := d.s.Store.CooldownAccount(a.Account.ID, "CodeArts 积分耗尽", d.s.Store.Settings().Pool.BreakerCooldownSec)
+		d.s.logCooldown(a.Context, "account_cooldown", eventSource{a.Account.ProviderID(), a.Account.ID, a.Model}, err, until)
 		d.s.persist()
 		return gateway.RetryDecision{Exclude: true}
 	}
@@ -169,7 +170,8 @@ func (d *accountRetryDriver) Failed(a gateway.RetryAttempt, err error) gateway.R
 		if limited {
 			d.rateDeadlines = append(d.rateDeadlines, native.RetryAt)
 		}
-		d.s.Store.MarkModelFailure(a.Account.ID, a.Model, "上游限流或暂时不可用", 0, native.RetryAt, limited)
+		until := d.s.Store.MarkModelFailure(a.Account.ID, a.Model, "上游限流或暂时不可用", 0, native.RetryAt, limited)
+		d.s.logCooldown(a.Context, "model_cooldown", eventSource{a.Account.ProviderID(), a.Account.ID, a.Model}, err, until)
 		d.s.persist()
 		return gateway.RetryDecision{Exclude: true}
 	}
@@ -179,24 +181,29 @@ func (d *accountRetryDriver) Failed(a gateway.RetryAttempt, err error) gateway.R
 			cooldown = min(cooldown, 5)
 		}
 		if a.Model == "" {
-			d.s.Store.CooldownAccount(a.Account.ID, "上游限流或暂时不可用", cooldown)
+			until := d.s.Store.CooldownAccount(a.Account.ID, "上游限流或暂时不可用", cooldown)
+			d.s.logCooldown(a.Context, "account_cooldown", eventSource{a.Account.ProviderID(), a.Account.ID, a.Model}, err, until)
 		} else {
-			d.s.Store.MarkModelResult(a.Account.ID, a.Model, false, "上游限流或暂时不可用", cooldown)
+			until := d.s.Store.MarkModelResult(a.Account.ID, a.Model, false, "上游限流或暂时不可用", cooldown)
+			d.s.logCooldown(a.Context, "model_cooldown", eventSource{a.Account.ProviderID(), a.Account.ID, a.Model}, err, until)
 		}
 		d.s.persist()
 		return gateway.RetryDecision{Backoff: true}
 	}
 	if a.Model != "" && modelUnavailable(err) {
-		d.s.Store.MarkModelResult(a.Account.ID, a.Model, false, "上游模型暂不可用", d.s.Store.Settings().Pool.BreakerCooldownSec)
+		until := d.s.Store.MarkModelResult(a.Account.ID, a.Model, false, "上游模型暂不可用", d.s.Store.Settings().Pool.BreakerCooldownSec)
+		d.s.logCooldown(a.Context, "model_cooldown", eventSource{a.Account.ProviderID(), a.Account.ID, a.Model}, err, until)
 		d.s.persist()
 		return gateway.RetryDecision{Exclude: true}
 	}
 	if codearts.IsClientRequestError(err) {
 		return gateway.RetryDecision{Stop: true}
 	}
-	d.s.Store.MarkAccountResult(a.Account.ID, false, err.Error())
+	until := d.s.Store.MarkAccountResultUntil(a.Account.ID, false, err.Error())
+	d.s.logCooldown(a.Context, "account_cooldown", eventSource{a.Account.ProviderID(), a.Account.ID, a.Model}, err, until)
 	if codearts.IsCredentialsError(err) {
-		d.s.Store.CooldownAccount(a.Account.ID, "凭据失效，请重新登录", d.s.Store.Settings().Pool.BreakerCooldownSec)
+		until := d.s.Store.CooldownAccount(a.Account.ID, "凭据失效，请重新登录", d.s.Store.Settings().Pool.BreakerCooldownSec)
+		d.s.logCooldown(a.Context, "account_cooldown", eventSource{a.Account.ProviderID(), a.Account.ID, a.Model}, err, until)
 	}
 	d.s.persist()
 	return gateway.RetryDecision{Exclude: true}

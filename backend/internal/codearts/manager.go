@@ -39,8 +39,9 @@ func DefaultResolveOptions() ResolveOptions {
 //  2. 网关本地缓存的会话（IDE 关闭后仍可继续用）
 //  3. 用 refresh_token 自行续期（DPoP + PKCE verifier）
 type Manager struct {
-	Egress *egress.Pool
-	Client *Client
+	RefreshFailed func(context.Context, string, string, error)
+	Egress        *egress.Pool
+	Client        *Client
 	// One business runtime owns the existing mutexes, cache and publication hooks.
 	// Native credentials, IDE access, refresh and comparison remain in this package.
 	accounts.CredentialRuntime[*Session]
@@ -135,6 +136,9 @@ func (m *Manager) resolve(ctx context.Context, acct *Account, opt ResolveOptions
 	m.logf("账号 %s 凭据已过期，尝试用 refresh_token 续期", acct.DisplayName())
 	res, err := m.Client.Refresh(ctx, fresh)
 	if err != nil {
+		if m.RefreshFailed != nil {
+			m.RefreshFailed(ctx, acct.ProviderID(), acct.ID, err)
+		}
 		if failure := egress.Failure(err); failure != nil {
 			return nil, failure
 		}

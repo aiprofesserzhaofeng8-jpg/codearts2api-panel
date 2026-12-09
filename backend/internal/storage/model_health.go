@@ -11,26 +11,26 @@ type ModelHealth struct {
 	LastError      string `json:"last_error,omitempty"`
 }
 
-func (s *Store) MarkModelResult(id, model string, ok bool, reason string, cooldown int) {
-	s.markModelResult(id, model, ok, reason, cooldown, 0, false, false)
+func (s *Store) MarkModelResult(id, model string, ok bool, reason string, cooldown int) int64 {
+	return s.markModelResult(id, model, ok, reason, cooldown, 0, false, false)
 }
 
 func (s *Store) MarkModelRateLimited(id, model, reason string, cooldown int) {
 	s.markModelResult(id, model, false, reason, cooldown, 0, true, false)
 }
 
-func (s *Store) MarkModelStreamCooldown(id, model, reason string, cooldown int) {
-	s.markModelResult(id, model, false, reason, cooldown, 0, false, true)
+func (s *Store) MarkModelStreamCooldown(id, model, reason string, cooldown int) int64 {
+	return s.markModelResult(id, model, false, reason, cooldown, 0, false, true)
 }
 
 // MarkModelFailure applies the upstream deadline against the scheduling clock.
-func (s *Store) MarkModelFailure(id, model, reason string, fallback int, retryAt int64, rateLimited bool) {
-	s.markModelResult(id, model, false, reason, fallback, retryAt, rateLimited, false)
+func (s *Store) MarkModelFailure(id, model, reason string, fallback int, retryAt int64, rateLimited bool) int64 {
+	return s.markModelResult(id, model, false, reason, fallback, retryAt, rateLimited, false)
 }
 
-func (s *Store) markModelResult(id, model string, ok bool, reason string, cooldown int, retryAt int64, limited, stream bool) {
+func (s *Store) markModelResult(id, model string, ok bool, reason string, cooldown int, retryAt int64, limited, stream bool) int64 {
 	if model == "" {
-		return
+		return 0
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -42,7 +42,7 @@ func (s *Store) markModelResult(id, model string, ok bool, reason string, cooldo
 		}
 	}
 	if !found {
-		return
+		return 0
 	}
 	if s.st.ModelHealth == nil {
 		s.st.ModelHealth = map[string]map[string]ModelHealth{}
@@ -52,9 +52,10 @@ func (s *Store) markModelResult(id, model string, ok bool, reason string, cooldo
 	}
 	models := s.st.ModelHealth[id]
 	if _, exists := models[model]; !exists && len(models) >= 256 {
-		return
+		return 0
 	}
 	v := models[model]
+	oldUntil := v.CooldownUntil
 	v.UpdatedAt = s.poolNow().Unix()
 	if ok {
 		v.StreamCooldown = false
@@ -75,6 +76,10 @@ func (s *Store) markModelResult(id, model string, ok bool, reason string, cooldo
 		}
 	}
 	models[model] = v
+	if v.CooldownUntil > oldUntil {
+		return v.CooldownUntil
+	}
+	return 0
 }
 func (s *Store) ModelHealthSnapshot() map[string]map[string]ModelHealth {
 	s.mu.RLock()

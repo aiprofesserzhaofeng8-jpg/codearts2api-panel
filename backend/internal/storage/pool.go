@@ -292,9 +292,9 @@ func (s *Store) SetAccountPaused(id string, paused bool) bool {
 	return false
 }
 
-func (s *Store) CooldownAccount(id, reason string, seconds int) {
+func (s *Store) CooldownAccount(id, reason string, seconds int) int64 {
 	if seconds <= 0 {
-		return
+		return 0
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -302,9 +302,10 @@ func (s *Store) CooldownAccount(id, reason string, seconds int) {
 	for _, a := range s.st.Accounts {
 		if a.ID == id && until > a.CooldownUntil {
 			a.CooldownUntil, a.CooldownReason = until, reason
-			return
+			return until
 		}
 	}
+	return 0
 }
 
 type PoolAccountState struct {

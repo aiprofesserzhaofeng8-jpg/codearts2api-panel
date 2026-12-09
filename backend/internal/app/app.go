@@ -5,6 +5,8 @@ package app
 import (
 	"fmt"
 	"log"
+	"log/slog"
+	"os"
 	"time"
 
 	"codearts2api/internal/access"
@@ -27,6 +29,19 @@ import (
 )
 
 func Build(st *storage.Store) (*server.Server, error) {
+	return BuildWithLogFormat(st, "text")
+}
+
+func BuildWithLogFormat(st *storage.Store, format string) (*server.Server, error) {
+	var handler slog.Handler
+	switch format {
+	case "text":
+		handler = slog.NewTextHandler(os.Stderr, nil)
+	case "json":
+		handler = slog.NewJSONHandler(os.Stderr, nil)
+	default:
+		return nil, fmt.Errorf("log-format must be text or json")
+	}
 	if st == nil {
 		return nil, fmt.Errorf("application store is required")
 	}
@@ -54,7 +69,7 @@ func Build(st *storage.Store) (*server.Server, error) {
 	credits := &accounts.Credits{}
 	users := access.NewUsers(st, func() string { return st.Settings().AdminPassword }, func() string { return st.Settings().AdminEmail })
 	catalogRuntime := catalog.NewRuntime(st, models, server.FetchPublicModelReferences)
-	return server.New(st, server.Dependencies{Egress: pool,
+	return server.New(st, server.Dependencies{Logger: slog.New(handler), Egress: pool,
 		UnifiedModels: catalog.NewManagement(st, models, modelPolicies),
 		Users:         users,
 		Identity:      access.NewIdentity(st, users, &identitytransport.Client{}),

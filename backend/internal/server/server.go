@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"log/slog"
 	"math"
 	"net/http"
 	"net/url"
@@ -36,6 +37,7 @@ import (
 
 // Server 是网关 HTTP 服务。
 type Server struct {
+	Logger              *slog.Logger
 	Egress              *egress.Pool
 	proxyTests          proxyTestResults
 	modelSyncLocks      accounts.OperationLocks
@@ -77,6 +79,7 @@ type Server struct {
 
 // Dependencies contains upstream services assembled by internal/app.
 type Dependencies struct {
+	Logger              *slog.Logger
 	Egress              *egress.Pool
 	UnifiedModels       *catalog.Management
 	Identity            *access.Identity
@@ -109,10 +112,16 @@ type Dependencies struct {
 
 // New constructs HTTP runtime state using the supplied application services.
 func New(st *storage.Store, deps Dependencies) *Server {
-	s := &Server{Egress: deps.Egress, Admission: deps.Admission, Pricing: deps.Pricing, Welfare: deps.Welfare, Growth: deps.Growth, Credits: deps.Credits, Rewards: deps.Rewards, Catalog: deps.Catalog, Configuration: deps.Configuration, AccessManagement: deps.AccessManagement, AccountManagement: deps.AccountManagement, AccountProbes: deps.AccountProbes, ModelPolicies: deps.ModelPolicies, Routing: deps.Routing, BrowserLogins: deps.BrowserLogins, ProviderLogins: deps.ProviderLogins, ProviderCredentials: deps.ProviderCredentials, Store: st, Up: deps.Up, Cred: deps.Cred, Logins: deps.Logins,
+	s := &Server{Logger: deps.Logger, Egress: deps.Egress, Admission: deps.Admission, Pricing: deps.Pricing, Welfare: deps.Welfare, Growth: deps.Growth, Credits: deps.Credits, Rewards: deps.Rewards, Catalog: deps.Catalog, Configuration: deps.Configuration, AccessManagement: deps.AccessManagement, AccountManagement: deps.AccountManagement, AccountProbes: deps.AccountProbes, ModelPolicies: deps.ModelPolicies, Routing: deps.Routing, BrowserLogins: deps.BrowserLogins, ProviderLogins: deps.ProviderLogins, ProviderCredentials: deps.ProviderCredentials, Store: st, Up: deps.Up, Cred: deps.Cred, Logins: deps.Logins,
 		Users: deps.Users, Identity: deps.Identity, UnifiedModels: deps.UnifiedModels,
 		CodeArts: deps.CodeArts, Completions: deps.Completions,
 		Providers: deps.Providers, Reg: deps.Reg, Search: deps.Search}
+	if s.ProviderCredentials != nil {
+		s.ProviderCredentials.RefreshFailed = s.credentialRefreshFailed
+	}
+	if s.Cred != nil {
+		s.Cred.RefreshFailed = s.credentialRefreshFailed
+	}
 	s.Limits = ratelimit.New(rateLimitConfig(st.Settings()), nil)
 	return s
 }
