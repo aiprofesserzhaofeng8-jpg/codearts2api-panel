@@ -22,8 +22,8 @@
   },
   "adapted_source_files": {
     "responses_stream_event_wire.go": {
-      "sha256": "7685e3db0d45b863b72b82a1f9c984c9e9471543631fca523f974beeae788cf2",
-      "reason": "Preserve optional Gemini extra_content and Cline reasoning_details; see UPSTREAM.md and local regression tests."
+      "sha256": "4d4248997157af77174d4d0d7d67bca72b28dbcff5c7e71ebd27f977e9cbdefa",
+      "reason": "Preserve optional Gemini extra_content and Cline reasoning_details; see UPSTREAM.md and local regression tests. Emit nonempty raw reasoning_details on streamed reasoning items."
     },
     "chatcompletions_responses_bridge.go": {
       "sha256": "39e1b5ff1655100e19a0e8569aad45d9e72e55da243997b0d152430cc79123b7",

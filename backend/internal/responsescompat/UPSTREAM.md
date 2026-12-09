@@ -141,3 +141,10 @@ announcing an item. At stream end it assigns a missing call ID once. Output
 indices are assigned at announcement and terminal items retain their IDs and
 order. Reserved but unfilled slots are omitted. The existing reasoning-only
 text fallback remains covered by the regression test.
+
+## Refusal and streamed reasoning_details (2026-12-09)
+
+The local `responsesItemWire` includes nonempty `reasoning_details` on streamed
+reasoning items. Each array element retains its raw JSON numbers and key order.
+`response.completed` already serializes the typed `ResponsesResponse.Output`
+directly. Both wire paths omit the field when the array is empty.

@@ -180,6 +180,9 @@ func responsesItemWire(item *ResponsesOutput) map[string]any {
 		m["content"] = messageContentWire(item.Content)
 	case "reasoning":
 		m["summary"] = reasoningSummaryWire(item.Summary)
+		if len(item.ReasoningDetails) > 0 {
+			m["reasoning_details"] = item.ReasoningDetails
+		}
 		if item.EncryptedContent != "" {
 			m["encrypted_content"] = item.EncryptedContent
 		}

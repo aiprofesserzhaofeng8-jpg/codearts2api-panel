@@ -69,14 +69,9 @@ func TestLocalParallelToolHistory(t *testing.T) {
 			if m.Role != "assistant" || len(m.ToolCalls) != 2 {
 				t.Fatal("assistant lost parallel reasoning history", m)
 			}
-			t.Run("reasoning_details", func(t *testing.T) {
-				if mode == "stream" && len(output[0].ReasoningDetails) == 0 {
-					t.Skip("已知缺陷：response.output_item.done 的 JSON 未保留 reasoning_details")
-				}
-				if string(encodeFixture(t, m.ReasoningDetails)) != opaqueDetails {
-					t.Fatal("reasoning details changed on replay")
-				}
-			})
+			if string(encodeFixture(t, m.ReasoningDetails)) != opaqueDetails {
+				t.Fatal("reasoning details changed on replay")
+			}
 			for i, want := range []struct{ id, name, args, extra string }{{"call-A", "lookup", `{"n":9007199254740993}`, metadataA}, {"call-B", "stat", "{}", metadataB}} {
 				c := m.ToolCalls[i]
 				if c.ID != want.id || c.Function.Name != want.name || c.Function.Arguments != want.args || string(c.ExtraContent) != want.extra {
@@ -87,6 +82,39 @@ func TestLocalParallelToolHistory(t *testing.T) {
 				m := req.Messages[i+1]
 				if m.Role != "tool" || m.ToolCallID != want.id || string(m.Content) != want.text {
 					t.Fatal("result replay", m)
+				}
+			}
+		})
+	}
+}
+
+func TestReasoningDetailsOnTerminalWire(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		details []json.RawMessage
+		want    string
+	}{
+		{"absent", nil, ""},
+		{"empty", []json.RawMessage{}, ""},
+		{"opaque", []json.RawMessage{json.RawMessage(`{"z":9007199254740993,"a":"fixture"}`)}, `[{"z":9007199254740993,"a":"fixture"}]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			item := ResponsesOutput{Type: "reasoning", ID: "rs_fixture", Summary: []ResponsesSummary{}, ReasoningDetails: tc.details}
+			for _, event := range []ResponsesStreamEvent{
+				{Type: "response.output_item.done", Item: &item},
+				{Type: "response.completed", Response: &ResponsesResponse{Output: []ResponsesOutput{item}}},
+			} {
+				var wire struct {
+					Item     map[string]json.RawMessage
+					Response struct{ Output []map[string]json.RawMessage }
+				}
+				decodeFixture(t, string(encodeFixture(t, event)), &wire)
+				fields := wire.Item
+				if event.Response != nil {
+					fields = wire.Response.Output[0]
+				}
+				if got := string(fields["reasoning_details"]); got != tc.want {
+					t.Errorf("%s item %s: reasoning_details = %q, want %q", event.Type, encodeFixture(t, fields), got, tc.want)
 				}
 			}
 		})
