@@ -37,11 +37,12 @@ const StateVersion = 18
 
 // State 是全部持久化状态。
 type State struct {
-	SearchSequence        *uint64       `json:"search_sequence,omitempty"`
-	SearchInstance        string        `json:"search_instance,omitempty"`
-	SearchJournalEnabled  bool          `json:"search_journal_enabled,omitempty"`
-	Egress                ProxyCatalog  `json:"egress"`
-	ExternalSearch        SearchCatalog `json:"external_search"`
+	frozenSearch          *searchCheckpoint // only set when rollback is uncertain
+	SearchSequence        *uint64           `json:"search_sequence,omitempty"`
+	SearchInstance        string            `json:"search_instance,omitempty"`
+	SearchJournalEnabled  bool              `json:"search_journal_enabled,omitempty"`
+	Egress                ProxyCatalog      `json:"egress"`
+	ExternalSearch        SearchCatalog     `json:"external_search"`
 	catalogPartitions     map[string]*catalogPartition
 	accountModelSnapshots map[string]*accounts.ModelSnapshot
 	UnifiedModels         []config.UnifiedModel `json:"unified_models"`
@@ -69,8 +70,10 @@ type State struct {
 
 // Store 是带锁的状态容器。
 type Store struct {
-	searchJournalSize     int64 // guarded by saveMu after startup
-	searchJournalErr      error // protected by saveMu, reset only by startup replay
+	searchBase            searchCheckpoint                       // last main snapshot and first before-value per changed service
+	searchOpen            func(string) (searchAppendFile, error) // fault injection, nil in production
+	searchJournalSize     int64                                  // guarded by saveMu after startup
+	searchJournalErr      error                                  // protected by saveMu, reset only by startup replay
 	searchProxyCooldown   map[string]time.Time
 	searchServiceCooldown map[string]time.Time
 	published             map[string]provider.Model // immutable generation, replaced under mu

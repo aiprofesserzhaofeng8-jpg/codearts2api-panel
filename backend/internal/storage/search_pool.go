@@ -115,6 +115,9 @@ func (s *Store) ReserveSearchAttempt(key, id string, excluded map[string]bool, p
 	defer s.saveMu.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.searchJournalErr != nil {
+		return SearchService{}, nil, ErrUsagePersistence
+	}
 	v, p, err := s.chooseSearchLocked(key, id, excluded, probe)
 	if err != nil || v.Quota == 0 {
 		return v, p, err
@@ -124,9 +127,7 @@ func (s *Store) ReserveSearchAttempt(key, id string, excluded map[string]bool, p
 	now := time.Now().UTC()
 	v.Used = v.UsageAt(now) + 1
 	v.Month = now.Format("2006-01")
-	s.st.ExternalSearch.Services[i] = v
-	if err = s.saveGroupStateLocked(); err != nil {
-		s.st.ExternalSearch.Services[i] = old
+	if err = s.commitSearchCount(i, old, v, "reserve"); err != nil {
 		return SearchService{}, nil, ErrUsagePersistence
 	}
 	return v, p, nil
@@ -141,6 +142,9 @@ func (s *Store) FailSearchAttempt(v SearchService, proxyFailed bool, cooldown ti
 	defer s.saveMu.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.searchJournalErr != nil {
+		return ErrUsagePersistence
+	}
 	if proxyFailed && v.ProxyID != "" {
 		if s.searchProxyCooldown == nil {
 			s.searchProxyCooldown = map[string]time.Time{}
@@ -157,13 +161,13 @@ func (s *Store) FailSearchAttempt(v SearchService, proxyFailed bool, cooldown ti
 	if v.Quota == 0 || i < 0 {
 		return nil
 	}
-	current := &s.st.ExternalSearch.Services[i]
+	current := s.st.ExternalSearch.Services[i]
 	if current.Month != v.Month || current.Used <= 0 {
 		return nil
 	}
-	current.Used--
-	if err := s.saveGroupStateLocked(); err != nil {
-		current.Used++
+	next := current
+	next.Used--
+	if err := s.commitSearchCount(i, current, next, "refund"); err != nil {
 		return ErrUsagePersistence
 	}
 	return nil

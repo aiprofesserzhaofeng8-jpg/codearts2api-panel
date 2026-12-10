@@ -165,5 +165,11 @@ func (s *Store) writeStateFile(encode func(*os.File) error) error {
 			return err
 		}
 	}
-	return os.Rename(tmp, s.path)
+	if err := os.Rename(tmp, s.path); err != nil {
+		return err
+	}
+	if s.searchJournalErr == nil && s.st.SearchSequence != nil {
+		s.searchBase = searchCheckpoint{sequence: *s.st.SearchSequence}
+	}
+	return nil
 }

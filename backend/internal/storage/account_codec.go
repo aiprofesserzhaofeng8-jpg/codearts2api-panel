@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"codearts2api/internal/accounts"
@@ -23,6 +24,15 @@ type accountJSON struct {
 
 // Keep optional observations inside account records for schema-11 readers.
 func (s State) MarshalJSON() ([]byte, error) {
+	if base := s.frozenSearch; base != nil {
+		s.SearchSequence = &base.sequence
+		s.ExternalSearch.Services = slices.Clone(s.ExternalSearch.Services)
+		for i, v := range s.ExternalSearch.Services {
+			if prior, ok := base.before[v.ID]; ok {
+				s.ExternalSearch.Services[i].Month, s.ExternalSearch.Services[i].Used = prior.Month, prior.Used
+			}
+		}
+	}
 	type plain State
 	if len(s.accountModelSnapshots) == 0 && len(s.catalogPartitions) == 0 {
 		return json.Marshal((*plain)(&s))
