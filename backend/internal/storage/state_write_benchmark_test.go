@@ -43,6 +43,10 @@ func syntheticWriteStore(b *testing.B, scale int) *Store {
 			s.st.Logs = append(s.st.Logs, row)
 		}
 	}
+	// Commit the synthetic service catalog before timing its online journal.
+	if err := s.Save(); err != nil {
+		b.Fatal(err)
+	}
 	return s
 }
 

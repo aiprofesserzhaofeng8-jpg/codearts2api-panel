@@ -87,7 +87,8 @@ func TestV1AuthRequiresValidKeyOnceIssued(t *testing.T) {
 func TestHistoricalUngroupedKeyRequiresExplicitAssignment(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state.json")
 	const key = "sk-fixture-historical-unassigned"
-	data, err := json.Marshal(map[string]any{"version": storage.StateVersion, "model_routing_revision": 1, "unified_models": []any{}, "keys": []storage.APIKey{{Name: "legacy", Key: key, Enabled: true}}})
+	// Historical single-file snapshot, before the required search journal.
+	data, err := json.Marshal(map[string]any{"version": 17, "model_routing_revision": 1, "unified_models": []any{}, "keys": []storage.APIKey{{Name: "legacy", Key: key, Enabled: true}}})
 	if err != nil {
 		t.Fatal(err)
 	}

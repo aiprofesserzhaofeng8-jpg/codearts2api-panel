@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -81,6 +82,7 @@ func openState(path string, allowMigration bool) (*Store, error) {
 	}
 	s := &Store{path: path, st: &State{Settings: DefaultSettings()}}
 	migrated := false
+	var intent string
 	raw, err := os.ReadFile(path)
 	switch {
 	case err == nil:
@@ -100,11 +102,24 @@ func openState(path string, allowMigration bool) (*Store, error) {
 			return nil, fmt.Errorf("用户权益配置无效: %w", err)
 		}
 		s.applyDefaults()
+		var checkpoint uint64
+		if s.st.SearchSequence != nil {
+			checkpoint = *s.st.SearchSequence
+		}
+		intent, err = s.openSearchJournal(migrated)
+		if err != nil {
+			return nil, err
+		}
+		s.searchBase.sequence = checkpoint
 		s.usageBaseReady = true
 		// 收紧已存在状态文件的权限：里面是 STS 凭据与 refresh_token。
 		// 旧版本或手工拷贝来的文件可能是 0644，这里纠正一次（Windows 上只影响只读属性）。
 		_ = os.Chmod(path, 0o600)
 	case errors.Is(err, os.ErrNotExist):
+		if err := checkSearchArtifactsAbsent(path); err != nil {
+			return nil, err
+		}
+		s.enableSearchJournal(rand.Text())
 		s.st.Egress.Revision = 1
 		s.st.ExternalSearch.Revision = 1
 		s.st.Version = StateVersion
@@ -123,6 +138,17 @@ func openState(path string, allowMigration bool) (*Store, error) {
 			return nil, err
 		}
 	}
+	if intent != "" {
+		if err := syncUsageDirectory(filepath.Dir(path)); err != nil {
+			return nil, err
+		}
+		if err := os.Remove(path + searchMigrationSuffix); err != nil {
+			return nil, err
+		}
+		if err := syncUsageDirectory(filepath.Dir(path)); err != nil {
+			return nil, err
+		}
+	}
 	s.rebuildPublishedLocked()
 	return s, nil
 }
@@ -138,6 +164,13 @@ func (s *Store) migrate() error {
 	}
 	for s.st.Version < StateVersion {
 		switch s.st.Version {
+		case 17:
+			if s.st.SearchInstance != "" || s.st.SearchSequence != nil || s.st.SearchJournalEnabled {
+				return errors.New("旧主状态已有搜索日志元数据，请恢复配套状态")
+			}
+			// The validated in-memory candidate is published only after the
+			// migration intent and journal have been synchronized by openState.
+			s.st.Version = StateVersion
 		case 16:
 			s.st.Version = 17 // Older binaries must not discard search quotas or proxy bindings.
 		case 15:

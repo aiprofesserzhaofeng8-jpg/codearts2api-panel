@@ -29,7 +29,7 @@ import urllib.request
 
 MAX_BYTES = 8 * 1024**3
 MAX_FILES = 100000
-SIDECARS = ('.usage.jsonl', '.growth.json', '.installed', '.access.json',
+SIDECARS = ('.search.jsonl', '.search-migration', '.usage.jsonl', '.growth.json', '.installed', '.access.json',
             '.admin-recovery.json', '.setup.json')
 
 
@@ -55,6 +55,9 @@ def state_schema(path):
     require(isinstance(value, dict), '主状态必须是 JSON 对象')
     schema = value.get('version', 0)
     require(type(schema) is int and schema >= 0, '主状态版本无效')
+    if schema == 18:
+        journal = Path(str(path) + '.search.jsonl')
+        require(journal.is_file() and not journal.is_symlink(), 'schema 18 缺少配套搜索额度日志')
     return schema
 
 
@@ -599,7 +602,7 @@ def model_migration_copy(binary, source, target, target_schema=11):
             not (target / '.model-migration.pending.json').exists(), '迁移未完整提交')
 
 
-SUPPORTED_SCHEMA_UPGRADES = ((10, 11), (11, 12), (12, 13), (13, 14), (14, 15), (13, 15), (13, 16), (14, 16), (15, 16), (13, 17), (14, 17), (15, 17), (16, 17))
+SUPPORTED_SCHEMA_UPGRADES = ((10, 11), (11, 12), (12, 13), (13, 14), (14, 15), (13, 15), (13, 16), (14, 16), (15, 16), (13, 17), (14, 17), (15, 17), (16, 17), (17, 18))
 
 
 def upgrade(args, *, rollback=False):

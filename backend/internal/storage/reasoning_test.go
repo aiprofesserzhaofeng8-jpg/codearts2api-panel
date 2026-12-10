@@ -12,6 +12,7 @@ func TestReasoningPolicyMigrationAndPersistence(t *testing.T) {
 	s := testPool(t, 1)
 	p := DefaultModelPolicies()["trae/cn/deepseek-v4.1-flash"]
 	// A schema-12 snapshot must migrate without enabling any control policy.
+	s.st.SearchSequence, s.st.SearchInstance, s.st.SearchJournalEnabled = nil, "", false
 	s.st.Version = 12
 	raw, err := json.Marshal(s.st)
 	if err != nil {
@@ -75,6 +76,10 @@ func TestSchema15MigrationPreservesFullAndAbsentPolicies(t *testing.T) {
 		}
 		models = append(models, m)
 	}
+	if err := os.Remove(searchJournalPath(s.path)); err != nil {
+		t.Fatal(err)
+	}
+	s.st.SearchSequence, s.st.SearchInstance, s.st.SearchJournalEnabled = nil, "", false
 	s.st.Version = 15
 	if err := s.Save(); err != nil {
 		t.Fatal(err)
