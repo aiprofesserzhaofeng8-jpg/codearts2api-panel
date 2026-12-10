@@ -143,3 +143,43 @@ fsync 失败可能意味着“字节已经落盘但确认失败”，不能把�
 2. 未决尝试保守占额；无法确认持久化结果时封锁新搜索写入。宁可多算，不得超额。
 3. 第一版不提供 18→17 降级导出，只允许兼容版本回退与向前修复，与用户中心第二批（schema 10）一致。
 4. 不采用固定的 90% 降幅门槛。A3 验收改为：同负载下 p99 有显著改善，并附多轮数据。同步 fsync 仍需持锁，不以单一百分比作为通过条件。
+
+## A1 实施记录
+
+A1 定义了启动时如何判定一组快照和日志可以恢复。生产版本仍以 schema 17 启动。限额搜索的预留和退回继续通过原来的全状态保存提交。本节的 schema 18 文件均在测试临时目录中演练。
+
+### 格式与恢复入口
+
+主快照在原有 `external_search.services` 旁记录 `version: 18`、`search_journal_enabled: true`、非空的 `search_instance` 和必填的 `search_sequence`。序号为 0 表示初始检查点。A1 以独立的 `searchJournalSnapshot` 读取这些字段，保留线上 schema 17 对未知顶层字段的检查。
+
+`state.json.search.jsonl` 是 0600 的 UTF-8 文件，每行以 LF 结束，含换行最多 64 KiB。首行的 `base_sequence` 是压缩时已移除前缀的最后序号，下一条业务记录的序号恰好大 1。以下三行来自跨 UTC 月份预留并退款的测试数据。
+
+```jsonl
+{"format":1,"instance":"fixture-a","base_sequence":0}
+{"format":1,"instance":"fixture-a","sequence":1,"service_id":"服务甲","op":"reserve","before":{"month":"2026-11","used":90},"after":{"month":"2026-12","used":1}}
+{"format":1,"instance":"fixture-a","sequence":2,"service_id":"服务甲","op":"refund","before":{"month":"2026-12","used":1},"after":{"month":"2026-12","used":0}}
+```
+
+`encodeSearchLine` 校验并编码格式头或记录。`decodeSearchHeader` 和 `decodeSearchRecord` 按固定字段集读取，拒绝缺键、重复键、未知键及 null。序号为 uint64，计数为非负 int64，全程使用整数。首次预留允许从空月份、0 份开始。同月预留加一，跨月预留置一，退款只能在同月减一。[格式与重放实现](../../backend/internal/storage/search_journal.go)
+
+`replaySearchJournal(statePath, snapshot, migrationInstance)` 接受启动时尚未发布的快照。先匹配格式头，再验证文件内所有完整记录的序号和代际。对快照检查点之后的记录逐条核对服务及前值，暂存结果。只有整个文件通过检查、断尾修复也同步成功，才一并发布计数和序号。检查点之前的记录可以引用快照中已删除的服务。
+
+### 隔离恢复用例
+
+| 磁盘或中断位置 | 启动结果 | 测试 |
+|---|---|---|
+| 尚未写入、候选变更不合法、失败追加已撤销 | 保留原计数。非法候选无法编码 | `TestSearchJournalCodec`、`TestSearchJournalCrashRecovery/before_write`、`confirmed_rollback` |
+| 短写、末行缺 LF，包括完整 JSON 缺 LF | 截至最后一条完整记录并同步，同步成功才发布 | `TestSearchJournalCrashRecovery/short_write`、`unknown_upstream_refund`、`large_torn_tail` |
+| 修复断尾时截断失败，或截断生效后同步报错 | 恢复返回错误，原计数和检查点继续有效 | `TestSearchJournalTailRepairFailure` |
+| 写入确认报错但留下完整有效记录，或已同步但在出站前崩溃 | 向前应用预留，保守占一份 | `TestSearchJournalCrashRecovery/unconfirmed_sync_complete_bytes`、`synced_before_dispatch_utc_rollover` |
+| 上游结果未知，退款尚未完整提交 | 保留预留 | `TestSearchJournalCrashRecovery/unknown_upstream_refund` |
+| 退款提交后、返回前崩溃 | 减一，重复启动得到相同计数 | `TestSearchJournalCrashRecovery/refund_before_return` |
+| 快照已替换，旧前缀仍在，或已压缩 | 跳过已覆盖序号，仅应用后缀 | `TestSearchJournalCrashRecovery/checkpoint_before_compaction`、`compacted` |
+| 完整行损坏、重复或跳号、代际或前值不符、日志未覆盖检查点、检查点之后引用已删除服务 | 拒绝恢复，保留完整记录和原快照 | `TestSearchJournalRefusesCorruption` |
+| schema 17 主状态和预建日志并存 | 只有独立迁移标记的代际匹配、基线为 0 且仅有完整格式头时允许续迁 | `TestSearchJournalStartup` |
+| schema 18 主状态缺日志或完整格式头，或交给生产 schema 17 的 Open | 拒绝启动或恢复 | `TestSearchJournalStartup`、`TestSearchJournalRefusesCorruption`、`TestSearchJournalProductionSchema` |
+| 主状态缺失且存在搜索日志，包括空文件 | 首次安装判定函数返回错误 | `TestSearchJournalInstallationEvidence` |
+
+用例覆盖精确整数（含超过 2⁵³ 的计数）、非 ASCII 服务 ID 和按磁盘状态重复启动。追加失败用例演练中断后实际可见的字节。运行中如何撤销追加及封锁下一笔搜索属于 A2。[测试源码](../../backend/internal/storage/search_journal_test.go)
+
+A2 接入时，在 `checkInitialFiles` 检查缺失主状态的分支调用 `checkNoSearchJournal(statePath string) error`。它使用 Lstat，任何残留目录项均阻止新安装。启动重放须早于 `openState` 的自动 Save。A2 还须实现独立迁移标记、日志与目录同步、预留及退回的严格提交、未确认撤销时的搜索封锁、随主快照保存的检查点和安全压缩。备份、恢复工具和同负载性能测量按 A3 验收。
