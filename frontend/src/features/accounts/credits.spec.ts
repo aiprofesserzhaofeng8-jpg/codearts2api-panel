@@ -206,3 +206,39 @@ it('retires only the claimed read before its 15-second late reply', async () => 
     expect(cell('b')).toContain('32');
   } finally { vi.useRealTimers(); }
 });
+
+it('keeps the observed balance and time after a failed refresh until the next success', async () => {
+  vi.useFakeTimers();
+  try {
+    fixture.ids = ['a'];
+    const observed = new Date(2026, 11, 10, 9, 37);
+    vi.setSystemTime(observed);
+    fixture.balance!('a', {available:true, remaining:42});
+    vi.setSystemTime(observed.getTime() + 61_000);
+    const failed = ensureCredits();
+    await vi.advanceTimersByTimeAsync(0);
+    ordinary()[0]!.fail(); await failed;
+    const hint = creditCell({id:'a'}).querySelector('.quota-query-error');
+    expect(cell('a')).toContain('42');
+    expect(hint?.textContent).toBe(tr('刷新失败，显示的是 {time} 的值').replace('{time}', '09:37'));
+    expect(hint?.getAttribute('title')).toBe('disconnected');
+    await ensureCredits();
+    expect(ordinary()).toHaveLength(1);
+    vi.advanceTimersByTime(60_001);
+    const next = ensureCredits();
+    await vi.advanceTimersByTimeAsync(0);
+    ordinary()[1]!.reply([row('a',65)]); await next;
+    expect(cell('a')).toContain('65');
+    expect(creditCell({id:'a'}).querySelector('.quota-query-error')).toBeNull();
+  } finally { vi.useRealTimers(); }
+});
+
+it('shows the query error when there has never been a successful balance', async () => {
+  fixture.ids = ['a'];
+  const run = ensureCredits();
+  reads[0]!.reply([missing('a')]); await flushPromises();
+  ordinary()[0]!.reply([{id:'a', ok:false, error:'fixture unavailable'}]);
+  await run;
+  expect(cell('a')).toContain(tr('查询失败'));
+  expect(cell('a')).toContain('fixture unavailable');
+});
