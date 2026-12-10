@@ -76,7 +76,7 @@ func TestSaveLeavesNoTempFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
-		if e.Name() != "state.json" {
+		if e.Name() != "state.json" && e.Name() != "state.json.search.jsonl" {
 			t.Errorf("残留文件: %s", e.Name())
 		}
 	}

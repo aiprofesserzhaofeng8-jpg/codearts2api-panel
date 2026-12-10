@@ -304,25 +304,13 @@ func TestSearchJournalProductionSchema(t *testing.T) {
 	if err = json.Unmarshal(raw, &fields); err != nil {
 		t.Fatal(err)
 	}
-	if string(fields["version"]) != "17" || fields["search_sequence"] != nil || fields["search_instance"] != nil || fields["search_journal_enabled"] != nil {
-		t.Fatal("production wrote journal metadata")
+	if string(fields["version"]) != "18" || string(fields["search_sequence"]) != "0" || string(fields["search_journal_enabled"]) != "true" || !validSearchInstance(s.st.SearchInstance) {
+		t.Fatal("missing recovery fields")
 	}
-	if err = checkNoSearchJournal(path); err != nil {
+	if err = os.Remove(searchJournalPath(path)); err != nil {
 		t.Fatal(err)
 	}
-	fields["version"] = json.RawMessage("18")
-	fields["search_sequence"] = json.RawMessage("0")
-	fields["search_instance"] = json.RawMessage(`"fixture-a"`)
-	fields["search_journal_enabled"] = json.RawMessage("true")
-	raw, err = json.Marshal(fields)
-	if err != nil {
-		t.Fatal(err)
-	}
-	putSearchFile(t, path, string(raw))
-	if _, err := Open(path); err == nil || !strings.Contains(err.Error(), "版本 18 高于本程序支持的 17") {
-		t.Fatalf("version guard: %v", err)
-	}
-	if !bytes.Equal([]byte(readSearchFile(t, path)), raw) {
-		t.Fatal("rejected snapshot overwritten")
+	if _, err = Open(path); err == nil || !bytes.Equal(raw, []byte(readSearchFile(t, path))) {
+		t.Fatal("missing sidecar did not fail closed")
 	}
 }

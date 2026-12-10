@@ -158,5 +158,12 @@ func (s *Store) writeStateFile(encode func(*os.File) error) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
+	// A fresh installation first reaches disk here, after its administrator
+	// transaction has encoded successfully. Opening the setup wizard stays read-only.
+	if s.searchJournalSize == 0 && s.st.SearchJournalEnabled {
+		if err := s.createSearchHeader(); err != nil {
+			return err
+		}
+	}
 	return os.Rename(tmp, s.path)
 }

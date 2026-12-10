@@ -40,6 +40,9 @@ func checkInitialFiles(path string, requireAbsent bool) error {
 	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
+	if err := checkSearchArtifactsAbsent(path); err != nil {
+		return err
+	}
 	for _, suffix := range []string{"", ".installed", ".access.json", ".admin-recovery.json", ".growth.json", ".usage.jsonl"} {
 		if _, err := os.Lstat(path + suffix); err == nil {
 			return fmt.Errorf("检测到已有安装文件，请恢复完整状态后启动: %s", path+suffix)

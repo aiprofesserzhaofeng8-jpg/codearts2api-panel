@@ -33,10 +33,13 @@ type Stats = usage.Stats
 // 0 表示「加版本号之前的历史文件」。对 State 结构做不兼容改动时 +1，
 // 并在 migrate 里补一段从旧版本升级的逻辑。Open 会拒绝读取版本高于
 // 本程序的文件 —— 否则新版本写的字段会被旧程序静默丢弃。
-const StateVersion = 17
+const StateVersion = 18
 
 // State 是全部持久化状态。
 type State struct {
+	SearchSequence        *uint64       `json:"search_sequence,omitempty"`
+	SearchInstance        string        `json:"search_instance,omitempty"`
+	SearchJournalEnabled  bool          `json:"search_journal_enabled,omitempty"`
 	Egress                ProxyCatalog  `json:"egress"`
 	ExternalSearch        SearchCatalog `json:"external_search"`
 	catalogPartitions     map[string]*catalogPartition
@@ -66,6 +69,8 @@ type State struct {
 
 // Store 是带锁的状态容器。
 type Store struct {
+	searchJournalSize     int64 // guarded by saveMu after startup
+	searchJournalErr      error // protected by saveMu, reset only by startup replay
 	searchProxyCooldown   map[string]time.Time
 	searchServiceCooldown map[string]time.Time
 	published             map[string]provider.Model // immutable generation, replaced under mu
