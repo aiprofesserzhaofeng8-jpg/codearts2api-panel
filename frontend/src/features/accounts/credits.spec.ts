@@ -8,6 +8,9 @@ import { t as tr } from '../../i18n';
 import { cancelCreditReads, creditCell, creditClaim, ensureCredits, invalidateCredit,
   mountCredits, pendingCredits, refreshAccountCredit } from './credits';
 
+import { claim } from '../jobs/welfare';
+import { serverState } from '../../shared/read-model';
+
 const fixture = vi.hoisted(() => ({
   balance: undefined as undefined | ((id: string, balance: unknown) => void),
   ids: [] as string[], render: vi.fn(), toast: vi.fn(),
@@ -241,4 +244,76 @@ it('shows the query error when there has never been a successful balance', async
   await run;
   expect(cell('a')).toContain(tr('查询失败'));
   expect(cell('a')).toContain('fixture unavailable');
+});
+
+it('refreshes expired non-targets during claim-all within four concurrent reads', async () => {
+  fixture.ids = ['a', 'b', 'disabled', 'unsupported', 'c', 'd', 'e'];
+  const previous = serverState.data;
+  const accounts = fixture.ids.map((id, i) => ({
+    id, name: id, enabled: i !== 2, daily_claim_supported: i < 3,
+  }));
+  serverState.data = {accounts} as NonNullable<typeof previous>;
+  const now = Date.now();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+  for (const id of fixture.ids) fixture.balance!(id, {available:true, remaining:7});
+  let active = 0, peak = 0, finishWrite!: (response: Response) => void;
+  const read = fetch;
+  vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
+    if (url === '/admin/api/claim') return new Promise<Response>(done => { finishWrite = done; });
+    active++;
+    peak = Math.max(active, peak);
+    try { return await read(url, options); } finally { active--; }
+  });
+  try {
+    const write = claim(null);
+    clock.mockReturnValue(now + 60_001);
+    const auto = ensureCredits();
+    await flushPromises();
+    expect(ordinary().map(r => r.ids[0])).toEqual(fixture.ids.slice(2, 6));
+    ordinary()[0]!.reply([row('disabled', 62)]); await flushPromises();
+    expect(cell('disabled')).toContain('62');
+    expect(ordinary().at(-1)?.ids).toEqual(['e']);
+
+    finishWrite(new Response(JSON.stringify({results: ['a','b'].map(id => ({id, ok:true}))})));
+    await flushPromises();
+    for (const r of ordinary().slice(1)) r.reply([row(r.ids[0]!, 63)]);
+    await auto; await flushPromises();
+    const forced = reads.filter(r => r.fresh);
+    expect(forced.map(r => r.ids[0])).toEqual(['a','b']);
+    for (const r of forced) r.reply([row(r.ids[0]!, 72)]);
+    await write;
+    expect(peak).toBe(4);
+  } finally { clock.mockRestore(); serverState.data = previous; }
+});
+
+it.each([
+  {target: null, refreshing: ['disabled', 'unsupported', 'unknown']},
+  {target: 'disabled', refreshing: ['eligible', 'unsupported', 'unknown']},
+  {target: 'unsupported', refreshing: ['eligible', 'disabled', 'unknown']},
+])('pauses only the applicable claim targets (explicit id: $target)', async ({target, refreshing}) => {
+  const previous = serverState.data;
+  const accounts = [
+    {id:'eligible', enabled:true, daily_claim_supported:true},
+    {id:'disabled', enabled:false, daily_claim_supported:true},
+    {id:'unsupported', enabled:true, daily_claim_supported:false},
+    {id:'unknown', enabled:true},
+  ];
+  fixture.ids = accounts.map(a => a.id);
+  serverState.data = {accounts} as NonNullable<typeof previous>;
+  let complete!: (response: Response) => void;
+  const writeResponse = new Promise<Response>(resolve => { complete = resolve; });
+  const fetchRead = fetch;
+  vi.stubGlobal('fetch', (url: string, options: RequestInit) =>
+    url === '/admin/api/claim' ? writeResponse : fetchRead(url, options));
+  try {
+    const write = claim(target);
+    const auto = ensureCredits();
+    expect(reads[0]!.ids).toEqual(refreshing);
+    reads[0]!.reply(refreshing.map(id => ({
+      ...row(id,10), stale:false, observed_at:new Date().toISOString(),
+    })));
+    await auto;
+    complete(new Response(JSON.stringify({results:[]})));
+    await write;
+  } finally { serverState.data = previous; }
 });
