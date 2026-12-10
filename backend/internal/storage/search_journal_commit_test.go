@@ -199,3 +199,55 @@ func TestSearchJournalConfigurationChanges(t *testing.T) {
 		t.Fatal("revived deleted service")
 	}
 }
+
+type pausedSearchFile struct {
+	*os.File
+	written, resume chan struct{}
+}
+
+func (f *pausedSearchFile) Sync() error {
+	close(f.written)
+	<-f.resume
+	return f.File.Sync()
+}
+func TestSearchCheckpointWaitsForCommit(t *testing.T) {
+	s, id := searchCommitFixture(t, 5)
+	written, resume := make(chan struct{}), make(chan struct{})
+	s.searchOpen = func(path string) (searchAppendFile, error) {
+		f, err := os.OpenFile(path, os.O_RDWR|os.O_APPEND, 0)
+		return &pausedSearchFile{f, written, resume}, err
+	}
+	appendDone, saveDone := make(chan error, 1), make(chan error, 1)
+	go func() { _, _, err := s.ReserveSearchAttempt("", id, nil, true); appendDone <- err }()
+	<-written
+	go func() { saveDone <- s.Save() }()
+	if s.saveMu.TryLock() {
+		s.saveMu.Unlock()
+		t.Fatal("snapshot could pass pending fsync")
+	}
+	close(resume)
+	if err := <-appendDone; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-saveDone; err != nil {
+		t.Fatal(err)
+	}
+	raw := readSearchFile(t, searchJournalPath(s.path))
+	h, err := decodeSearchHeader([]byte(raw))
+	if err != nil || h.Base != 1 || h.Instance != s.st.SearchInstance {
+		t.Fatal("rotation omitted checkpoint", h, err)
+	}
+	s.searchOpen = nil
+	if _, _, err = s.ReserveSearchAttempt("", id, nil, true); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		s, err = Open(s.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if *s.st.SearchSequence != 2 || s.SearchCatalog().Services[0].Used != 2 {
+			t.Fatal("lost suffix")
+		}
+	}
+}

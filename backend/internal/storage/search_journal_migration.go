@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -121,9 +122,20 @@ func (s *Store) openSearchJournal(migrate bool) (string, error) {
 		return "", errors.New("搜索额度迁移标记与主状态不符")
 	}
 	snapshot := searchJournalSnapshot{s.st.Version, s.st.SearchJournalEnabled, s.st.SearchInstance, s.st.SearchSequence, s.st.ExternalSearch}
+	snapshot.Catalog.Services = slices.Clone(snapshot.Catalog.Services)
 	if err := replaySearchJournal(s.path, &snapshot, ""); err != nil {
 		return "", err
 	}
+	for i, v := range snapshot.Catalog.Services {
+		old := s.st.ExternalSearch.Services[i]
+		if old.Used != v.Used || old.Month != v.Month {
+			if s.searchBase.before == nil {
+				s.searchBase.before = map[string]searchCount{}
+			}
+			s.searchBase.before[v.ID] = searchCount{old.Month, old.Used}
+		}
+	}
+	s.st.ExternalSearch.Services = snapshot.Catalog.Services
 	info, err := os.Stat(path)
 	if err != nil {
 		return "", err

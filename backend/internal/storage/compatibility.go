@@ -83,7 +83,6 @@ func openState(path string, allowMigration bool) (*Store, error) {
 	s := &Store{path: path, st: &State{Settings: DefaultSettings()}}
 	migrated := false
 	var intent string
-	var searchReplayed bool
 	raw, err := os.ReadFile(path)
 	switch {
 	case err == nil:
@@ -111,7 +110,6 @@ func openState(path string, allowMigration bool) (*Store, error) {
 		if err != nil {
 			return nil, err
 		}
-		searchReplayed = checkpoint != *s.st.SearchSequence
 		s.searchBase.sequence = checkpoint
 		s.usageBaseReady = true
 		// 收紧已存在状态文件的权限：里面是 STS 凭据与 refresh_token。
@@ -135,7 +133,7 @@ func openState(path string, allowMigration bool) (*Store, error) {
 	if err := s.replayUsageJournal(); err != nil {
 		return nil, fmt.Errorf("恢复用量账本失败: %w", err)
 	}
-	if migrated || searchReplayed || s.st.UsageSequence != checkpoint || s.st.Settings.AdminPassword != "" {
+	if migrated || s.st.UsageSequence != checkpoint || s.st.Settings.AdminPassword != "" {
 		if err := s.Save(); err != nil {
 			return nil, err
 		}

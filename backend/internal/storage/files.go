@@ -34,6 +34,7 @@ func (s *Store) Save() error {
 	logs, history := state.Logs, state.UsageRecords
 	state.Logs, state.UsageRecords = nil, nil
 	meta, err := state.MarshalJSON()
+	searchOffset := s.searchJournalSize
 	sequence, offset := s.st.UsageSequence, s.journalSize
 	s.mu.Unlock()
 	s.journalMu.Unlock()
@@ -49,6 +50,10 @@ func (s *Store) Save() error {
 	if err := syncUsageDirectory(filepath.Dir(s.path)); err != nil {
 		return err
 	}
+	var searchErr error
+	if s.searchJournalErr == nil && state.SearchSequence != nil && searchOffset > 0 {
+		searchErr = s.compactSearchJournal(searchOffset, *state.SearchSequence)
+	}
 	s.journalMu.Lock()
 	defer s.journalMu.Unlock()
 	err = s.compactUsageJournal(offset)
@@ -61,7 +66,10 @@ func (s *Store) Save() error {
 		s.journalErr = nil
 	}
 	s.mu.Unlock()
-	return err
+	if err != nil {
+		return err
+	}
+	return searchErr
 }
 
 // Reuse the schema codec for account credentials and all metadata. The two
