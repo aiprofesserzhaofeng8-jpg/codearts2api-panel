@@ -70,8 +70,8 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
   for(const name of ['Balance A','Balance B','Failure quota fixture']) assert.equal(await row(name).locator('.account-platform-plan').count(),0);
   assert.ok(!(await row('Balance B').innerText()).includes('免费 Token 额度'));
   if(locale==='zh-CN') await row('Kiro quota fixture').locator('[data-column="platform"]').screenshot({path:'artifacts/platform-plan-badges.png',animations:'disabled'});
-  failed=true;await page.locator('#refreshCredits').click();await row('GPT quota fixture').getByText('ChatGPT HTTP 429 fixture',{exact:true}).waitFor();assert.equal(await row('GPT quota fixture').locator('progress').count(),0);
-  failed=false;await page.locator('#refreshCredits').click();await row('GPT quota fixture').locator('[data-quota-window]').first().waitFor();assert.ok(requests>=3);
+  failed=true;await page.locator('#refreshCredits').click();const refreshFailed=row('GPT quota fixture').locator('.quota-query-error[title="ChatGPT HTTP 429 fixture"]');await refreshFailed.waitFor();assert.ok(/刷新失败|Refresh failed/.test(await refreshFailed.textContent()));assert.equal(await row('GPT quota fixture').locator('progress').count(),2);
+  failed=false;await page.locator('#refreshCredits').click();await refreshFailed.waitFor({state:'detached'});await row('GPT quota fixture').locator('[data-quota-window]').first().waitFor();assert.ok(requests>=3);
   fs.mkdirSync('artifacts',{recursive:true});await page.screenshot({path:'artifacts/quota-'+locale+'-desktop.png',fullPage:true});
   await page.setViewportSize({width:390,height:844});await page.locator('#consoleSidebar').waitFor({state:'hidden'});
   const disclosure=row('GPT quota fixture').locator('.account-summary-toggle');

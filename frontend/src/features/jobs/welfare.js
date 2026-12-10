@@ -24,7 +24,10 @@ export function checkin(id) {
 export function claim(id) {
     toast(tr("领取中，请稍候…"));
     const credits = creditClaim();
-    credits.begin(id ? [id] : (serverState.data?.accounts || []).map(a => a.id));
+    // Match the non-explicit targets in jobs.Rewards.Batch (backend/internal/jobs/rewards.go:202).
+    credits.begin(id ? [id] : (serverState.data?.accounts || [])
+        .filter(a => a.enabled === true && a.daily_claim_supported === true)
+        .map(a => a.id));
     return api("/admin/api/claim", { method: "POST", body: id ? { id: id } : {} }).then(function (r) {
         var results = r.results || [];
         var bad = results.filter(function (x) { return !x.ok; });

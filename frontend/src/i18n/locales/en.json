@@ -1,4 +1,5 @@
 {
+  "刷新失败，显示的是 {time} 的值": "Refresh failed. Showing the balance from {time}.",
   "缓存于 {minutes} 分钟前": "Cached {minutes} min ago",
   "冷却至 {time}": "Cooling down until {time}",
   "流式空闲超时（秒）": "Stream idle timeout (seconds)",

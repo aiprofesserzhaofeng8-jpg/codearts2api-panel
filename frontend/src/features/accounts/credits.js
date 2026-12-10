@@ -1,4 +1,4 @@
-import { t as tr } from '../../i18n';
+import { dateLocale, t as tr } from '../../i18n';
 import { appendQuota, balanceLine } from './quota';
 import { cleanup } from '../../shared/lifecycle';
 import { btn, cell, mk, on, pill } from '../../components/controls';
@@ -15,6 +15,12 @@ const snapshots = new Set();
 const claiming = new Map();
 let growthTasks;
 const ttl = 60_000;
+const balanceTime = new Intl.DateTimeFormat(dateLocale, {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
+
+function setBalance(id, credit) {
+    const now = Date.now();
+    balances.set(id, {ok: true, credit, observed: now, loadedAt: now});
+}
 const liveJob = id => jobs.has(id) && !jobs.get(id).controller.signal.aborted;
 
 // The same four slots serve automatic, manual and post-claim reads.
@@ -114,19 +120,33 @@ function schedule(id, force, snapshot) {
                     if (!fresh && job.force) continue;
                     const row = data.accounts?.find(x => x.id === id);
                     if (!row?.ok) throw new Error(row?.error || tr('查询结果未确认'));
-                    balances.set(id, {ok: true, credit: row.credit, loadedAt: Date.now()});
+                    setBalance(id, row.credit);
                     renderAccountCredit(id);
                     return true;
                 }
             });
         } catch (error) {
             if (!current() || isAbortError(error)) return;
-            balances.set(id, {ok: false, error: error.message, loadedAt: Date.now()});
+            const old = balances.get(id);
+            const loadedAt = Date.now();
+            balances.set(id, old?.ok
+                ? {...old, loadedAt, refreshError: {message: error.message, at: loadedAt}}
+                : {ok: false, error: error.message, loadedAt});
             renderAccountCredit(id);
             return error;
         }
     }
-    job.done = read().finally(() => { if (jobs.get(id) === job) jobs.delete(id); });
+    // A job waiting on a shared snapshot can retire without cancelling its peers.
+    // The slot itself stays occupied until the underlying request settles.
+    let retire;
+    const retired = new Promise(resolve => {
+        retire = () => resolve();
+        job.controller.signal.addEventListener('abort', retire, {once: true});
+    });
+    job.done = Promise.race([read(), retired]).finally(() => {
+        job.controller.signal.removeEventListener('abort', retire);
+        if (jobs.get(id) === job) jobs.delete(id);
+    });
     jobs.set(id, job);
     return job;
 }
@@ -187,6 +207,7 @@ export function creditClaim() {
         const affected = [...new Set(ids)].filter(id => claiming.get(id) === token);
         for (const id of affected) {
             generations.set(id, generation(id) + 1);
+            jobs.get(id)?.controller.abort();
             const old = balances.get(id);
             if (old) old.loadedAt = 0;
         }
@@ -212,7 +233,12 @@ export function creditCell(a) {
     const c = cell("", "cell-stack");
     appendCredit(c, a);
     const state = balances.get(a.id);
-    if (state?.stale) {
+    if (state?.refreshError) {
+        const time = balanceTime.format(state.credit?.updated_at > 0 ? state.credit.updated_at * 1000 : state.observed);
+        const hint = mk('span', 'sub quota-query-error', tr('刷新失败，显示的是 {time} 的值').replace('{time}', time));
+        hint.title = state.refreshError.message;
+        c.appendChild(hint);
+    } else if (state?.stale) {
         const minutes = Math.max(1, Math.floor((Date.now() - state.observed) / ttl));
         const label = tr('缓存于 {minutes} 分钟前').replace('{minutes}', String(minutes));
         c.appendChild(mk('span', 'sub quota-updated', label));
@@ -234,7 +260,7 @@ function appendCredit(c, a) {
         return;
     }
     var info = st.credit || {};
-    if (appendQuota(c, info, Date.now() / 1000, a.provider, !st.stale)) return;
+    if (appendQuota(c, info, Date.now() / 1000, a.provider, !st.stale && !st.refreshError)) return;
     if (!info.available) {
         var accessDenied = a.status === "error" && String(a.last_err || "").indexOf("TM.00001005") >= 0;
         var none = mk("span", "muted", accessDenied ? tr("需开通码道权限") : (info.is_token_package ? tr("Token 套餐") : tr("额度未返回")));
@@ -276,7 +302,7 @@ export function mountCredits() {
     });
     growthTasks = createGrowth({ api, mk, btn, pill, onBalance(id, balance) {
         generations.set(id, generation(id) + 1);
-        balances.set(id, {ok: true, credit: balance, loadedAt: Date.now()});
+        setBalance(id, balance);
         renderAccountCredit(id);
     } });
     on('#refreshCredits', () => readPage(pageIDs(), true));
