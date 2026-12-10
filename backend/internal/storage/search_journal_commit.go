@@ -12,11 +12,15 @@ type searchCheckpoint struct {
 }
 
 type searchAppendFile interface {
-	io.Writer
+	io.WriterAt
 	Stat() (os.FileInfo, error)
 	Truncate(int64) error
 	Sync() error
 	Close() error
+}
+
+func openSearchAppendFile(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_RDWR, 0)
 }
 
 func (s *Store) freezeSearch(err error) error {
@@ -42,7 +46,7 @@ func (s *Store) commitSearchCount(i int, old, next SearchService, op string) err
 	if s.searchOpen != nil {
 		f, err = s.searchOpen(path)
 	} else {
-		f, err = os.OpenFile(path, os.O_RDWR|os.O_APPEND, 0)
+		f, err = openSearchAppendFile(path)
 	}
 	if err != nil {
 		return err
@@ -55,7 +59,7 @@ func (s *Store) commitSearchCount(i int, old, next SearchService, op string) err
 	if !info.Mode().IsRegular() || info.Size() != s.searchJournalSize {
 		return s.freezeSearch(errors.New("搜索额度日志长度已变更"))
 	}
-	n, err := f.Write(line)
+	n, err := f.WriteAt(line, s.searchJournalSize)
 	if err == nil && n != len(line) {
 		err = io.ErrShortWrite
 	}

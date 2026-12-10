@@ -17,11 +17,11 @@ type faultSearchFile struct {
 	syncs int
 }
 
-func (f *faultSearchFile) Write(p []byte) (int, error) {
+func (f *faultSearchFile) WriteAt(p []byte, off int64) (int, error) {
 	if f.point == "short_write" {
-		return f.File.Write(p[:len(p)/2])
+		return f.File.WriteAt(p[:len(p)/2], off)
 	}
-	return f.File.Write(p)
+	return f.File.WriteAt(p, off)
 }
 func (f *faultSearchFile) Sync() error {
 	f.syncs++
@@ -61,6 +61,34 @@ func searchCommitFixture(t *testing.T, quota int64) (*Store, string) {
 	return s, "s"
 }
 
+// Windows append-only handles lack the write permission needed by Truncate.
+// Exercise rollback on the very handle used to write a complete journal line.
+func TestSearchAppendHandleCanRollback(t *testing.T) {
+	s, id := searchCommitFixture(t, 10)
+	path := searchJournalPath(s.path)
+	before := readSearchFile(t, path)
+	size := int64(len(before))
+	f, err := openSearchAppendFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+
+	line, err := encodeSearchLine(searchJournalRecord{searchJournalFormat, s.st.SearchInstance, 1, id, "reserve", searchCount{}, searchCount{"2026-12", 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := f.WriteAt(line, size); err != nil || n != len(line) {
+		t.Fatalf("write at %d: wrote %d/%d bytes, err=%v", size, n, len(line), err)
+	}
+	if err := f.Truncate(size); err != nil {
+		t.Fatal(err)
+	}
+	if got := readSearchFile(t, path); got != before {
+		t.Fatalf("rollback did not restore original journal (got %d bytes, want %d)", len(got), size)
+	}
+}
+
 func TestSearchCommitFaults(t *testing.T) {
 	for _, op := range []string{"reserve", "refund"} {
 		for _, point := range []string{"before_append", "short_write", "sync_error", "synced_crash", "undo_truncate", "undo_sync"} {
@@ -76,7 +104,7 @@ func TestSearchCommitFaults(t *testing.T) {
 					if point == "before_append" {
 						return nil, errInjectedSearch
 					}
-					f, err := os.OpenFile(path, os.O_RDWR|os.O_APPEND, 0)
+					f, err := openSearchAppendFile(path)
 					return &faultSearchFile{File: f, point: point}, err
 				}
 				outbound := 0
@@ -214,7 +242,7 @@ func TestSearchCheckpointWaitsForCommit(t *testing.T) {
 	s, id := searchCommitFixture(t, 5)
 	written, resume := make(chan struct{}), make(chan struct{})
 	s.searchOpen = func(path string) (searchAppendFile, error) {
-		f, err := os.OpenFile(path, os.O_RDWR|os.O_APPEND, 0)
+		f, err := openSearchAppendFile(path)
 		return &pausedSearchFile{f, written, resume}, err
 	}
 	appendDone, saveDone := make(chan error, 1), make(chan error, 1)
