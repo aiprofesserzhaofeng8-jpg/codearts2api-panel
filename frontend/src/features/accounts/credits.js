@@ -126,7 +126,17 @@ function schedule(id, force, snapshot) {
             return error;
         }
     }
-    job.done = read().finally(() => { if (jobs.get(id) === job) jobs.delete(id); });
+    // A job waiting on a shared snapshot can retire without cancelling its peers.
+    // The slot itself stays occupied until the underlying request settles.
+    let retire;
+    const retired = new Promise(resolve => {
+        retire = () => resolve();
+        job.controller.signal.addEventListener('abort', retire, {once: true});
+    });
+    job.done = Promise.race([read(), retired]).finally(() => {
+        job.controller.signal.removeEventListener('abort', retire);
+        if (jobs.get(id) === job) jobs.delete(id);
+    });
     jobs.set(id, job);
     return job;
 }
@@ -187,6 +197,7 @@ export function creditClaim() {
         const affected = [...new Set(ids)].filter(id => claiming.get(id) === token);
         for (const id of affected) {
             generations.set(id, generation(id) + 1);
+            jobs.get(id)?.controller.abort();
             const old = balances.get(id);
             if (old) old.loadedAt = 0;
         }

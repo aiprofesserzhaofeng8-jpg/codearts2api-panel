@@ -181,3 +181,28 @@ it('coalesces a forced refresh joining an ordinary read, including the failure t
   reads[2]!.fail(); await run; await flushPromises();
   expect(fixture.toast).toHaveBeenCalledTimes(1);
 });
+
+it('retires only the claimed read before its 15-second late reply', async () => {
+  vi.useFakeTimers();
+  try {
+    const run = ensureCredits();
+    reads[0]!.reply(fixture.ids.map(missing));
+    await vi.advanceTimersByTimeAsync(0);
+    const [old, other] = ordinary();
+    setTimeout(() => old!.reply([row('a', 999)]), 15_000);
+    const claim = creditClaim(); claim.begin(['a']);
+    const finish = claim.finish(['a']);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(old!.signal.aborted).toBe(true);
+    expect(other!.signal.aborted).toBe(false);
+    const fresh = reads.find(r => r.fresh);
+    expect(fresh?.ids).toEqual(['a']);
+    fresh!.reply([row('a', 71)]);
+    await finish;
+    other!.reply([row('b', 32)]); await run;
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(cell('a')).toContain('71');
+    expect(cell('a')).not.toContain('999');
+    expect(cell('b')).toContain('32');
+  } finally { vi.useRealTimers(); }
+});
