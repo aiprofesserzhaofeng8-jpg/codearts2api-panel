@@ -35,7 +35,7 @@ for(const locale of ['zh-CN','en-US']){
   await page.screenshot({path:`artifacts/onboarding-${locale}-${width}-${theme}.png`});
  }
  await page.setViewportSize({width:1280,height:1000});
- await page.locator('#accountPlatformsMore').click();assert.equal(await page.locator('[data-account-platform]:visible').count(),22);
+ await page.locator('#accountPlatformsMore').click();assert.equal(await page.locator('[data-account-platform]:visible').count(),23);
  assert.equal(await page.locator('#accountPlatformsMore').getAttribute('aria-expanded'),'true');
  const grid=await page.locator('[data-account-platform]:visible').evaluateAll(es=>es.map(e=>({x:e.getBoundingClientRect().x,y:e.getBoundingClientRect().y})));
  assert.equal(new Set(grid.map(p=>p.y)).size,6);

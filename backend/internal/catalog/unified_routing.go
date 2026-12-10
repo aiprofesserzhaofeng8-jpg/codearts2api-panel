@@ -112,7 +112,7 @@ func mayForwardImage(m provider.Model) bool {
 	case provider.CodeArts, provider.WorkBuddy, provider.Kiro, provider.Qoder, provider.TeleAgent,
 		provider.MobileClaw, provider.ChatGPT, provider.Claude, provider.Grok, provider.Bedrock,
 		provider.Gemini, provider.Vertex, provider.Antigravity, provider.OpenCode, provider.CommandCode,
-		provider.Cline, provider.Zhipu, provider.MiniMax, provider.Kimi, provider.DeepSeek, provider.OfficeAce:
+		provider.Cline, provider.Zhipu, provider.MiniMax, provider.Kimi, provider.DeepSeek, provider.OfficeAce, provider.Raccoon:
 		return true
 	}
 	return false
@@ -123,7 +123,7 @@ func mayForwardImage(m provider.Model) bool {
 func forwardsClientFunctions(m provider.Model) bool {
 	switch ModelProvider(m) {
 	case provider.CodeArts, provider.WorkBuddy, provider.Trae, provider.Qoder,
-		provider.Kiro, provider.TeleAgent, provider.MobileClaw, provider.OfficeAce,
+		provider.Kiro, provider.TeleAgent, provider.MobileClaw, provider.OfficeAce, provider.Raccoon,
 		provider.ChatGPT, provider.Claude, provider.Bedrock, provider.Grok,
 		provider.DeepSeek, provider.Zhipu, provider.Kimi, provider.MiniMax,
 		provider.OpenCode, provider.CommandCode, provider.Cline:

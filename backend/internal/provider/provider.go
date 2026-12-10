@@ -36,6 +36,7 @@ const Bedrock = "bedrock"
 const Vertex = "vertex"
 const AWSQuick = "awsquick"
 const OfficeAce = "officeace"
+const Raccoon = "raccoon"
 
 type Model struct {
 	Reasoning          *ReasoningCapability `json:"reasoning_control,omitempty"`

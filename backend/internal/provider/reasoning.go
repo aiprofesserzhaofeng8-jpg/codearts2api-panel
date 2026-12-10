@@ -13,6 +13,7 @@ const (
 
 	KiroOutputConfigEffortRef = "ListAvailableModels#additionalModelRequestFieldsSchema.output_config.effort"
 	KiroReasoningEffortRef    = "ListAvailableModels#additionalModelRequestFieldsSchema.reasoning.effort"
+	RaccoonThinkingLevelsRef  = "model_catalog#params.raccoon_thinking"
 )
 
 // ReasoningCapability describes this transport, not a similarly named base model.

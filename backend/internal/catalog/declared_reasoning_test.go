@@ -70,4 +70,35 @@ func TestDeclaredReasoningEvidence(t *testing.T) {
 	if kiroAdmin == nil || kiroAdmin.Controls[provider.ChatProtocol].Status != "declared" || strings.Join(kiroAdmin.Controls[provider.ChatProtocol].EffortLevels, ",") != "low,high" {
 		t.Fatalf("unexpected Kiro admin declared control: %+v", kiroAdmin)
 	}
+	raccoonUpstream := provider.Model{
+		ID:       "raccoon/cn/sn-qwen4-max",
+		Provider: provider.Raccoon,
+		Scope:    "cn",
+		Reasoning: &provider.ReasoningCapability{
+			Output: "unknown",
+			Controls: map[provider.Protocol]provider.ReasoningControl{
+				provider.ChatProtocol: {
+					Status:       "declared",
+					EffortLevels: []string{"level_1", "level_3", "level_5"},
+					Evidence:     provider.ReasoningEvidence{Kind: "upstream_declared", Reference: provider.RaccoonThinkingLevelsRef, CheckedAt: "2026-12-09"},
+				},
+			},
+		},
+	}
+	rc := SourceReasoning(raccoonUpstream, config.ModelPolicy{})
+	if rc == nil || provider.VerifiedReasoning(raccoonUpstream.ID) != nil {
+		t.Fatalf("expected declared-only Raccoon capability, got %+v", rc)
+	}
+	rctrl := rc.Controls[provider.ChatProtocol]
+	if rctrl.Status != "declared" || rctrl.Evidence.Kind != "upstream_declared" || strings.Join(rctrl.EffortLevels, ",") != "level_1,level_3,level_5" || rctrl.Disable != "unknown" {
+		t.Fatalf("unexpected Raccoon upstream declared control: %+v", rctrl)
+	}
+	raccoonPlain := provider.Model{ID: "raccoon/cn/raccoon-090dd3", Provider: provider.Raccoon, Scope: "cn"}
+	if got := SourceReasoning(raccoonPlain, config.ModelPolicy{}); got != nil {
+		t.Fatalf("expected nil capability for undeclared Raccoon model, got %+v", got)
+	}
+	raccoonAdmin := SourceReasoning(raccoonPlain, config.ModelPolicy{DeclaredEffortLevels: "low,high", DeclaredAt: "2026-12-09"})
+	if raccoonAdmin == nil || raccoonAdmin.Controls[provider.ChatProtocol].Status != "declared" || raccoonAdmin.Controls[provider.ChatProtocol].Evidence.Kind != "admin_declared" || strings.Join(raccoonAdmin.Controls[provider.ChatProtocol].EffortLevels, ",") != "low,high" {
+		t.Fatalf("unexpected Raccoon admin declared control: %+v", raccoonAdmin)
+	}
 }

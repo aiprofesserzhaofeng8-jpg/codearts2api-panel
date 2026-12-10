@@ -20,6 +20,7 @@ import (
 	"codearts2api/internal/opencode"
 	"codearts2api/internal/provider"
 	"codearts2api/internal/qoder"
+	"codearts2api/internal/raccoon"
 	"codearts2api/internal/teleagent"
 	"codearts2api/internal/trae"
 	"codearts2api/internal/typesafe"
@@ -39,6 +40,7 @@ func New() []provider.Adapter {
 		teleagent.New(),
 		mobileclaw.New(),
 		officeace.New(),
+		raccoon.New(),
 		deepseek.New(),
 		zhipu.New(),
 		kimi.New(),

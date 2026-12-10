@@ -1473,6 +1473,7 @@
   "Kiro 支持 Builder ID 设备授权；也可导入 api_key（ksk_ 开头）或完整 OAuth JSON。region 默认 us-east-1；导入前校验上游模型访问。": "Kiro supports Builder ID device authorization, api_key (ksk_ prefix), or complete OAuth JSON. The default region is us-east-1. Model access is verified before import.",
   "云果办支持华为云浏览器授权；也可导入包含 access_key_id、secret_access_key、security_token 的凭据 JSON。导入前核对云端权限并获取模型网关。": "OfficeAce supports Huawei Cloud browser authorization, or credential JSON containing access_key_id, secret_access_key, and security_token. Cloud permissions and model gateway are verified before import.",
   "云果办": "OfficeAce",
+  "商汤小浣熊": "SenseTime Raccoon",
   "未开通订阅": "Subscription not activated",
   "该账号已授权但尚未开通云果办服务（UNSUBSCRIBED）：请先在云果办客户端用邀请码兑换开通，开通后重新授权或刷新额度": "This account is authorized but OfficeAce is not activated yet (UNSUBSCRIBED). Redeem an invitation code in the OfficeAce client first, then re-authorize or refresh the quota.",
   "导入 OAuth 凭据或官方 API Key JSON": "Import OAuth credentials or an official API key as JSON",
