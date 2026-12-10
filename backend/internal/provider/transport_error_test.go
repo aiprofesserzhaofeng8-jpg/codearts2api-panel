@@ -43,3 +43,10 @@ func TestTransportErrorRetainsCauseWithoutExposingURL(t *testing.T) {
 		})
 	}
 }
+
+func TestTransportDeadlineURLDoesNotImpersonateHeaderTimeout(t *testing.T) {
+	cause := &url.Error{Op: "Post", URL: "https://fixture.invalid/timeout awaiting response headers", Err: context.DeadlineExceeded}
+	if got := NewTransportError("fixture", cause).FailureKind(); got != "timeout" {
+		t.Fatal(got)
+	}
+}

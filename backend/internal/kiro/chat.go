@@ -201,7 +201,7 @@ func (c *Client) Stream(ctx context.Context, raw json.RawMessage, r provider.Req
 		endpoint = region.Runtime + "/"
 		target = "AmazonCodeWhispererStreamingService.GenerateAssistantResponse"
 	}
-	resp, e := c.request(ctx, http.MethodPost, endpoint, a, target, body)
+	resp, e := requestWithClient(c.streamClient(), ctx, http.MethodPost, endpoint, a, target, body)
 	if e != nil {
 		return e
 	}

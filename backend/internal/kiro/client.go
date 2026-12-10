@@ -36,15 +36,25 @@ type Credentials struct {
 	ClientSecret          string `json:"client_secret,omitempty"`
 	ClientSecretExpiresAt int64  `json:"client_secret_expires_at,omitempty"`
 }
+
+// Provisional until a user-run first-byte measurement establishes an appropriate
+// limit. Only generation uses this transport; control requests retain 30 seconds.
+const kiroStreamHeaderTimeout = 120 * time.Second
+
 type Client struct {
-	HTTP    *http.Client
-	Regions map[string]Region
-	mu      sync.Mutex
-	logins  map[string]*pendingLogin
+	HTTP            *http.Client
+	transport       *http.Transport
+	streamTransport *http.Transport
+	Regions         map[string]Region
+	mu              sync.Mutex
+	logins          map[string]*pendingLogin
 }
 
 func New() *Client {
 	c := &Client{HTTP: &http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, ResponseHeaderTimeout: 30 * time.Second, TLSHandshakeTimeout: 10 * time.Second, IdleConnTimeout: 90 * time.Second}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, Regions: map[string]Region{}, logins: map[string]*pendingLogin{}}
+	c.transport = c.HTTP.Transport.(*http.Transport)
+	c.streamTransport = c.transport.Clone()
+	c.streamTransport.ResponseHeaderTimeout = kiroStreamHeaderTimeout
 	for _, region := range []string{"us-east-1", "eu-central-1"} {
 		c.Regions[region] = Region{"https://q." + region + ".amazonaws.com", "https://codewhisperer." + region + ".amazonaws.com", "https://oidc." + region + ".amazonaws.com", "https://prod." + region + ".auth.desktop.kiro.dev"}
 	}
@@ -199,7 +209,22 @@ func invalid(message string) error { return &provider.Error{Status: 400, Message
 func broken() error {
 	return &provider.Error{Status: 502, Message: "Kiro 返回了无效或不完整的响应"}
 }
+
+// Preserve injected clients/transports used by callers and fixtures. The two
+// default transports each retain their connection pool and egress pool identity.
+func (c *Client) streamClient() *http.Client {
+	client := *c.HTTP
+	if client.Transport == c.transport && c.streamTransport != nil {
+		client.Transport = c.streamTransport
+	}
+	return &client
+}
+
 func (c *Client) request(ctx context.Context, method, url string, a Credentials, target string, body any) (*http.Response, error) {
+	return requestWithClient(c.HTTP, ctx, method, url, a, target, body)
+}
+
+func requestWithClient(client *http.Client, ctx context.Context, method, url string, a Credentials, target string, body any) (*http.Response, error) {
 	var reader io.Reader
 	if body != nil {
 		b, e := json.Marshal(body)
@@ -225,7 +250,7 @@ func (c *Client) request(ctx context.Context, method, url string, a Credentials,
 	} else if a.AccessToken != "" {
 		req.Header.Set("Authorization", "Bearer "+a.AccessToken)
 	}
-	resp, e := egress.Do(c.HTTP, req)
+	resp, e := egress.Do(client, req)
 	if e != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()

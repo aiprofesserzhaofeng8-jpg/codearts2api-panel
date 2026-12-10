@@ -109,7 +109,7 @@ app 装配标准库 slog，默认文本，可选 JSON。失败尝试与重试决
 
 ## P8 请求路径上的整份状态写盘
 
-状态：**设计已确认（方案 A、schema 18），待实施**。第 1、2 步清点和测量已完成；第二阶段的 [搜索额度尝试持久化设计](SEARCH-ATTEMPT-PERSISTENCE-DESIGN.md)比较增量日志、周期保存和独立小文件，维护者已于 2026-12-09 批准专属增量日志与 schema 18，四项取舍见设计文档末节。生产状态当日约 7.2 MB。尚未实施。
+状态：**A1 恢复契约已实现，A2 提交与检查点待接入**。第 1、2 步清点和测量已完成。维护者于 2026-12-09 批准方案 A 与 schema 18，当日生产状态约 7.2 MB。A1 已在临时目录演练新格式的校验和重放，生产仍使用 schema 17。见[搜索额度尝试持久化设计的 A1 实施记录](SEARCH-ATTEMPT-PERSISTENCE-DESIGN.md#a1-实施记录)。
 
 第 1、2 步已完成。[清点表、合成状态基准和复现命令](../benchmarks/STATE-WRITE-2026-12-09.md)记录了锁内完整写盘的调用链、三种规模的耗时、分配及并发选号分位数。限额外部搜索每次实际尝试保存预留，只有符合退回条件的失败尝试再保存一次。普通客户端的目录查询也可异步触发分区保存和默认模型同步。
 
@@ -212,9 +212,9 @@ govulncheck v1.10.0 在 Go 1.27.3 上报告标准库 GO-2026-6859（net/http HTT
 | 请求超时 | 在面板中改为 1800 秒，属于运维操作，不改代码 |
 | 搜索配置 | 在面板中添加第二个搜索服务，默认改为“自动”。代码改进见 `feat/search-fetch` |
 
-## P14 Kiro 等响应头超时（观察与待定修复）
+## P14 Kiro 等响应头超时（本地实现，真实测量待执行）
 
-优先级：**中**。状态：记录问题与候选改动，未复现、未修改。确定等待时长需要另行授权一次真实 Opus 请求；本批没有调用上游。
+优先级：**中**。状态：日志分类和受限错误码已实现；Kiro 生成响应头期限暂定 120 秒，其他 Kiro 请求仍为 30 秒。短超时假上游已复现原分类缺陷并验证修复；真实故障原因与最终数值仍待操作者执行测量。本批未部署、未调用真实上游。
 
 ### 2026-12-09 现象
 
@@ -232,17 +232,23 @@ govulncheck v1.10.0 在 Go 1.27.3 上报告标准库 GO-2026-6859（net/http HTT
 
 ### 源码事实与未复现的推断
 
-[kiro/client.go](../../backend/internal/kiro/client.go) 的 `New`（本基线第 47 行）将 Transport 的 `ResponseHeaderTimeout` 固定为 30 秒，独立于网关逻辑请求总期限。Opus 长时间思考时，首个响应头可能超过 30 秒才到达，这是待验证的解释；现有日志也不能排除出口或代理停滞，不能据此断言模型思考就是根因。
+[kiro/client.go](../../backend/internal/kiro/client.go) 在修改前的 `New`（基线 `5263ddb` 第 47 行）将 Transport 的 `ResponseHeaderTimeout` 固定为 30 秒，独立于网关逻辑请求总期限。Opus 长时间思考时，首个响应头可能超过 30 秒才到达，这是待验证的解释；现有日志也不能排除出口或代理停滞，不能据此断言模型思考就是根因。
 
-[provider/transport_error.go](../../backend/internal/provider/transport_error.go) 已能输出 `response_header_timeout`。[server/event_log.go](../../backend/internal/server/event_log.go) 的 `failureClass` 却先检查 `context.DeadlineExceeded`、随后检查 `net.Error.Timeout()`，二者均返回 `deadline`，且均早于通用 `provider.TransportError` 分支。因此这批日志中的 deadline 不能单独区分响应头等待、请求总期限或其他网络超时；88,618 ms 也不能直接归因于该 30 秒设置。
+[provider/transport_error.go](../../backend/internal/provider/transport_error.go) 原有分类可识别不带 deadline 语义的 `response_header_timeout`；但本次真实 Transport 假服务测试发现 Go 响应头超时还匹配 `context.DeadlineExceeded`，原构造器会先给出普通 timeout，现已提前识别底层响应头超时。[server/event_log.go](../../backend/internal/server/event_log.go) 修改前的 `failureClass` 又先检查 `context.DeadlineExceeded`、随后检查 `net.Error.Timeout()`，二者均返回 `deadline`，且均早于通用 `provider.TransportError` 分支。因此这批日志中的 deadline 不能单独区分响应头等待、请求总期限或其他网络超时；88,618 ms 也不能直接归因于该 30 秒设置。
 
-### 建议分开验证的三项小改动
+### 原候选改动与测量前提
 
 1. **仅放宽 Kiro 的响应头等待。** 数值先用一次授权的真实 Opus 请求测得首个响应头到达时间再定。测量要能观察当前 30 秒之后的首头，使用隔离诊断入口或仅该次请求的临时 Transport 参数，约定总期限；不直接放宽生产或其他平台。分别记录连接、TLS、写请求结束与响应头时间，不记录凭据或正文。一次样本只支持临时候选值；若连诊断期限内也无响应头，应继续定位链路，不能无依据继续调大。
 2. **增加日志分类 `header_timeout`。** 在取消和明确的父请求到期判定之后，优先识别 transport 的响应头等待超时，再归入通用网络超时。用合成错误分别覆盖 header timeout、客户端取消、总 deadline、连接超时；只改日志，不改变重试、冷却、健康和客户端状态码。
 3. **在 `upstream_attempt_failed` 增加可选 `code`。** 仅记录本项目定义且受限的 `provider.Error.Code` 等码值，没有时省略；不得使用原始 err、任意上游码文本、URL、响应正文或搜索词。用 400 与缺少 code 的夹具验证字段及脱敏，便于后续区分四次 400 的具体原因。
 
-待确认：真实请求的授权范围、最大等待/费用边界及隔离测量入口。先完成测量，再批准具体 timeout 数值；日志两项与超时参数分开验收。
+### 本批交付与剩余验收
+
+- `failureClass` 已增加 `header_timeout`，明确的 Transport 响应头超时先于通用 deadline；取消仍优先。保留原错误链，未改重试、冷却、HTTP 状态。普通 deadline、连接错误、代理失败沿用原分类。
+- `upstream_attempt_failed.code` 接受受限的 provider Code，以及 CodeArts 适配器已知业务码；空值、超过 64 字符或不符合 `[A-Za-z0-9_.:-]` 时省略。
+- Kiro 使用两个持久 Transport：生成暂定 120 秒、非生成 30 秒；两者都经过现有代理绑定。显式注入的测试/调用方 HTTP 客户端继续生效；更短的请求 ctx 期限优先。
+- [手动测量方法](../KIRO.md#手动测量本机网关)和[脚本](../../scripts/kiro-first-byte.py)已提供，只输出网关响应头、首 SSE data、结束时间和 HTTP 状态。没有执行脚本。网关响应头时间不能当成直接的 Kiro 首头测量。
+- 本地验证覆盖响应头超时分类、code 白名单、原重试决定、生成与控制请求分离、代理及 ctx 提前到期。正式版本是否部署、真实请求的时间/费用范围和最终 timeout 数值仍由操作者确认。
 
 ## 未覆盖范围
 
