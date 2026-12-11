@@ -500,12 +500,13 @@ func (c *Client) fetchModelInfo(ctx context.Context, cred Credentials) (ModelInf
 			info.AppKey = mi.ModelAuthInfo.ModelAppKey
 			info.AppSecret = mi.ModelAuthInfo.ModelAppSecret
 		}
-		base := strings.TrimSpace(mi.ModelAPIURLBase)
-		base = strings.TrimPrefix(base, "http://")
-		base = strings.TrimPrefix(base, "https://")
-		base = strings.TrimSuffix(base, "/")
-		if base != "" {
-			info.BaseURL = "https://" + base + "/v2"
+		// Normalize only discovered endpoints. Imports still validate the supplied
+		// value with maasBase; keep unknown discovery values for that same check.
+		info.BaseURL = mi.ModelAPIURLBase
+		if base := strings.TrimSuffix(strings.TrimSpace(info.BaseURL), "/"); base != "" {
+			if _, err := c.maasBase(Credentials{MaaSBaseURL: info.BaseURL}); err == nil {
+				info.BaseURL = DefaultMaaSBase
+			}
 		}
 	}
 

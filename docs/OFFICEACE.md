@@ -29,6 +29,8 @@
 
 ## 模型与调用
 
+权限发现返回官方域名 `api.modelarts-maas.com` 或对应的 HTTPS 地址时，面板将带或不带 `/v2` 的形式统一保存为官方 HTTPS 根地址。目录和推理请求在发送时加一次 `/v2`。导入凭据仍按原端点白名单校验。
+
 - 动态目录从上游 MaaS 网关 `GET /v2/models` 读取，并与计费倍率表 `GET /v1/model-token-rates` 自动交集过滤，剔除测试或未开放的失效型号（如 `deepseek-v4.1-flash-1017` 等）。
 - 原始模型调用名为 `officeace/cn/<模型ID>`，支持 Chat Completions、Responses、Anthropic Messages 接口。
 - 支持全局统一模型绑定（如 `deepseek-v4.1-flash`、`glm-5.3` 等），跨上游自动负载均衡与重试。
