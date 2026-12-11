@@ -51,7 +51,9 @@ type Client struct {
 }
 
 func New() *Client {
-	c := &Client{HTTP: &http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, ResponseHeaderTimeout: 30 * time.Second, TLSHandshakeTimeout: 10 * time.Second, IdleConnTimeout: 90 * time.Second}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, Regions: map[string]Region{}, logins: map[string]*pendingLogin{}}
+	// Clone initializes and copies ALPN settings. Explicitly enable HTTP/2 so
+	// clones with a non-nil TLS config also install the HTTP/2 handler.
+	c := &Client{HTTP: &http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, ForceAttemptHTTP2: true, ResponseHeaderTimeout: 30 * time.Second, TLSHandshakeTimeout: 10 * time.Second, IdleConnTimeout: 90 * time.Second}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, Regions: map[string]Region{}, logins: map[string]*pendingLogin{}}
 	c.transport = c.HTTP.Transport.(*http.Transport)
 	c.streamTransport = c.transport.Clone()
 	c.streamTransport.ResponseHeaderTimeout = kiroStreamHeaderTimeout
