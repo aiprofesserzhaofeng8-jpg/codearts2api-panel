@@ -59,6 +59,28 @@ class OperationsTest(unittest.TestCase):
         meta = ops.backup(self.data, self.archive, 'custom.json')
         self.assertIsNone(meta['schema'])
 
+    def test_search_journal_required_for_backup_restore_and_setup(self):
+        state = self.data / 'state.json'
+        journal = self.data / 'state.json.search.jsonl'
+        state.write_text('{"version":18}')
+        original = journal.read_bytes()
+        ops.backup(self.data, self.archive)
+        restored = self.root / 'restored'
+        ops.unpack(self.archive, restored, 'backup')
+        self.assertEqual((restored / journal.name).read_bytes(), original)
+        journal.unlink()
+        with self.assertRaises(ops.OpsError):
+            ops.snapshot_schema(self.data, ops.inventory(self.data), state.name)
+        incomplete = self.make_archive({state.name: state.read_bytes()}, state_name=state.name, schema=18)
+        with self.assertRaises(ops.OpsError):
+            ops.unpack(incomplete, self.root / 'incomplete', 'backup')
+        for p in self.data.iterdir():
+            p.unlink()
+        (self.data / 'state.json.setup.json').write_text('{}')
+        journal.write_bytes(b'')
+        with self.assertRaises(ops.OpsError):
+            ops.snapshot_schema(self.data, ops.inventory(self.data), state.name)
+
     def test_malformed_state_refuses_backup_without_exposing_content(self):
         for value in ([], {'version': 'private-secret'}, {'version': True}, {'version': -1}):
             (self.data / 'state.json').write_text(json.dumps(value))

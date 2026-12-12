@@ -227,6 +227,9 @@ func (s *Store) SetDefaultSearchService(id string, expected uint64) error {
 }
 func (s *Store) DeleteSearchService(id string, expected uint64) error {
 	return s.mutateSearch(expected, func(c *SearchCatalog, groups []AccountGroup) error {
+		if s.searchJournalErr != nil {
+			return ErrUsagePersistence
+		}
 		i := c.index(id)
 		if i < 0 {
 			return config.ModelFailure(404, "search_service_missing", "搜索服务不存在")

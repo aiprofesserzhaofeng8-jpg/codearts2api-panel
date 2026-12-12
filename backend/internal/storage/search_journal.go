@@ -13,9 +13,6 @@ import (
 	"unicode/utf8"
 )
 
-// A2 will enable this schema. A1 keeps these fields separate from State:
-// the live v17 codec must still reject unknown top-level recovery metadata.
-const searchJournalStateVersion = 18
 const searchJournalFormat = 1
 const maxSearchLine = 64 << 10 // including the terminating newline
 
@@ -194,7 +191,7 @@ func replaySearchJournal(statePath string, st *searchJournalSnapshot, migrationI
 		if st.Enabled || st.Instance != "" || st.Sequence != nil {
 			return errors.New("旧主状态含有搜索日志元数据")
 		}
-	} else if st.Version != searchJournalStateVersion || !st.Enabled || !validSearchInstance(st.Instance) || st.Sequence == nil {
+	} else if st.Version != StateVersion || !st.Enabled || !validSearchInstance(st.Instance) || st.Sequence == nil {
 		return errors.New("搜索额度检查点无效")
 	}
 
