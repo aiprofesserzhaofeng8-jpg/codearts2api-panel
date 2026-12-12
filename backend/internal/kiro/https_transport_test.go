@@ -122,13 +122,14 @@ func tlsConnectProxy(t *testing.T, target string) (*httptest.Server, *atomic.Int
 			w.WriteHeader(http.StatusBadGateway)
 			return
 		}
-		defer upstream.Close()
+		// The copy loops also close both ends to unblock their peers.
+		defer func() { _ = upstream.Close() }()
 		client, buffered, err := w.(http.Hijacker).Hijack()
 		if err != nil {
 			t.Error(err)
 			return
 		}
-		defer client.Close()
+		defer func() { _ = client.Close() }()
 		t.Cleanup(func() { _ = client.Close(); _ = upstream.Close() })
 		calls.Add(1)
 		if _, err = buffered.WriteString("HTTP/1.1 200 Connection Established\r\n\r\n"); err != nil {
