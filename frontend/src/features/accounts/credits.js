@@ -239,8 +239,9 @@ export function creditCell(a) {
         hint.title = state.refreshError.message;
         c.appendChild(hint);
     } else if (state?.stale) {
-        const minutes = Math.max(1, Math.floor((Date.now() - state.observed) / ttl));
-        const label = tr('缓存于 {minutes} 分钟前').replace('{minutes}', String(minutes));
+        const minutes = Math.floor((Date.now() - state.observed) / ttl);
+        const label = minutes < 1 ? tr('刚刚缓存，正在复核')
+            : tr('缓存于 {minutes} 分钟前').replace('{minutes}', String(minutes));
         c.appendChild(mk('span', 'sub quota-updated', label));
     }
     return c;

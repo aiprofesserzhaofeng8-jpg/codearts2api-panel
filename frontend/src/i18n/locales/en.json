@@ -1,6 +1,10 @@
 {
-  "刷新失败，显示的是 {time} 的值": "Refresh failed. Showing the balance from {time}.",
+  "刷新失败，显示的是 {time} 的值": "Refresh failed. As of {time}.",
   "缓存于 {minutes} 分钟前": "Cached {minutes} min ago",
+  "刚刚缓存，正在复核": "Cached just now. Refreshing…",
+  "总额度": "Total quota",
+  "每月额度": "Monthly quota",
+  "每周额度": "Weekly quota",
   "冷却至 {time}": "Cooling down until {time}",
   "流式空闲超时（秒）": "Stream idle timeout (seconds)",
   "流式心跳间隔（秒，0 关闭）": "Stream keepalive interval (seconds, 0 disables)",

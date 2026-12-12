@@ -1,6 +1,6 @@
 # P13：服务重启后先展示上次额度
 
-状态：C2 已在本地实现写入和恢复校验，C3 管理员展示尚未接入。基线 `origin/main@22bdbde`，schema 17。以下首次展示流程是 C3 目标。
+状态：C1–C3 已在本地完成，未部署。基线 `origin/main@22bdbde`，schema 17。见 [C3 实施记录](#c3-实施记录)。
 
 **建议把每个账号最近一次可展示的成功结果作为可丢弃的快照，随主状态已有的保存操作写入。重启后只作为旧值展示，仍按当前页逐个查询。** 目标是缩短首次看到余额的等待时间，不承诺缩短上游响应时间，也不把旧余额用于选号、扣费、健康判断或判定已领奖。
 
@@ -9,7 +9,7 @@
 ## 现有边界
 
 - [Credits.For、Cached 和 Snapshot](../../backend/internal/accounts/credits.go) 共享进程缓存。普通命中期 60 秒，单账号期限 15 秒；目前会缓存的错误仍按原规则缓存。失败条目不能伪装成成功，过期的成功条目仍可读。没有额度信息不代表余额为零。
-- [管理员接口](../../backend/internal/server/admin.go) 的 `snapshot=1` 和[统一模型来源详情](../../backend/internal/server/unified_models.go) 都读内存。本批设计只给前者增加启动旧值，后者的来源统计不变。[账号页](../../frontend/src/features/accounts/credits.js) 已有批量快照、过期复核、四路并发和刷新失败保留旧值。
+- [管理员接口](../../backend/internal/server/admin.go) 的 `snapshot=1` 可读启动旧值；[统一模型来源详情](../../backend/internal/server/unified_models.go) 仍只读本进程的查询结果。[账号页](../../frontend/src/features/accounts/credits.js) 已有批量快照、过期复核、四路并发和刷新失败保留旧值。
 - [账号替换](../../backend/internal/storage/store.go) 可能保留 ID；[账号解码](../../backend/internal/storage/account_codec.go) 每次启动都会新建 `Incarnation`。仅靠 ID 无法防止旧结果串到新账号，进程内指针也不能当持久化身份。
 
 ## 方案比较
@@ -134,3 +134,19 @@ go test -run '^$' -bench '^BenchmarkStateWrite$/./^AdmissionDuringWrites$' -cpu=
 go test -run '^$' -bench '^BenchmarkCreditSnapshotWrite$/./^AdmissionDuringWrites$' -cpu=4 -benchtime=64x -timeout=30m ./internal/storage
 go test -run '^$' -bench '^Benchmark(StateWrite|CreditSnapshotWrite)$/^(1x|10x)$/^AdmissionDuringWrites$' -cpu=4 -benchtime=64x -timeout=30m ./internal/storage
 ```
+
+## C3 实施记录
+
+管理员快照先读 `Credits.Snapshot`。没有本进程观测时才调用 [Store.StartupCredit](../../backend/internal/storage/credit_snapshot.go)：在原读锁下获取不可变数据，锁外检查 24 小时时限并解码副本。接口按窗口 ID 补本地名称，保留原 `observed_at`，强制标记 `stale=true`。不会延长缓存或创建额外写入。已发布的失败也会阻止回退；主动失效直接移除候选。浏览器保留的旧值只在当前页面提示刷新失败。
+
+- [TestAdminCreditRestart](../../backend/internal/server/credit_restart_test.go)：临时状态保存后重开，批量快照零出站，统一模型来源汇总为空。旧值 42 的请求阻塞时，另一行由 0 更新到 750。前者返回 503 后快照为缺失，普通读取命中错误缓存，两个账号合计两次假上游调用；再强刷一次共三次。另查过期、缺失、主动失效、百分比零值和本地窗口名。
+- [额度组件测试](../../frontend/src/features/accounts/credits.spec.ts)覆盖混合新鲜、刚恢复、缺失、不支持的账号，只复核恢复和缺失两行，失败不覆盖零值。原有并发、单飞、领取与[切页测试](../../frontend/src/app/credits-flow.spec.ts)继续通过。
+- [浏览器冒烟](../../scripts/credit-restart-smoke.cjs)：Linux Chrome、本地构建和模拟 API，中英文均验证逐行复核、失败保留和手动强刷；另检查 1440 和 390 像素宽度的提示。未访问生产数据或真实上游，未验证 schema 18。
+
+根目录运行 `make frontend`，再启动静态站点：
+
+```sh
+python3 -m http.server 18647 --bind 127.0.0.1 --directory frontend/dist
+```
+
+另一个终端在根目录运行 `NODE_PATH="$PWD/frontend/node_modules" node scripts/credit-restart-smoke.cjs`。
