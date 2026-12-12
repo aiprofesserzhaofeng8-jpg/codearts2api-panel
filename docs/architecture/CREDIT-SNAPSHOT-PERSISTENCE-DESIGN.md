@@ -1,6 +1,6 @@
 # P13：服务重启后先展示上次额度
 
-状态：2026-12-12，C1 的 schema 17 隔离兼容验证已通过，C2 待确认。基线 `origin/main@22bdbde`。生产程序尚未启用持久化。
+状态：C2 已在本地实现写入和恢复校验，C3 管理员展示尚未接入。基线 `origin/main@22bdbde`，schema 17。以下首次展示流程是 C3 目标。
 
 **建议把每个账号最近一次可展示的成功结果作为可丢弃的快照，随主状态已有的保存操作写入。重启后只作为旧值展示，仍按当前页逐个查询。** 目标是缩短首次看到余额的等待时间，不承诺缩短上游响应时间，也不把旧余额用于选号、扣费、健康判断或判定已领奖。
 
@@ -76,15 +76,15 @@
 | C2：写入与身份 | 假上游配合 `-race` 验证替换同 ID、删除重建、旧查询晚到、领取失效、凭据轮转及磁盘失败回滚。统计额外保存次数应为零；按[写盘基准](../benchmarks/STATE-WRITE-2026-12-09.md)三档对比文件体积、锁内编码耗时和选号 p99。 | 停止采集和编码，保留当前最新主状态及所有日志；不恢复旧凭据备份。 |
 | C3：管理员展示 | 重启后用阻塞假上游验证先显示旧值再逐行替换；混合新鲜、缺失、错误、真实零、过期及未支持账号。计数快照零出站、复核每个需要的账号至多一次、并发不超过四；检查汇总页不采纳磁盘旧值、切页、领取和双语显示。 | 移除启动候选读取，恢复纯内存快照。仅允许使用已验证兼容当前状态版本的二进制。 |
 
-## 待确认
+## 设计取舍
 
-1. 是否同意方案 A，以同版本读写兼容验证为启用门槛，允许旧程序丢弃展示缓存？
-2. 是否接受每账号最多一条、8 KiB、24 小时展示期限，以及异常退出时可能回到上次保存的旧值？
-3. 是否接受重启一律按过期处理，即使观测不足 60 秒也按原冷启动流程复核？
+1. C2 采用方案 A。同版本原程序保存时可以丢弃展示快照。
+2. 每账号最多一条、紧凑 JSON 上限 8 KiB、有效期 24 小时。异常退出可能回到上次保存的旧值。
+3. C3 的恢复结果只用于过期展示，不延长普通缓存的 60 秒有效期。
 
 ## C1 验证记录
 
-Linux amd64、Go 1.27.4。使用[兼容性脚本](../../scripts/check-credit-snapshot-compat.py)编译两份带竞态检测的 storage 测试程序。原版沿用主线编解码器；原型用 Go `-overlay` 在临时目录给账号记录增加可选字段，覆盖只有额度、没有模型快照时的编码分支。两者使用[相同的合成账号和业务操作](../../backend/internal/storage/testdata/credit_compat/fixture_test.go)，都调用实际的 `Open`、`Save`、凭据替换和用量重放入口。[原型解码器](../../backend/internal/storage/testdata/credit_compat/candidate.go)只验证本次合成的单窗口形态，不承担生产字段投影。
+Linux amd64、Go 1.27.4。使用[兼容性脚本](../../scripts/check-credit-snapshot-compat.py)编译两份带竞态检测的 storage 测试程序。原版沿用主线编解码器；原型用 Go `-overlay` 在临时目录给账号记录增加可选字段，覆盖只有额度、没有模型快照时的编码分支。两者使用[相同的合成账号和业务操作](../../backend/internal/storage/testdata/credit_compat/fixture_test.go)，都调用实际的 `Open`、`Save`、凭据替换和用量重放入口。C1 原型（`6d4afc7`）只验证合成的单窗口形态，已在 C2 替换为实际编解码器。
 
 | 操作 | 实测结果 |
 | --- | --- |
@@ -103,4 +103,34 @@ python3 scripts/check-credit-snapshot-compat.py
 setsid --wait python3 -m unittest discover -s deploy/tests </dev/null
 ```
 
-结论限于上述 schema 17 代码和同版本原型。搜索日志分支尚未合并，高版本号拒绝测试没有验证 schema 18 的读写。若实施时基线已变化，应在对应版本重新验证；C2 接入生产编解码器后用其替换原型，保留本次原版作为对照。
+搜索日志分支尚未合并，高版本号拒绝测试没有验证 schema 18 的读写。该版本合入后应在相同版本间重新验证。
+
+## C2 实施记录
+
+代码 `a927237`。脚本从本地 Git 提取 `22bdbde` 编译对照程序，另一端使用当前实际代码，两端仅覆盖公共测试入口。上表各项重新通过。比较时将 UTC 的 `Z` 和 `+00:00` 按同一时刻处理，其他字段比较解析后的完整值。
+
+- [Credits.For](../../backend/internal/accounts/credits.go) 在真正出站前登记读取序号。[Store](../../backend/internal/storage/credit_snapshot.go) 校验 ID、平台、范围和账号代际；在锁外生成不可变 JSON，在原状态锁内复核序号后暂存。晚到的旧结果不能覆盖新缓存和待保存快照。错误缓存保持原 TTL，错误本身不入快照。只有通过校验的新观测才会替换最近一次可用值。
+- [账号编解码](../../backend/internal/storage/account_codec.go) 随已有保存输出有效快照；读取时拒绝身份不匹配、未知字段、未来或过期时间。旧快照不注入在线缓存。窗口名、错误、链接、凭据、套餐说明均不写入。动态 SKU、模型标识等未列入允许范围的窗口导致该条跳过，实时展示不变。8 KiB 按紧凑表示计算，缩进后的文件会更大。
+- 账号替换、删除、导入和签到清除快照，严格保存失败恢复原值。普通凭据轮转不更换账号代际。失效回调不增加保存，崩溃前尚未保存的变化可能丢失。
+- [管理员 HTTP 测试](../../backend/internal/app/credit_snapshot_test.go) 对联机假传输执行普通查询、缓存命中、快照读取、强刷：共 4 次请求、2 次假上游调用、0 次额外主文件替换。显式保存后出现快照，重开未命中在线缓存。[存储回归](../../backend/internal/storage/credit_snapshot_test.go) 覆盖晚到结果、同 ID 替换、删除重建、领奖、凭据轮转、磁盘失败、真实零和十进制精度。
+
+### 三档写盘对照
+
+Linux amd64、i5-13400F、Go 1.27.4、`-cpu=4`。沿用[合成状态及选号负载](../benchmarks/STATE-WRITE-2026-12-09.md)。对照为无快照，实验组为每个账号一条 WorkBuddy 合成余额。下表均按「无 → 有」列示。文件字节为整份缩进 JSON；锁内编码为三次 MarshalIndent 均值。选号为四个读协程与连续 64 次限额搜索预留加退回竞争时测得，包含选号本身的耗时。
+
+| 账号 | 文件字节 | 编码 ms | 编码分配 B/op | 选号 p50 ms | 选号 p99 ms |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 12 | 2,190,670 → 2,194,749 | 10.82 → 20.22 | 15,001,517 → 17,145,045 | 26.37 → 72.38 | 41.49 → 133.26 |
+| 120 | 21,856,462 → 21,897,243 | 100.92 → 113.55 | 164,096,634 → 164,195,237 | 375.28 → 687.17 | 414.33 → 995.09 |
+| 1,200 | 218,514,382 → 218,922,261 | 1,073.06 → 1,119.39 | 1,568,915,408 → 1,569,911,312 | 5,820.62 → 8,270.58 | 11,937.41 → 11,575.32 |
+
+首轮两组分进程先后运行，期间有构建、测试等负载。小、中档在其他测试结束后同进程复测，先跑有快照组：按「无 → 有」列示，p99 分别为 92.19 → 64.71 ms 和 591.26 → 562.55 ms。文件大小增加约 0.19%；两次小、中档的 p99 差异方向相反，无法据此判断稳定的延迟增量。大档只有首轮结果，且仍使用 schema 17 的整份搜索状态写盘。
+
+先在根目录执行 `make frontend`，然后在 `backend/` 执行：
+
+```sh
+go test -run '^$' -bench '^Benchmark(StateWrite|CreditSnapshotWrite)$/./^MarshalIndent$' -cpu=4 -benchmem -benchtime=3x ./internal/storage
+go test -run '^$' -bench '^BenchmarkStateWrite$/./^AdmissionDuringWrites$' -cpu=4 -benchtime=64x -timeout=30m ./internal/storage
+go test -run '^$' -bench '^BenchmarkCreditSnapshotWrite$/./^AdmissionDuringWrites$' -cpu=4 -benchtime=64x -timeout=30m ./internal/storage
+go test -run '^$' -bench '^Benchmark(StateWrite|CreditSnapshotWrite)$/^(1x|10x)$/^AdmissionDuringWrites$' -cpu=4 -benchtime=64x -timeout=30m ./internal/storage
+```

@@ -2,7 +2,7 @@
 
 [项目改进待办与分批计划](IMPROVEMENT-BACKLOG-PLAN.md)记录各项优先级、实施约束和验收进度。
 
-P13：[积分额度快照持久化设计](CREDIT-SNAPSHOT-PERSISTENCE-DESIGN.md)（C1 的 schema 17 兼容验证通过，C2 生产写入待确认）。
+P13：[积分额度快照持久化设计](CREDIT-SNAPSHOT-PERSISTENCE-DESIGN.md)（C2 已实现写入、恢复校验和账号保护，C3 页面展示待接入）。
 
 P8 第二阶段：[搜索额度尝试持久化设计](SEARCH-ATTEMPT-PERSISTENCE-DESIGN.md)（2026-12-09 已批准方案 A 与 schema 18，待实施）。
 
