@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 
 	"codearts2api/internal/accounts"
@@ -74,6 +75,7 @@ func (s *Store) UpsertAccountAndSave(a *accounts.Account, replace bool) (bool, e
 		}
 	}
 	before := cloneAccounts(s.st.Accounts)
+	credits := maps.Clone(s.st.creditSnapshots)
 	isNew := s.upsertAccountLocked(a)
 	raw, err := json.MarshalIndent(s.st, "", "  ")
 	if err == nil {
@@ -81,6 +83,7 @@ func (s *Store) UpsertAccountAndSave(a *accounts.Account, replace bool) (bool, e
 	}
 	if err != nil {
 		s.st.Accounts = before
+		s.st.creditSnapshots = credits
 		return false, err
 	}
 	return isNew, nil
@@ -122,6 +125,7 @@ func (s *Store) removeAccountLocked(id string, persist bool) (bool, error) {
 	}
 	s.st.Groups = groups
 	oldSnapshot := s.st.accountModelSnapshots[id]
+	restoreCredit := s.clearCreditLocked(id)
 	delete(s.st.accountModelSnapshots, id)
 	s.st.Accounts = append(before[:idx:idx], before[idx+1:]...)
 	key := catalogKey(before[idx])
@@ -134,6 +138,7 @@ func (s *Store) removeAccountLocked(id string, persist bool) (bool, error) {
 		err = s.saveGroupStateLocked()
 	}
 	if err != nil {
+		restoreCredit()
 		s.st.Accounts = before
 		s.st.Groups = beforeGroups
 		if oldCatalog != nil {
@@ -171,10 +176,12 @@ func (s *Store) ImportAccountsAndSave(list []*accounts.Account) ([]bool, error) 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	before := cloneAccounts(s.st.Accounts)
+	credits := maps.Clone(s.st.creditSnapshots)
 	created := make([]bool, len(list))
 	for i, a := range list {
 		if a == nil {
 			s.st.Accounts = before
+			s.st.creditSnapshots = credits
 			return nil, errors.New("缺少账号")
 		}
 		created[i] = s.upsertAccountLocked(a)
@@ -185,6 +192,7 @@ func (s *Store) ImportAccountsAndSave(list []*accounts.Account) ([]bool, error) 
 	}
 	if err != nil {
 		s.st.Accounts = before
+		s.st.creditSnapshots = credits
 		return nil, err
 	}
 	return created, nil

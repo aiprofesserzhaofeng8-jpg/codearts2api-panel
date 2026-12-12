@@ -1,11 +1,13 @@
-"""C1: compare unmodified schema 17 and a test-only nested credit snapshot codec."""
+"""Compare the original schema 17 reader with the current production codec."""
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
+import io
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+import tarfile
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,35 +23,18 @@ def check(condition, message):
 
 def build(temp, candidate):
     name = "candidate" if candidate else "original"
-    overlay = {"c1_fixture_test.go": FIXTURE / "fixture_test.go"}
-
-    def adapt(filename, edits):
-        source = (STORE / filename).read_text()
-        for before, after in edits:
-            check(source.count(before) == 1, f"review C1 overlay for changed {filename}")
-            source = source.replace(before, after)
-        overlay[filename] = temp / filename
-        overlay[filename].write_text(source)
-
-    if candidate:
-        # Test only the two wire shapes; leave Open, Save and transactions intact.
-        overlay["c1_candidate.go"] = FIXTURE / "candidate.go"
-        adapt("store.go", [
-            ("type State struct {", "type State struct {\nfixtureCredits map[*byte]json.RawMessage"),
-        ])
-        field = 'Credit json.RawMessage `json:"credit_snapshot,omitempty"`'
-        adapt("account_codec.go", [
-            ("type accountJSON struct {", "type accountJSON struct {\n" + field),
-            ("type record struct {", "type record struct {\n" + field),
-            ("if len(s.accountModelSnapshots)", "if len(s.fixtureCredits) == 0 && len(s.accountModelSnapshots)"),
-            ("&record{Account: a,", "&record{Credit: s.fixtureCredits[a.Incarnation], Account: a,"),
-            ("record.Account.Incarnation = new(byte)", "record.Account.Incarnation = new(byte)\ns.loadFixtureCredit(record)"),
-        ])
+    backend = BACKEND
+    if not candidate:
+        archive = subprocess.check_output(["git", "archive", "22bdbde", "backend"], cwd=ROOT)
+        with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+            tar.extractall(temp, filter="data")
+        backend = temp / "backend"
+    fixture = backend / "internal/storage/c1_fixture_test.go"
     spec = temp / (name + ".json")
-    spec.write_text(json.dumps({"Replace": {str(STORE / k): str(v) for k, v in overlay.items()}}))
+    spec.write_text(json.dumps({"Replace": {str(fixture): str(FIXTURE / "fixture_test.go")}}))
     binary = temp / name
     subprocess.run([os.getenv("CODEARTS_GO_BIN", "go"), "test", "-race", "-c", "-overlay",
-                    spec, "-o", binary, "./internal/storage"], cwd=BACKEND, check=True)
+                    spec, "-o", binary, "./internal/storage"], cwd=backend, check=True)
     return binary
 
 
@@ -74,10 +59,19 @@ def external(state):
 
 def compare(directory, expected):
     actual = load(directory)
-    # Report differing keys, never credential or ledger contents.
-    diff = [k for k in actual.keys() | expected.keys()
-            if k not in expected or k not in actual or actual[k] != expected[k]]
-    check(not diff, f"{directory.name}: changed fields: {sorted(diff)}")
+    # Go formats UTC as Z and trims trailing fractional zeros. Compare instants.
+    if "credit_snapshot" in external(actual) and "credit_snapshot" in external(expected):
+        expected = deepcopy(expected)
+        for state in (actual, expected):
+            credit = external(state)["credit_snapshot"]
+            credit["observed_at"] = datetime.fromisoformat(credit["observed_at"].replace("Z", "+00:00"))
+    if actual != expected:
+        diff = [k for k in actual.keys() | expected.keys()
+                if k not in expected or k not in actual or actual[k] != expected[k]]
+        a = external(actual).get("credit_snapshot", {})
+        b = external(expected).get("credit_snapshot", {})
+        fields = [k for k in a.keys() | b.keys() if a.get(k) != b.get(k)]
+        raise AssertionError(f"{directory.name}: changed fields: {diff}, snapshot fields: {fields}")
 
 
 def snapshot(now):
