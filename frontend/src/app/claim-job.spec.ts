@@ -13,6 +13,54 @@ afterEach(() => {
   document.body.textContent = '';
 });
 
+it('renders restored balances while recovering a receipt without a second query for the claimed account', async () => {
+  expireSession();
+  HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
+  HTMLElement.prototype.hidePopover = () => {};
+  history.replaceState(null, '', '#accounts');
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  const accounts = ['target','other'].map(id => ({id, name:id, provider:'codearts', enabled:true, daily_claim_supported:id === 'target'}));
+  const reads: string[] = [];
+  let resume!: () => void;
+  const receipt = new Promise<void>(resolve => { resume = resolve; });
+  vi.stubGlobal('fetch', async (path:string) => {
+    const url = new URL(path, location.href);
+    if (path === '/auth/session') return Response.json({authenticated:true, user:{id:'admin', username:'admin', role:'admin'}});
+    if (path === '/admin/api/state') return Response.json({accounts, keys:[], models:[], settings:{pool:{}}, stats:{}});
+    if (path === '/admin/api/claim/job') {
+      await receipt;
+      return Response.json({job_id:'restored',status:'completed',done:1,total:1,succeeded:1,
+        results:[{id:'target',name:'target',ok:true,message:'claimed'}]});
+    }
+    if (url.pathname === '/admin/api/credits') {
+      const q = url.searchParams;
+      const snapshot = q.has('snapshot');
+      reads.push(snapshot ? 'snapshot' : q.get('id') + (q.has('fresh') ? ':fresh' : ''));
+      return Response.json({accounts:q.getAll('id').map(id => ({
+        id, ok:true, stale:snapshot, observed_at:new Date().toISOString(),
+        credit:{available:true,remaining:snapshot ? 42 : q.has('fresh') ? 85 : 65},
+      }))});
+    }
+    return Response.json({});
+  });
+  const app = mount(App, {attachTo:document.body});
+  const balance = (id:string) => app.get(`[data-account-id="${id}"] .quota-balance-number`).text();
+  try {
+    await flushPromises();
+    expect(reads).toEqual(['snapshot','other']);
+    expect(balance('target')).toBe('42');
+    expect(balance('other')).toBe('65');
+    resume();
+    await flushPromises();
+    await flushPromises();
+    expect(balance('target')).toBe('85');
+    expect(reads).toEqual(['snapshot','other','target:fresh']);
+  } finally {
+    resume();
+    app.unmount();
+  }
+});
+
 it.each([true, false])('resumes a batch and reports it once (completed while away: %s)', async away => {
   vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };

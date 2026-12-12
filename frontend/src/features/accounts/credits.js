@@ -13,6 +13,15 @@ const generations = new Map();
 const jobs = new Map();
 const snapshots = new Set();
 const claiming = new Map();
+let recovering;
+// The initial job read and the page snapshot run in parallel. Only defer the
+// ordinary recheck, before taking a slot, while a receipt may supersede it.
+export function recoverClaimStatus(ids, pending) {
+    recovering = { ids: new Set(ids), pending };
+    pending.finally(() => {
+        if (recovering?.pending === pending) recovering = undefined;
+    });
+}
 let growthTasks;
 const ttl = 60_000;
 const balanceTime = new Intl.DateTimeFormat(dateLocale, {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
@@ -102,6 +111,7 @@ function schedule(id, force, snapshot) {
                     if (!job.force && !row.stale) return true;
                 }
             }
+            if (!job.force && recovering?.ids.has(id)) await recovering.pending;
             if (!current()) return;
             return await withSlot(job.controller.signal, async () => {
                 // A manual refresh may join an ordinary read already on the wire.
@@ -299,6 +309,7 @@ export function mountCredits() {
         balances.clear();
         generations.clear();
         claiming.clear();
+        recovering = undefined;
         growthTasks.dispose();
     });
     growthTasks = createGrowth({ api, mk, btn, pill, onBalance(id, balance) {

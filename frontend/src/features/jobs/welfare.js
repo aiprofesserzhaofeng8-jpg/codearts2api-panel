@@ -6,7 +6,7 @@ import { isAbortError } from '../../api/client';
 import { domState, toast } from '../../shared/dom';
 import { api } from '../../api/client';
 import { serverState } from '../../shared/read-model';
-import { creditClaim } from '../accounts/credits';
+import { creditClaim, recoverClaimStatus } from '../accounts/credits';
 import { cleanup, listen } from '../../shared/lifecycle';
 import { refresh } from '../../shared/refresh';
 const welfareState = {};
@@ -26,12 +26,16 @@ let batch, timer, progressRead;
 let lastShown;
 const receiptKey = 'codearts2api.claimReceipt';
 
+function batchIDs() {
+    // Match batchTargets in backend/internal/jobs/rewards.go, not explicit claims.
+    return (serverState.data?.accounts || [])
+        .filter(a => a.enabled === true && a.daily_claim_supported === true)
+        .map(a => a.id);
+}
+
 function beginClaim(id) {
     const credits = creditClaim();
-    // Match batchTargets in backend/internal/jobs/rewards.go, not explicit claims.
-    credits.begin(id ? [id] : (serverState.data?.accounts || [])
-        .filter(a => a.enabled === true && a.daily_claim_supported === true)
-        .map(a => a.id));
+    credits.begin(id ? [id] : batchIDs());
     return credits;
 }
 
@@ -63,7 +67,8 @@ export function watchClaims(visible) {
     if (watching === visible) return;
     watching = visible;
     if (!visible) stopReading();
-    else if (!batch?.submitting) pollClaim();
+    else if (!batch) recoverClaimStatus(batchIDs(), pollClaim());
+    else if (!batch.submitting) pollClaim();
 }
 
 function observe(job) {
