@@ -41,6 +41,7 @@ type State struct {
 	ExternalSearch        SearchCatalog `json:"external_search"`
 	catalogPartitions     map[string]*catalogPartition
 	accountModelSnapshots map[string]*accounts.ModelSnapshot
+	creditSnapshots       map[string]creditSnapshot
 	UnifiedModels         []config.UnifiedModel `json:"unified_models"`
 	ModelRoutingRevision  uint64                `json:"model_routing_revision"`
 	Consumer              access.ConsumerState  `json:"consumer"`
@@ -66,6 +67,7 @@ type State struct {
 
 // Store 是带锁的状态容器。
 type Store struct {
+	creditSequence        uint64 // process-local, under mu; not a ledger checkpoint
 	searchProxyCooldown   map[string]time.Time
 	searchServiceCooldown map[string]time.Time
 	published             map[string]provider.Model // immutable generation, replaced under mu
@@ -129,6 +131,7 @@ func (s *Store) upsertAccountLocked(a *accounts.Account) bool {
 			a.ProxyID, a.Egress = ex.ProxyID, ex.Egress
 			a.Enabled, a.Paused = ex.Enabled, ex.Paused
 			a.MaxInFlight = ex.MaxInFlight
+			delete(s.st.creditSnapshots, ex.ID)
 			s.st.Accounts[i] = cloneAccount(a)
 			return false
 		}
@@ -262,6 +265,7 @@ func (s *Store) MarkClaimResult(id, date string, ok bool, msg string) {
 		if a.ID != id {
 			continue
 		}
+		delete(s.st.creditSnapshots, id)
 		a.LastClaimAt = time.Now().Unix()
 		if ok {
 			a.LastClaimDate = date
@@ -479,12 +483,14 @@ func (s *Store) SaveDailyReward(id, date, state, message string, confirmed bool,
 			*a = before
 			return err
 		}
+		restore := s.clearCreditLocked(id)
 		raw, err := json.MarshalIndent(s.st, "", "  ")
 		if err == nil {
 			err = s.writeState(raw)
 		}
 		if err != nil {
 			*a = before
+			restore()
 		}
 		return err
 	}

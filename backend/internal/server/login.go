@@ -1,6 +1,7 @@
 package server
 
 import (
+	"codearts2api/internal/accounts"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -25,22 +26,39 @@ func (s *Server) handleAdminClaim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	targets := s.Store.Accounts()
-	if body.ID != "" {
-		targets = nil
-		if a := s.Store.Account(body.ID); a != nil {
-			targets = append(targets, a)
-		} else {
-			writeErr(w, 404, "账号不存在", "invalid_request_error")
+	if body.ID == "" {
+		if s.claimJobs == nil {
+			writeErr(w, http.StatusServiceUnavailable, "领取任务未启动", "server_error")
 			return
 		}
+		writeJSON(w, http.StatusAccepted, s.claimJobs.Start(s.rewardOperations()))
+		return
+	}
+	a := s.Store.Account(body.ID)
+	if a == nil {
+		writeErr(w, 404, "账号不存在", "invalid_request_error")
+		return
 	}
 	today := time.Now().Format("2006-01-02")
-	results, okCount := s.Rewards.Batch(r.Context(), targets, body.ID != "", today, s.rewardOperations())
+	results, okCount := s.Rewards.Batch(r.Context(), []*accounts.Account{a}, true, today, s.rewardOperations())
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "date": today, "succeeded": okCount, "total": len(results), "results": results,
 	})
+}
+
+func (s *Server) handleAdminClaimJob(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeErr(w, http.StatusMethodNotAllowed, "仅支持 GET", "invalid_request_error")
+		return
+	}
+	if s.claimJobs != nil {
+		if job := s.claimJobs.Current(); job != nil {
+			writeJSON(w, http.StatusOK, job)
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"job": nil})
 }
 
 // --- 本地浏览器登录 ---

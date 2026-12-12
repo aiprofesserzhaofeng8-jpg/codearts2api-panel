@@ -196,23 +196,46 @@ func (s *Rewards) Claim(ctx context.Context, a *accounts.Account, today string, 
 // Batch preserves sequential manual claims with one 60s context per account.
 // Explicit requests retain their original provider/enablement handling.
 func (s *Rewards) Batch(ctx context.Context, targets []*accounts.Account, explicit bool, today string, ops RewardOperations) ([]map[string]any, int) {
+	if !explicit {
+		targets = batchTargets(targets, ops)
+	}
+	return s.batch(ctx, targets, today, ops, nil)
+}
+
+func batchTargets(all []*accounts.Account, ops RewardOperations) []*accounts.Account {
+	targets := make([]*accounts.Account, 0, len(all))
+	for _, a := range all {
+		if a.Enabled && Supported(a, ops.Registry) {
+			targets = append(targets, a)
+		}
+	}
+	return targets
+}
+
+func (s *Rewards) batch(ctx context.Context, targets []*accounts.Account, today string, ops RewardOperations, progress func([]map[string]any, int)) ([]map[string]any, int) {
 	results := make([]map[string]any, 0, len(targets))
 	okCount := 0
 	for _, a := range targets {
-		if !explicit && (!a.Enabled || !Supported(a, ops.Registry)) {
-			continue
-		}
-		ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
-		msg, err := s.Claim(ctx, a, today, ops)
-		cancel()
-		row := map[string]any{"id": a.ID, "name": a.DisplayName(), "ok": err == nil, "provider": a.ProviderID()}
-		if err != nil {
-			row["message"] = ops.DescribeError(err)
+		row := map[string]any{"id": a.ID, "name": a.DisplayName(), "provider": a.ProviderID()}
+		if progress != nil && ctx.Err() != nil {
+			// Never call Claim (including its persistence hooks) for unstarted work.
+			row["ok"], row["message"] = false, "已取消"
 		} else {
-			row["message"] = msg
-			okCount++
+			attempt, cancel := context.WithTimeout(ctx, 60*time.Second)
+			msg, err := s.Claim(attempt, a, today, ops)
+			cancel()
+			row["ok"] = err == nil
+			if err != nil {
+				row["message"] = ops.DescribeError(err)
+			} else {
+				row["message"] = msg
+				okCount++
+			}
 		}
 		results = append(results, row)
+		if progress != nil {
+			progress(results[:len(results):len(results)], okCount)
+		}
 	}
 	return results, okCount
 }

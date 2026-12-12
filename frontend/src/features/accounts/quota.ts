@@ -13,7 +13,7 @@ function node(tag: string, className: string, text = ''): HTMLElement {
 }
 function windowName(w: Window): string {
   const seconds = w.window_seconds;
-  if (!known(seconds) || seconds === 0) return tr(w.name);
+  if (!known(seconds) || seconds === 0) return w.name.split(' · ').map(part => tr(part)).join(' · ');
   const prefix = w.name.includes(' · ') ? w.name.split(' · ').slice(0, -1).join(' · ') : '';
   let label = tr(prefix ? w.name.split(' · ').at(-1) || w.name : w.name);
   if (seconds % 86400 === 0) label = number.format(seconds / 86400) + tr(' 天窗口');

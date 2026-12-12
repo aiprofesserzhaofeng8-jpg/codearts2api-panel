@@ -15,6 +15,7 @@ import { renderSettings } from '../features/settings/controller';
 import { loadAudit } from '../features/logs/controller';
 import { loadHealth } from './shell';
 import { ensureCredits } from '../features/accounts/credits';
+import { watchClaims } from '../features/jobs/welfare';
 import { sessionState, showAdminLogin } from './session';
 
 
@@ -22,6 +23,7 @@ import { sessionState, showAdminLogin } from './session';
 export function refresh({ skipCredits = false } = {}) {
     return api("/admin/api/state").then(function (d) {
         serverState.data = d;
+        if (domState.$("#tab-accounts").classList.contains("on")) watchClaims(true);
         if (domState.$("#tab-users").classList.contains("on")) window.dispatchEvent(new Event("users-refresh"));
         renderGroups(d);
         renderOverview(d);
