@@ -1672,7 +1672,8 @@
                             "format": "date-time"
                           },
                           "stale": {
-                            "type": "boolean"
+                            "type": "boolean",
+                            "description": "True for an observation older than 60 seconds or restored after restart and not yet rechecked. Display the value while requesting an ordinary refresh."
                           },
                           "missing": {
                             "type": "boolean"
@@ -1722,7 +1723,7 @@
                 "1"
               ]
             },
-            "description": "Read the last in-memory observation only. Exclusive with non-empty fresh."
+            "description": "Read-only. Before the first observation in this process, a valid saved observation may be returned as stale with its original observed_at. No upstream call or credential renewal. Exclusive with non-empty fresh."
           },
           {
             "in": "query",

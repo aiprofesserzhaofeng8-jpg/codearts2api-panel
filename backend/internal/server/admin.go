@@ -571,11 +571,21 @@ func (s *Server) handleAdminCredits(w http.ResponseWriter, r *http.Request) {
 	if snapshot {
 		for _, a := range targets {
 			info, at, stale, ok := s.Credits.Snapshot(a.ID)
-			row := map[string]any{"id": a.ID, "name": a.DisplayName(), "ok": ok, "stale": ok && stale}
+			row := map[string]any{"id": a.ID, "name": a.DisplayName()}
 			if ok {
 				row["credit"] = info
 				row["observed_at"] = at
-			} else {
+			} else if at.IsZero() {
+				if saved, observed := s.Store.StartupCredit(a.ID); saved != nil {
+					for i := range saved.Windows {
+						saved.Windows[i].Name = restoredWindowName(saved.Windows[i].ID)
+					}
+					ok, stale = true, true
+					row["credit"], row["observed_at"] = saved, observed
+				}
+			}
+			row["ok"], row["stale"] = ok, ok && stale
+			if !ok {
 				row["missing"] = true
 			}
 			results = append(results, row)
@@ -585,6 +595,50 @@ func (s *Server) handleAdminCredits(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "accounts": results})
+}
+
+// Only local labels belong on restored windows. Original provider names may
+// contain arbitrary account-specific text and are not part of the snapshot.
+func restoredWindowName(id string) string {
+	switch id {
+	case "balance":
+		return "积分余额"
+	case "balance-USD", "balance-CNY":
+		return "余额"
+	case "plan", "userQuota":
+		return "套餐额度"
+	case "trial":
+		return "试用额度"
+	case "addOnQuota":
+		return "附加额度"
+	case "orgResourcePackage":
+		return "组织共享额度"
+	case "five_hour":
+		return "5 小时窗口"
+	case "seven_day":
+		return "7 天窗口"
+	case "seven_day_sonnet":
+		return "Sonnet · 7 天窗口"
+	case "seven_day_opus":
+		return "Opus · 7 天窗口"
+	case "seven_day_overage_included":
+		return "额外用量 · 7 天窗口"
+	case "seven_day_oauth_apps":
+		return "OAuth 应用 · 7 天窗口"
+	case "total":
+		return "总额度"
+	case "weekly":
+		return "每周额度"
+	case "monthly":
+		return "每月额度"
+	}
+	if strings.HasPrefix(id, "bonus") {
+		return "赠送额度"
+	}
+	if strings.HasPrefix(id, "additional_") {
+		return "额外用量 · 使用窗口"
+	}
+	return "使用窗口"
 }
 
 func (s *Server) creditOperations() accounts.CreditOperations {

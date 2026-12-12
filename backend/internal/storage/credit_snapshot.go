@@ -71,6 +71,24 @@ func (s *Store) CreditCurrent(id string, seq uint64) bool {
 	return seq != 0 && s.st.creditSnapshots[id].published == seq
 }
 
+// StartupCredit is a display-only copy for the admin account page. A published
+// observation (including a cached error) permanently supersedes the restart
+// candidate. Invalidation and account replacement remove the slot altogether.
+func (s *Store) StartupCredit(id string) (*CreditMetrics, time.Time) {
+	s.mu.RLock()
+	v := s.st.creditSnapshots[id]
+	s.mu.RUnlock()
+	if v.published != 0 || !v.live(time.Now()) {
+		return nil, time.Time{}
+	}
+	// raw is immutable and was validated on load. Decode outside the state lock.
+	var r creditRecord
+	if json.Unmarshal(v.raw, &r) != nil {
+		return nil, time.Time{}
+	}
+	return &r.Credit, v.at.UTC()
+}
+
 func (s *Store) InvalidateCredit(id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -95,12 +113,12 @@ type creditRecord struct {
 	Provider  string        `json:"provider"`
 	Scope     string        `json:"scope"`
 	Observed  time.Time     `json:"observed_at"`
-	Credit    creditMetrics `json:"credit"`
+	Credit    CreditMetrics `json:"credit"`
 }
 
-// Do not embed CreditInfo: it contains upstream URLs, free text and non-optional
+// CreditMetrics excludes upstream URLs, free text and non-optional
 // numeric fields whose zero values are not meaningful for window-based plans.
-type creditMetrics struct {
+type CreditMetrics struct {
 	Available bool                     `json:"available"`
 	Kind      string                   `json:"kind,omitempty"`
 	Unit      string                   `json:"unit,omitempty"`
@@ -119,6 +137,7 @@ type creditMetrics struct {
 
 type creditWindow struct {
 	ID            string   `json:"id"`
+	Name          string   `json:"name,omitempty"` // Only populated on the HTTP copy.
 	Unit          string   `json:"unit,omitempty"`
 	Used          *float64 `json:"used,omitempty"`
 	Total         *float64 `json:"total,omitempty"`
@@ -156,7 +175,7 @@ func validResetDate(date string) bool {
 }
 
 func projectCredit(a *accounts.Account, info *accounts.CreditInfo, at time.Time) json.RawMessage {
-	m := creditMetrics{Available: true, Kind: info.Kind, Unit: info.Unit, Updated: info.UpdatedAt,
+	m := CreditMetrics{Available: true, Kind: info.Kind, Unit: info.Unit, Updated: info.UpdatedAt,
 		Balance: info.Balance}
 	for _, w := range info.Windows {
 		m.Windows = append(m.Windows, creditWindow{ID: w.ID, Unit: w.Unit, Total: w.Total, Used: w.Used,
@@ -193,7 +212,7 @@ func (r creditRecord) encode() json.RawMessage {
 		return nil
 	}
 	for _, w := range m.Windows {
-		if !creditWindowID.MatchString(w.ID) || !creditUnit(w.Unit) ||
+		if !creditWindowID.MatchString(w.ID) || w.Name != "" || !creditUnit(w.Unit) ||
 			w.ResetsAt < 0 || w.ExpiresAt < 0 || w.WindowSeconds < 0 ||
 			(!w.Unlimited && w.Remaining == nil && w.Utilization == nil && w.Used == nil && w.Total == nil) {
 			return nil

@@ -3689,7 +3689,7 @@ export interface operations {
             query?: {
                 /** @description Any non-empty value forces an upstream read. */
                 fresh?: string;
-                /** @description Read the last in-memory observation only. Exclusive with non-empty fresh. */
+                /** @description Read-only. Before the first observation in this process, a valid saved observation may be returned as stale with its original observed_at. No upstream call or credential renewal. Exclusive with non-empty fresh. */
                 snapshot?: "1";
                 /** @description Optional explicit account IDs; repeated id parameters query only these accounts (maximum 100). Omission retains the legacy all-account query. */
                 id?: string[];
@@ -3716,6 +3716,7 @@ export interface operations {
                             credit?: components["schemas"]["AccountQuota"];
                             /** Format: date-time */
                             observed_at?: string;
+                            /** @description True for an observation older than 60 seconds or restored after restart and not yet rechecked. Display the value while requesting an ordinary refresh. */
                             stale?: boolean;
                             missing?: boolean;
                         }[];
