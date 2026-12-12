@@ -63,7 +63,7 @@ func Start(st *storage.Store, srv *server.Server, options Options) *Runtime {
 	stop := startBackground(st.Save, func(ctx context.Context) (string, error) {
 		err := srv.RefreshModels(ctx)
 		return srv.Catalog.RefreshReport().Status, err
-	}, srv.RunDailyClaim, log.Printf)
+	}, srv.RunDailyClaim, log.Printf, srv.BindClaimJobs)
 	addr := net.JoinHostPort(options.Host, fmt.Sprintf("%d", options.Port))
 	runtime := &Runtime{
 		http: &http.Server{

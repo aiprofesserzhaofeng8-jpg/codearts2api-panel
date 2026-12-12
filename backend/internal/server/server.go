@@ -47,6 +47,7 @@ type Server struct {
 	Credits             *accounts.Credits
 	Welfare             *jobs.Welfare
 	Rewards             *jobs.Rewards
+	claimJobs           *jobs.ClaimJobs
 	Catalog             *catalog.Runtime
 	Configuration       *config.Management
 	AccessManagement    *access.Management
@@ -218,6 +219,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/admin/api/models/refresh", s.withAdminAuth(s.handleAdminRefreshModels))
 	mux.HandleFunc("/admin/api/accounts/models", s.withAdminAuth(s.handleAccountModels))
 	mux.HandleFunc("/admin/api/claim", s.withAdminAuth(s.handleAdminClaim))
+	mux.HandleFunc("/admin/api/claim/job", s.withAdminAuth(s.handleAdminClaimJob))
 	mux.HandleFunc("/admin/api/welfare", s.withAdminAuth(s.handleAdminWelfare))
 	mux.HandleFunc("/admin/api/workbuddy/tasks", s.withAdminAuth(s.handleGrowthTasks))
 	mux.HandleFunc("/admin/api/workbuddy/tasks/claim", s.withAdminAuth(s.handleGrowthClaim))
