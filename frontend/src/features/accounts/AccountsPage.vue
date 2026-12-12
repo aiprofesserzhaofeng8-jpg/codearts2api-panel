@@ -22,6 +22,7 @@ import CredentialImport from './providers/CredentialImport.vue';
           <div v-once class="card-head">
             <div v-once>
               <h2>{{tr('账号管理 ')}}<span class="heading-count" id="accountCount">{{tr('0 个账号')}}</span></h2>
+              <span id="claimProgress" class="card-sub" role="status" hidden></span>
             </div>
             <div v-once class="card-actions">
               <button class="btn primary" id="addAccount">{{tr('＋ 添加账号')}}</button>
