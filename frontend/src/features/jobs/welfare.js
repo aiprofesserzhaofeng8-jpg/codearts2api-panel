@@ -7,7 +7,7 @@ import { domState, toast } from '../../shared/dom';
 import { api } from '../../api/client';
 import { serverState } from '../../shared/read-model';
 import { creditClaim } from '../accounts/credits';
-import { listen } from '../../shared/lifecycle';
+import { cleanup, listen } from '../../shared/lifecycle';
 import { refresh } from '../../shared/refresh';
 const welfareState = {};
 export function checkin(id) {
@@ -21,21 +21,119 @@ export function checkin(id) {
     }).catch(function (e) { if (isAbortError(e)) return; toast(tr("探活失败：") + e.message, "err"); });
 }
 
-export function claim(id) {
-    toast(tr("领取中，请稍候…"));
+let watching = false;
+let batch, timer, progressRead;
+let lastShown;
+const receiptKey = 'codearts2api.claimReceipt';
+
+function beginClaim(id) {
     const credits = creditClaim();
-    // Match the non-explicit targets in jobs.Rewards.Batch (backend/internal/jobs/rewards.go:202).
+    // Match batchTargets in backend/internal/jobs/rewards.go, not explicit claims.
     credits.begin(id ? [id] : (serverState.data?.accounts || [])
         .filter(a => a.enabled === true && a.daily_claim_supported === true)
         .map(a => a.id));
-    return api("/admin/api/claim", { method: "POST", body: id ? { id: id } : {} }).then(function (r) {
-        var results = r.results || [];
-        var bad = results.filter(function (x) { return !x.ok; });
-        toast(tr("领取完成：") + (r.succeeded || 0) + "/" + (r.total || 0) + tr(" 成功") +
-            (results.length ? "\n" + results.map(function (x) { return x.name + ": " + x.message; }).join("\n") : ""), bad.length ? "err" : "ok");
-        return credits.finish(results.map(x => x.id));
-    }).catch(function (e) { if (isAbortError(e)) return; toast(tr("领取失败：") + e.message, "err"); })
-      .finally(credits.release);
+    return credits;
+}
+
+async function receipt(r, credits) {
+    const results = r.results || [];
+    toast(tr("领取完成：") + (r.succeeded || 0) + "/" + (r.total || 0) + tr(" 成功") +
+        (results.length ? "\n" + results.map(x => x.name + ": " + x.message).join("\n") : ""),
+        results.some(x => !x.ok) ? "err" : "ok");
+    try {
+        await credits.finish(results.map(x => x.id));
+    } finally {
+        credits.release();
+    }
+}
+
+function showProgress(text = '') {
+    const node = domState.$('#claimProgress');
+    if (!node) return;
+    node.textContent = text;
+    node.hidden = !text;
+}
+
+function stopReading() {
+    clearTimeout(timer);
+    progressRead?.abort();
+}
+
+export function watchClaims(visible) {
+    if (watching === visible) return;
+    watching = visible;
+    if (!visible) stopReading();
+    else if (!batch?.submitting) pollClaim();
+}
+
+function observe(job) {
+    if (!job.job_id || job.job_id === lastShown) {
+        if (batch) {
+            batch.credits.release();
+            batch = null;
+            toast(tr('领取任务已不存在，请核对各账号的领取状态'), 'err');
+        }
+        showProgress();
+        return;
+    }
+    if (batch && batch.id !== job.job_id) {
+        batch.credits.release();
+        batch = null;
+    }
+    batch ??= {id: job.job_id, credits: beginClaim()};
+    if (job.status === 'running') {
+        showProgress(tr('领取中 {done}/{total}').replace('{done}', job.done).replace('{total}', job.total));
+        timer = setTimeout(pollClaim, 1000);
+        return;
+    }
+    const { credits } = batch;
+    batch = null;
+    showProgress();
+    lastShown = job.job_id;
+    // Only the last displayed ID survives a reload, never account data or results.
+    try { sessionStorage.setItem(receiptKey, lastShown); } catch {}
+    return receipt(job, credits);
+}
+
+async function pollClaim() {
+    const controller = new AbortController();
+    progressRead = controller;
+    try {
+        const job = await api('/admin/api/claim/job', {signal: controller.signal});
+        if (!controller.signal.aborted) await observe(job);
+    } catch (error) {
+        if (controller.signal.aborted || isAbortError(error)) return;
+        if (batch) {
+            showProgress(tr('领取进度暂不可用'));
+            timer = setTimeout(pollClaim, 3000);
+        }
+    }
+}
+
+export async function claim(id) {
+    if (!id && batch) return;
+    toast(tr("领取中，请稍候…"));
+    const credits = beginClaim(id);
+    if (!id) {
+        stopReading();
+        batch = {credits, submitting: true};
+    }
+    try {
+        const r = await api("/admin/api/claim", { method: "POST", body: id ? { id } : {} });
+        if (!id && r.job_id) {
+            if (batch?.credits !== credits) return;
+            batch = {credits, id: r.job_id};
+            if (watching) await observe(r);
+            return;
+        }
+        // Explicit claims (and older servers) return a synchronous receipt.
+        if (!id) batch = null;
+        await receipt(r, credits);
+    } catch (error) {
+        if (batch?.credits === credits) batch = null;
+        credits.release();
+        if (!isAbortError(error)) toast(tr("领取失败：") + error.message, "err");
+    }
 }
 
 welfareState.WELFARE_STATUS = {
@@ -115,6 +213,12 @@ export function renderWelfareAccountPicker(r) {
 }
 
 export function mountWelfare() {
+try { lastShown = sessionStorage.getItem(receiptKey) || lastShown; } catch {}
+cleanup(() => {
+    watchClaims(false);
+    // mountCredits clears its ownership map on disposal. Reattach on the next GET.
+    batch = null;
+});
 on("#checkinAll", function () { return checkin(null); });
 on("#claimAll", function () { return claim(null); });
 on("#loadWelfare", loadWelfare);
