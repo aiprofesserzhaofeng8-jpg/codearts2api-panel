@@ -194,6 +194,21 @@ func CheckStateMigration(path string) (ModelMigrationReport, error) {
 		if err == nil {
 			err = st.ExternalSearch.validate(st.Groups)
 		}
+		if err == nil && st.Version >= 17 {
+			var intent string
+			intent, err = readSearchIntent(path + searchMigrationSuffix)
+			if err == nil && st.Version == StateVersion && intent != "" &&
+				(intent != st.SearchInstance || st.SearchSequence == nil || *st.SearchSequence != 0) {
+				err = fmt.Errorf("搜索额度迁移标记与主状态不符")
+			}
+			if err == nil {
+				snapshot := searchJournalSnapshot{st.Version, st.SearchJournalEnabled, st.SearchInstance, st.SearchSequence, st.ExternalSearch}
+				err = readSearchJournal(path, &snapshot, intent, false)
+			}
+			if err != nil {
+				err = fmt.Errorf("搜索额度日志校验失败，请核对配套文件")
+			}
+		}
 		if err != nil {
 			r.Conflicts = append(r.Conflicts, MigrationIssue{Reason: "invalid_state", Message: err.Error()})
 		}

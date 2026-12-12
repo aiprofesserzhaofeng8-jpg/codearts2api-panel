@@ -365,6 +365,23 @@ def health(base):
     return 'unhealthy'
 
 
+def check_search_header(state):
+    # Fast, read-only pairing check. Full record validation belongs to Go's
+    # -check-state-migration, which also handles interrupted migration intents.
+    value = json.loads(state.read_text())
+    with Path(str(state) + '.search.jsonl').open('rb') as stream:
+        line = stream.readline(65536)
+    require(line.endswith(b'\n'), '搜索额度日志缺少完整格式头')
+    header = json.loads(line)
+    seq = value.get('search_sequence')
+    instance = value.get('search_instance')
+    require(value.get('search_journal_enabled') is True and isinstance(instance, str) and instance
+            and type(seq) is int and isinstance(header, dict) and type(header.get('format')) is int
+            and header['format'] == 1 and header.get('instance') == instance
+            and type(header.get('base_sequence')) is int and 0 <= header['base_sequence'] <= seq,
+            '搜索额度日志格式头与主状态不匹配')
+
+
 def doctor(args):
     directory = Path(args.data_dir).absolute()
     findings = []
@@ -376,6 +393,8 @@ def doctor(args):
             files = inventory(directory, digest=False)
             try:
                 schema = snapshot_schema(directory, files, args.state_name)
+                if schema == 18:
+                    check_search_header(directory / args.state_name)
             except OpsError as error:
                 findings.append(str(error))
             for base, _, _ in os.walk(directory):
@@ -589,7 +608,7 @@ def model_migration_precheck(binary, state, source_schema=10, target_schema=11):
     require(report.get('from_schema') == source_schema and report.get('to_schema') == target_schema,
             '候选程序迁移范围不匹配')
     require(result.returncode == 0 and report.get('ready') is True and report.get('conflicts') == [],
-            '统一模型迁移存在冲突；请先运行候选程序 -check-state-migration 查看报告')
+            '状态迁移存在冲突；请先运行候选程序 -check-state-migration 查看报告')
     return report
 
 

@@ -186,6 +186,11 @@ func checkNoSearchJournal(statePath string) error {
 // before any automatic Save. A migration instance comes from the independently
 // persisted migration intent, never from the sidecar under examination.
 func replaySearchJournal(statePath string, st *searchJournalSnapshot, migrationInstance string) error {
+	return readSearchJournal(statePath, st, migrationInstance, true)
+}
+
+// Preflight replays into an unpublished copy and leaves repairs to startup.
+func readSearchJournal(statePath string, st *searchJournalSnapshot, migrationInstance string, repair bool) error {
 	legacy := st.Version == 17
 	if legacy {
 		if st.Enabled || st.Instance != "" || st.Sequence != nil {
@@ -206,13 +211,19 @@ func replaySearchJournal(statePath string, st *searchJournalSnapshot, migrationI
 	if !info.Mode().IsRegular() {
 		return errors.New("搜索额度日志必须为普通文件")
 	}
-	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	mode := os.O_RDONLY
+	if repair {
+		mode = os.O_RDWR
+	}
+	f, err := os.OpenFile(path, mode, 0)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = f.Close() }()
-	if err := f.Chmod(0600); err != nil {
-		return err
+	if repair {
+		if err := f.Chmod(0600); err != nil {
+			return err
+		}
 	}
 	reader := bufio.NewReaderSize(f, maxSearchLine)
 	line, err := nextSearchLine(reader)
@@ -230,6 +241,9 @@ func replaySearchJournal(statePath string, st *searchJournalSnapshot, migrationI
 		return nil
 	}
 	return replaySearchRecords(reader, st, h, int64(len(line)), info.Size(), func(offset int64) error {
+		if !repair {
+			return nil
+		}
 		if err := f.Truncate(offset); err != nil {
 			return err
 		}
