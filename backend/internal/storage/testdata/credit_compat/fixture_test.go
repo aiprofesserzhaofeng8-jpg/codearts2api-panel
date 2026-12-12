@@ -27,8 +27,8 @@ func TestCreditCompatibility(t *testing.T) {
 		return
 	}
 	must(err)
-	if StateVersion != 17 || s.st.Version != StateVersion {
-		t.Fatal("expected schema 17 on both sides")
+	if s.st.Version != StateVersion {
+		t.Fatal("unexpected schema after open")
 	}
 	if action == "seed" {
 		s.UpsertAccount(&accounts.Account{ID: "native", Enabled: true,
@@ -36,9 +36,10 @@ func TestCreditCompatibility(t *testing.T) {
 		s.UpsertAccount(&accounts.Account{ID: "external", Provider: "teleagent", Scope: "cn",
 			Enabled: true, ExternalID: "fixture", Credentials: json.RawMessage(`{"generation":1}`)})
 		s.st.ExternalSearch.Services = []SearchService{{
-			ID: "search", Name: "fixture", Provider: "brave", Month: "2026-12", Quota: 100, Used: 37,
+			ID: "search", Name: "fixture", Provider: "brave", Month: time.Now().UTC().Format("2006-01"),
+			Quota: 100, Used: 37, Enabled: true, APIKey: "synthetic",
 		}}
-		g, err := s.SaveGroup(AccountGroup{Name: "fixture", AccountIDs: []string{"external"},
+		g, err := s.SaveGroup(AccountGroup{Name: "fixture", AccountIDs: []string{"external"}, SearchServiceIDs: []string{"search"},
 			AllowlistEnabled: true, ModelIDs: []string{"journal-model"}})
 		must(err)
 		k, err := s.AddKeyInGroupAndSave("fixture", g.ID)
@@ -63,7 +64,11 @@ func TestCreditCompatibility(t *testing.T) {
 		t.Fatal("native credential changed")
 	}
 	services := s.st.ExternalSearch.Services
-	if len(services) != 1 || services[0].Month != "2026-12" || services[0].Used != 37 || services[0].Quota != 100 {
+	want := int64(37)
+	if action == "settled" {
+		want++
+	}
+	if len(services) != 1 || services[0].Month != time.Now().UTC().Format("2006-01") || services[0].Used != want || services[0].Quota != 100 {
 		t.Fatal("search quota changed")
 	}
 	if s.st.UsageSequence != uint64(len(s.st.UsageRecords)) || len(s.st.UsageRecords) == 0 {
@@ -91,6 +96,17 @@ func TestCreditCompatibility(t *testing.T) {
 		}
 	case "journal":
 		must(s.Record(journalEntry("pending"), 2, key))
+	case "both":
+		v, _, err := s.ReserveSearchAttempt(key, "search", nil, false)
+		must(err)
+		must(s.CancelSearchAttempt(v, false))
+		_, _, err = s.ReserveSearchAttempt(key, "search", nil, false)
+		must(err)
+		must(s.Record(journalEntry("pending"), 2, key))
+	case "settled":
+		if s.st.UsageSequence != 2 {
+			t.Fatal("pending settlement lost")
+		}
 	case "open": // Observe the actual startup checkpoint before any explicit Save.
 	case "save":
 		must(s.Save())

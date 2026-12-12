@@ -1,4 +1,5 @@
-"""Compare the original schema 17 reader with the current production codec."""
+"""Cross-save within each schema, then exercise one-way search journal migration."""
+import argparse
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 import io
@@ -9,6 +10,8 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from threading import Thread
 
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "backend"
@@ -21,14 +24,15 @@ def check(condition, message):
         raise AssertionError(message)
 
 
-def build(temp, candidate):
-    name = "candidate" if candidate else "original"
+def build(temp, ref=None):
+    name = ref or "candidate"
     backend = BACKEND
-    if not candidate:
-        archive = subprocess.check_output(["git", "archive", "22bdbde", "backend"], cwd=ROOT)
+    if ref:
+        source = temp / ("src-" + ref)
+        archive = subprocess.check_output(["git", "archive", ref, "backend"], cwd=ROOT)
         with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
-            tar.extractall(temp, filter="data")
-        backend = temp / "backend"
+            tar.extractall(source, filter="data")
+        backend = source / "backend"
     fixture = backend / "internal/storage/c1_fixture_test.go"
     spec = temp / (name + ".json")
     spec.write_text(json.dumps({"Replace": {str(fixture): str(FIXTURE / "fixture_test.go")}}))
@@ -80,11 +84,13 @@ def snapshot(now):
                 unit="credits", windows=[dict(id="balance", unit="credits", remaining=0)]))
 
 
-def exercise(temp, old, new):
+def exercise(temp, old, new, version):
+    temp.mkdir()
     data = temp / "data"
     data.mkdir()
     run(old, data, "seed")
     run(old, data, "save")
+    check(load(data)["version"] == version, "wrong reference schema")
     now = datetime.now(timezone.utc)
     for model in (False, True):
         snap = snapshot(now)
@@ -121,7 +127,7 @@ def exercise(temp, old, new):
             write(data, bad_state)
             run(binary, data, "save")
             compare(data, base)
-    for broken in (dict(base, version=18), dict(base, credit_snapshot=snap)):
+    for broken in (dict(base, version=version+1), dict(base, credit_snapshot=snap)):
         write(data, broken)
         for binary in (old, new):
             run(binary, data, "reject")
@@ -170,7 +176,111 @@ def exercise(temp, old, new):
     print("PASS panelctl offline backup/restore, startup checkpoint and exactly-once settlement")
 
 
+class Health(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b'{"service":"codearts2api-panel","status":"ok"}')
+
+    def log_message(self, *args):
+        pass
+
+
+def package_check(work, archive, legacy, candidate):
+    sys.path.insert(0, str(ROOT / "deploy"))
+    import panelctl
+
+    pkg = work / "package"
+    checksum = Path(str(archive) + ".sha256").read_text().split()[0]
+    panelctl.unpack(archive, pkg, "release", checksum)
+    meta = panelctl.check_release(pkg)
+    check(meta["schema"] == 18 and {"from": 17, "to": 18} in meta["state_migrations"],
+          "missing migration declaration")
+    check(not meta["source"]["dirty"], "package built from dirty tree")
+    print("Testing", meta["version"], meta["source"]["commit"])
+    exe = pkg / "codearts2api-panel"
+    ctl = [sys.executable, "-I", pkg / "panelctl.py"]
+
+    def contents(folder):
+        return {p.name: p.read_bytes() for p in folder.iterdir() if p.is_file()}
+
+    src, data = work / "source17", work / "candidate18"
+    src.mkdir(mode=0o700)
+    run(legacy, src, "seed")
+    run(legacy, src, "model")
+    original = load(src)
+    external(original)["credit_snapshot"] = snapshot(datetime.now(timezone.utc))
+    write(src, original)
+    run(legacy, src, "save")
+    before = contents(src)
+    panelctl.model_migration_precheck(exe, src / "state.json", 17, 18)
+    panelctl.model_migration_copy(exe, src, data, 18)
+    check(contents(src) == before, "source changed during migration")
+    expected = load(data)
+    instance = expected["search_instance"]
+    check(instance and expected["search_journal_enabled"] and expected["search_sequence"] == 0,
+          "missing initial checkpoint")
+    compare(data, dict(load(src), version=18, search_sequence=0, search_instance=instance,
+                       search_journal_enabled=True))
+    run(legacy, data, "reject")
+    compare(data, expected)
+    run(candidate, data, "both")
+    compare(data, expected)
+    raw = contents(data)
+    journal = "state.json.search.jsonl"
+    lines = [json.loads(line) for line in raw[journal].splitlines()]
+    check([(r["sequence"], r["op"]) for r in lines[1:]] ==
+          [(1, "reserve"), (2, "refund"), (3, "reserve")], "wrong search operations")
+    check(raw["state.json.usage.jsonl"], "missing settlement")
+    panelctl.model_migration_precheck(exe, data / "state.json", 18, 18)
+    backup = work / "dual.tar.gz"
+    subprocess.run([*ctl, "backup", "--offline", "--data-dir", data, "--archive", backup],
+                   check=True, stdout=subprocess.DEVNULL)
+    check(contents(data) == raw, "preflight or backup rewrote data")
+    restored = work / "restored"
+    subprocess.run([*ctl, "restore", "--archive", backup, "--target", restored], check=True)
+    check(contents(restored) == raw, "restore not byte-identical")
+
+    # Keep the health probe away from any installed service.
+    with HTTPServer(("127.0.0.1", 0), Health) as server:
+        thread = Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            for bad in (b"", raw[journal].replace(instance.encode(), b"other"), raw[journal]):
+                (restored / journal).write_bytes(bad)
+                result = subprocess.run([*ctl, "doctor", "--data-dir", restored, "--url",
+                                         f"http://127.0.0.1:{server.server_port}"], capture_output=True)
+                valid = bad == raw[journal]
+                report = json.loads(result.stdout)
+                check(report["status"] == "running" and report["schema"] == 18 and
+                      bool(report["findings"]) != valid and result.returncode == int(not valid), "doctor")
+                check((restored / journal).read_bytes() == bad, "doctor changed journal")
+        finally:
+            server.shutdown()
+            thread.join()
+    recovered = work / "replayed"
+    panelctl.model_migration_copy(exe, restored, recovered, 18)
+    check(contents(restored) == raw, "offline copy modified restored input")
+    state = load(recovered)
+    check(state["search_sequence"] == 3 and state["search_instance"] == instance and
+          state["external_search"]["services"][0]["quota_used"] == 38, "search replay")
+    check(state["usage_sequence"] == 2 and len(state["usage_records"]) == 2, "usage replay")
+    for key in ("groups", "accounts"):
+        check(state[key] == expected[key], "replay changed " + key)
+    for _ in range(2):
+        run(candidate, recovered, "settled")
+        compare(recovered, state)
+    print("PASS packaged 17 -> 18, old reader refused, doctor, backup/restore, dual replay twice")
+
+
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--release", type=Path, help="Trusted local Linux package and adjacent .sha256")
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="c1-credit-") as tmp:
         work = Path(tmp)
-        exercise(work, build(work, False), build(work, True))
+        legacy, candidate = build(work, "eaf6653"), build(work)
+        exercise(work / "17", build(work, "22bdbde"), legacy, 17)
+        exercise(work / "18", build(work, "c992527"), candidate, 18)
+        if args.release:
+            package_check(work, args.release, legacy, candidate)
