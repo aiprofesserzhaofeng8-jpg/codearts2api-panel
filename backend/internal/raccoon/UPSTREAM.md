@@ -27,6 +27,9 @@ The full MIT license texts and copyright notices for both `rsfree/xhx2api` and `
 - `GET  https://xiaohuanxiong.com/api/web/points/v1/balance` (with `/api/web/office/v3/setting_info` fallback on 403)
 - `GET  https://xiaohuanxiong.com/api/web/points/v2/bills?type=income` (with `/api/web/points/v1/bills` fallback)
 - `POST https://xiaohuanxiong.com/api/web/desktop/v1/login/points/grant` & `POST https://xiaohuanxiong.com/api/web/mobile/v1/login/points/grant` (idempotent one-time onboarding grants)
+- `GET  https://xiaohuanxiong.com/api/web/office/v3/setting_info` (`data.daily_point_claim` status & daily points)
+- `POST https://xiaohuanxiong.com/api/web/points/v2/daily-claim/prepare` (issues `claim_token` for interactive daily points claim)
+- `POST https://xiaohuanxiong.com/api/web/points/v2/daily-claim` (submits `{claim_token, captcha_param}` completed by the admin via official Aliyun Captcha V2 SDK; business codes `0`, `1000201`/`1000202`, `1000203`/`1000207`, `1000204`, `1000208`)
 
 ## Implementation boundaries
 

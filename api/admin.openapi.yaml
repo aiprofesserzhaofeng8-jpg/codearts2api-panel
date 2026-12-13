@@ -1958,6 +1958,59 @@
         ]
       }
     },
+    "/admin/claim-verify": {
+      "get": {
+        "operationId": "get__admin_claim_verify",
+        "responses": {
+          "200": {
+            "description": "HTML verification popup page for interactive daily rewards",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/api/claim/interactive/prepare": {
+      "post": {
+        "operationId": "post__admin_api_claim_interactive_prepare",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/api/claim/interactive/submit": {
+      "post": {
+        "operationId": "post__admin_api_claim_interactive_submit",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/api/welfare": {
       "get": {
         "operationId": "get__admin_api_welfare",
@@ -6623,6 +6676,9 @@
             "type": "boolean"
           },
           "daily_claim_supported": {
+            "type": "boolean"
+          },
+          "interactive_claim_supported": {
             "type": "boolean"
           },
           "growth_tasks_supported": {

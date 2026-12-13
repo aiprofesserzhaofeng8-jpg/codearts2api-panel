@@ -21,6 +21,23 @@ const expandedAccounts = new Set();
 let visibleAccounts = [], bulkBusy = false, bulkPlan = null, mounted = false, lifetime = 0;
 let accountPage = 1, accountFilterSignature = '';
 const rewardQueries = new Map();
+function openInteractiveClaim(targetId) {
+    const all = (serverState.data?.accounts || []).filter(a => a.interactive_claim_supported && a.enabled && !a.claimed_today);
+    const ids = [];
+    if (targetId) ids.push(targetId);
+    all.forEach(a => { if (!ids.includes(a.id)) ids.push(a.id); });
+    if (!ids.length) {
+        toast(tr('当前没有待验证领取的账号'), 'ok');
+        return;
+    }
+    const url = '/admin/claim-verify?ids=' + encodeURIComponent(ids.join(','));
+    const popup = window.open(url, 'codearts-interactive-claim', 'width=480,height=640');
+    if (!popup) {
+        toast(tr('浏览器拦截了验证弹窗，请允许本站点弹窗后重试'), 'warn');
+        return;
+    }
+    popup.focus();
+}
 function refreshCredentialLabel(a) {
     if (a.non_expiring || a.permanent) return tr('无需续期');
     return a.has_refresh === true ? tr('有刷新凭据') : a.has_refresh === false ? tr('无刷新凭据') : tr('刷新凭据未知');
@@ -248,6 +265,9 @@ export function renderAccounts(d, {skipCredits = false} = {}) {
         else if (rewardState === 'claimed' || rewardState === 'already_claimed' || (!rewardState && a.claimed_today)) {
             claimCell.appendChild(pill(tr("已领"), "ok"));
         }
+        else if (a.interactive_claim_supported && !a.claimed_today && (rewardState === 'claimable' || a.last_claim_state === 'claimable')) {
+            claimCell.appendChild(pill(tr('待验证领取'), 'warn'));
+        }
         else if (rewardState === 'claimable') claimCell.appendChild(pill(tr('可领取'), 'ok'));
         else {
             claimCell.appendChild(pill(({ unavailable: tr("暂不可领"), unknown: tr("待确认"), failed: tr("领取失败") })[rewardState || a.last_claim_state] || tr("待查询"), "warn"));
@@ -260,7 +280,9 @@ export function renderAccounts(d, {skipCredits = false} = {}) {
         var ops = cell("", "actions-cell"), actions = mk("div", "account-actions");
         actions.appendChild(accountIconButton(tr("并发设置"), "M12 3v18M3 12h18", () => openAccountConcurrency(a)));
         actions.appendChild(accountIconButton(tr("探活"), "m3 12 4 0 3-8 4 16 3-8h4", () => checkin(a.id)));
-        if (rewardState === 'claimable' && a.daily_claim_supported !== false)
+        if (a.interactive_claim_supported && a.enabled && !a.claimed_today)
+            actions.appendChild(btn(tr("验证领取"), "xs", function () { openInteractiveClaim(a.id); }));
+        else if (rewardState === 'claimable' && a.daily_claim_supported !== false)
             actions.appendChild(btn(a.provider && a.provider !== "codearts" ? tr("每日签到") : tr("领福利"), "xs", async function () { rewardQueries.delete(a.id); await claim(a.id); }));
         var more = [
             {label: tr('出站代理'), run: () => window.dispatchEvent(new CustomEvent('account-egress', {detail:a.id}))},
@@ -275,7 +297,9 @@ export function renderAccounts(d, {skipCredits = false} = {}) {
         if (a.api_protocol_options?.length) more.unshift({label: tr('API 协议'), run: () => openProtocolSettings(a)});
         if (a.daily_claim_supported !== false) {
             more.unshift({ label: tr('查询奖励'), run: () => queryRewards(a) });
-            more.push({ label: tr('领取可领奖励'), run: async () => { rewardQueries.delete(a.id); await claim(a.id); } });
+            more.push(a.interactive_claim_supported
+                ? { label: tr('验证领取每日积分'), run: () => openInteractiveClaim(a.id) }
+                : { label: tr('领取可领奖励'), run: async () => { rewardQueries.delete(a.id); await claim(a.id); } });
         }
         if (a.growth_tasks_supported)
             more.unshift({ label: tr("成长任务"), run: function () { return openGrowth(a); } });
@@ -407,7 +431,28 @@ export function openModelHealth(a) {
 export function mountAccounts() {
 mountProtocolSettings();
 mounted = true; lifetime++;
-cleanup(() => { mounted = false; lifetime++; visibleAccounts = []; selected.clear(); expandedAccounts.clear(); rewardQueries.clear(); bulkPlan = null; bulkBusy = false; accountPage = 1; accountFilterSignature = ''; });
+const claimChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('codearts2api-claim') : null;
+const handleInteractiveClaimDone = (data) => {
+    if (!mounted || !data || data.type !== 'interactive-claim-done' || !data.ok) return;
+    if (data.id) {
+        rewardQueries.delete(data.id);
+        invalidateCredit(data.id);
+    }
+    toast(data.message || tr('每日积分领取成功'), 'ok');
+    void refresh().then(() => loadCredits(true));
+};
+listen(window, 'message', (e) => {
+    if (e.origin !== window.location.origin) return;
+    handleInteractiveClaimDone(e.data);
+});
+if (claimChannel) {
+    claimChannel.onmessage = (e) => handleInteractiveClaimDone(e.data);
+}
+cleanup(() => {
+    mounted = false; lifetime++;
+    if (claimChannel) { try { claimChannel.close(); } catch {} }
+    visibleAccounts = []; selected.clear(); expandedAccounts.clear(); rewardQueries.clear(); bulkPlan = null; bulkBusy = false; accountPage = 1; accountFilterSignature = '';
+});
 domState.$('#accountSort').value = preferences.sort;
 domState.$('#accountSort').dispatchEvent(new Event('input'));
 listen(domState.$('#accountSort'), 'change', e => { preferences.sort = e.target.value; saveTablePreferences(); if (serverState.data) renderAccounts(serverState.data); });
@@ -596,6 +641,7 @@ async function executeBulk() {
                 const reward = await queryRewards(a);
                 if (action === 'rewards') return reward.message;
                 if (reward.state !== 'claimable') return tr('已跳过：当前未确认可领取') + ' · ' + reward.message;
+                if (a.interactive_claim_supported) return tr('需人机验证：请点击「验证领取」在弹窗中完成');
             }
             if (action === 'probe' || action === 'claim') {
                 credits?.begin([a.id]);

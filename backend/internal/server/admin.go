@@ -39,10 +39,12 @@ func (s *Server) handleAdminState(w http.ResponseWriter, r *http.Request) {
 			"status": a.Status, "note": a.Note, "last_err": a.LastErr,
 			"failures": a.Failures, "last_used": a.LastUsed,
 			"last_claim_date": a.LastClaimDate, "last_claim_at": a.LastClaimAt,
-			"last_claim_err":        a.LastClaimErr,
-			"last_claim_msg":        a.LastClaimMsg,
-			"claimed_today":         a.LastClaimDate == claimDateFor(a, time.Now()),
-			"daily_claim_supported": s.dailyRewardsSupported(a), "last_claim_state": a.LastClaimState, "next_claim_at": a.NextClaimAt,
+			"last_claim_err":              a.LastClaimErr,
+			"last_claim_msg":              a.LastClaimMsg,
+			"claimed_today":               a.LastClaimDate == claimDateFor(a, time.Now()),
+			"daily_claim_supported":       s.dailyRewardsSupported(a),
+			"interactive_claim_supported": s.interactiveRewardsSupported(a),
+			"last_claim_state":            a.LastClaimState, "next_claim_at": a.NextClaimAt,
 		}
 		if session := codearts.StoredSession(a); session != nil {
 			row["access_key"] = codearts.Mask(session.AccessKey)

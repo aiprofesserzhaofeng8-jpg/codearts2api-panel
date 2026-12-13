@@ -352,6 +352,7 @@ func TestCreditAndDailyRewards(t *testing.T) {
 	exp := time.Now().Add(48 * time.Hour).Format(time.RFC3339)
 
 	var grantedToday atomic.Bool
+	var hbCalled atomic.Bool
 	var mobileCalled atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -370,7 +371,9 @@ func TestCreditAndDailyRewards(t *testing.T) {
 				}
 			}
 		case OfficeV3Prefix + SettingInfoPath:
-			grantedToday.Store(true)
+			if hbCalled.Load() {
+				grantedToday.Store(true)
+			}
 			if _, err := io.WriteString(w, `{"code":0,"data":{"available_points":1500}}`); err != nil {
 				t.Errorf("write setting_info response: %v", err)
 			}
@@ -379,6 +382,7 @@ func TestCreditAndDailyRewards(t *testing.T) {
 				t.Errorf("write user_info response: %v", err)
 			}
 		case AuthPrefix + DeviceHBPath:
+			hbCalled.Store(true)
 			if _, err := io.WriteString(w, `{"code":0}`); err != nil {
 				t.Errorf("write heartbeat response: %v", err)
 			}
@@ -424,5 +428,97 @@ func TestCreditAndDailyRewards(t *testing.T) {
 	}
 	if !strings.Contains(cl.Message, "移动端首登奖励 +3000") {
 		t.Fatalf("expected mobile grant note in message: %s", cl.Message)
+	}
+}
+
+func TestDailyPointClaimAndInteractiveFlow(t *testing.T) {
+	jwt := makeTestJWT(map[string]any{"exp": float64(time.Now().Add(24 * time.Hour).Unix())})
+	rawCred := json.RawMessage(`{"access_token":"` + jwt + `"}`)
+
+	var status atomic.Value
+	status.Store("claimable")
+	var bareClaimAttempts atomic.Int32
+	var submitCalls atomic.Int32
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case OfficeV3Prefix + SettingInfoPath:
+			_, _ = io.WriteString(w, `{"code":0,"data":{"available_points":9600,"daily_point_claim":{"enabled":true,"status":"`+status.Load().(string)+`","points":300,"business_date_timestamp":1797091200000}}}`)
+		case AuthPrefix + UserInfoPath:
+			_, _ = io.WriteString(w, `{"code":0,"data":{"uid":"u1","trusted_device":{"bound":true,"needs_bind":false,"needs_relogin":false,"device_bind_state":"bound"}}}`)
+		case AuthPrefix + DeviceHBPath:
+			_, _ = io.WriteString(w, `{"code":0}`)
+		case DesktopGrantPath, MobileGrantPath:
+			_, _ = io.WriteString(w, `{"code":0,"data":{"granted":false}}`)
+		case PointsV2Prefix + DailyClaimPreparePath:
+			_, _ = io.WriteString(w, `{"code":0,"data":{"claim_token":"tok-123","business_date":"2026-12-13","points":300}}`)
+		case PointsV2Prefix + DailyClaimPath:
+			var body map[string]string
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["captcha_param"] == "" {
+				bareClaimAttempts.Add(1)
+				w.WriteHeader(400)
+				_, _ = io.WriteString(w, `{"code":1000201,"message":"captcha_invalid"}`)
+				return
+			}
+			n := submitCalls.Add(1)
+			switch n {
+			case 1:
+				w.WriteHeader(400)
+				_, _ = io.WriteString(w, `{"code":1000201,"message":"raw upstream internal detail should not leak"}`)
+			case 2:
+				w.WriteHeader(400)
+				_, _ = io.WriteString(w, `{"code":1000999,"message":"secret upstream trace"}`)
+			default:
+				status.Store("claimed")
+				_, _ = io.WriteString(w, `{"code":0,"data":{"status":"claimed","granted_points":300,"available_points":9900,"expire_at":"2026-12-20T23:59:59+08:00"}}`)
+			}
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+
+	c := New()
+	c.Origin = srv.URL
+	c.HTTP = srv.Client()
+
+	st, err := c.DailyStatus(context.Background(), rawCred)
+	if err != nil || st.State != "claimable" || !st.InteractiveRequired {
+		t.Fatalf("expected interactive claimable, got %+v err=%v", st, err)
+	}
+
+	cl, err := c.ClaimDaily(context.Background(), rawCred)
+	if err != nil || cl.State != "claimable" || !cl.InteractiveRequired || cl.NextClaimAt <= time.Now().Unix() {
+		t.Fatalf("expected graceful interactive backoff, got %+v err=%v", cl, err)
+	}
+	if bareClaimAttempts.Load() != 0 {
+		t.Fatalf("ClaimDaily unexpectedly called daily-claim without captcha")
+	}
+
+	sess, err := c.PrepareInteractiveClaim(context.Background(), rawCred)
+	if err != nil || sess.ClaimToken != "tok-123" || sess.Captcha.SceneID != AliyunCaptchaSceneID || sess.Captcha.Prefix != AliyunCaptchaPrefix {
+		t.Fatalf("unexpected prepare session: %+v err=%v", sess, err)
+	}
+
+	out1, err := c.SubmitInteractiveClaim(context.Background(), rawCred, sess.ClaimToken, "param-1")
+	if err != nil || !out1.NeedCaptchaRetry || out1.Code != 1000201 {
+		t.Fatalf("expected NeedCaptchaRetry on 1000201, got %+v err=%v", out1, err)
+	}
+
+	// Unknown upstream error code must not leak raw upstream message.
+	outErr, err := c.SubmitInteractiveClaim(context.Background(), rawCred, sess.ClaimToken, "param-err")
+	if err != nil || outErr.Code != 1000999 || strings.Contains(outErr.Message, "secret upstream trace") {
+		t.Fatalf("expected sanitized error without raw upstream text, got %+v err=%v", outErr, err)
+	}
+
+	out2, err := c.SubmitInteractiveClaim(context.Background(), rawCred, sess.ClaimToken, "param-2")
+	if err != nil || !out2.Claimed || out2.GrantedPoints != 300 || out2.AvailablePoints != 9900 {
+		t.Fatalf("expected claimed +300, got %+v err=%v", out2, err)
+	}
+
+	st2, err := c.DailyStatus(context.Background(), rawCred)
+	if err != nil || st2.State != "already_claimed" {
+		t.Fatalf("expected already_claimed, got %+v err=%v", st2, err)
 	}
 }

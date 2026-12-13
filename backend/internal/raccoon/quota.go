@@ -393,7 +393,60 @@ func hasDailyGrantToday(bills []incomeBill, now time.Time) (float64, bool) {
 	return total, found
 }
 
-// DailyStatus checks today's daily_grant in income bills without claiming.
+type dailyPointClaimState struct {
+	Present               bool
+	Enabled               bool
+	Status                string
+	Points                float64
+	BusinessDateTimestamp int64
+}
+
+func parseDailyPointClaim(data map[string]any) dailyPointClaimState {
+	if data == nil {
+		return dailyPointClaimState{}
+	}
+	raw, ok := data["daily_point_claim"].(map[string]any)
+	if !ok || raw == nil {
+		return dailyPointClaimState{}
+	}
+	st := dailyPointClaimState{
+		Present: true,
+		Status:  strings.ToLower(strings.TrimSpace(stringAny(raw["status"]))),
+	}
+	if enabled, ok := raw["enabled"].(bool); ok {
+		st.Enabled = enabled
+	}
+	if pts, ok := parseFloatAny(raw["points"]); ok && pts > 0 {
+		st.Points = pts
+	} else {
+		st.Points = DailyGrantPerDay
+	}
+	if ts, ok := parseFloatAny(raw["business_date_timestamp"]); ok && ts > 0 {
+		st.BusinessDateTimestamp = int64(ts)
+	}
+	return st
+}
+
+// nextBeijingClaimWindow returns the next Beijing 00:10 timestamp so background
+// auto-claim does not repeatedly hammer upstream when human verification is required.
+func nextBeijingClaimWindow(now time.Time) int64 {
+	bj := now.In(beijingZone)
+	nextDay := time.Date(bj.Year(), bj.Month(), bj.Day()+1, 0, 10, 0, 0, beijingZone)
+	return nextDay.Unix()
+}
+
+func (c *Client) ensureTrustedDeviceIfNeeded(ctx context.Context, cred *Credentials) {
+	info, err := c.fetchUserInfo(ctx, *cred)
+	if err != nil {
+		return
+	}
+	if info.HasDevice && !info.DeviceBound && !info.NeedsRelogin && (info.NeedsBind || info.DeviceBindState == "" || info.DeviceBindState == "unbound") {
+		_, _ = c.BindDevice(ctx, cred)
+	}
+}
+
+// DailyStatus checks setting_info.daily_point_claim first (2026-12 upstream flow),
+// falling back to today's daily_grant in income bills for legacy accounts.
 func (c *Client) DailyStatus(ctx context.Context, raw json.RawMessage) (provider.RewardResult, error) {
 	norm, _, err := c.Normalize(raw)
 	if err != nil {
@@ -403,6 +456,33 @@ func (c *Client) DailyStatus(ctx context.Context, raw json.RawMessage) (provider
 	if err := json.Unmarshal(norm, &cred); err != nil {
 		return provider.RewardResult{}, err
 	}
+
+	if settingData, serr := c.fetchSettingInfo(ctx, cred); serr == nil {
+		if dpc := parseDailyPointClaim(settingData); dpc.Present {
+			pts := dpc.Points
+			switch dpc.Status {
+			case "claimed":
+				return provider.RewardResult{
+					State:   "already_claimed",
+					Message: fmt.Sprintf("今日每日积分已领取 +%g", pts),
+					Credits: &pts,
+				}, nil
+			case "claimable":
+				return provider.RewardResult{
+					State:               "claimable",
+					Message:             fmt.Sprintf("今日有 +%g 每日积分待验证领取（请点击「验证领取」在面板内完成）", pts),
+					Credits:             &pts,
+					InteractiveRequired: true,
+				}, nil
+			default:
+				return provider.RewardResult{
+					State:   "unavailable",
+					Message: "今日每日积分暂不可领取",
+				}, nil
+			}
+		}
+	}
+
 	bills, err := c.fetchIncomeBills(ctx, cred)
 	if err != nil {
 		return provider.RewardResult{State: "unknown", Message: "积分流水暂不可读，稍后重试"}, err
@@ -455,9 +535,10 @@ func (c *Client) claimOnboardingGrant(ctx context.Context, cred Credentials, pat
 	return json.Unmarshal(body, &env) == nil && env.Code == 0 && env.Data.Granted
 }
 
-// ClaimDaily ensures trusted device binding, sends heartbeat + setting_info (the
-// desktop client's daily trigger), idempotently attempts desktop/mobile onboarding
-// grants (+3000 each if unclaimed), and confirms today's daily_grant via income bills.
+// ClaimDaily checks setting_info.daily_point_claim first. When upstream requires
+// human verification (status="claimable"), it does NOT send a doomed bare
+// daily-claim request; instead it performs safe device heartbeat/onboarding checks
+// and defers the next automatic check to the next Beijing day (00:10 CST).
 func (c *Client) ClaimDaily(ctx context.Context, raw json.RawMessage) (provider.RewardResult, error) {
 	norm, _, err := c.Normalize(raw)
 	if err != nil {
@@ -469,9 +550,49 @@ func (c *Client) ClaimDaily(ctx context.Context, raw json.RawMessage) (provider.
 	}
 
 	now := time.Now()
+	if settingData, serr := c.fetchSettingInfo(ctx, cred); serr == nil {
+		if dpc := parseDailyPointClaim(settingData); dpc.Present {
+			pts := dpc.Points
+			switch dpc.Status {
+			case "claimed":
+				_ = c.HeartbeatDevice(ctx, &cred)
+				extra := c.claimExtraOnboarding(ctx, cred)
+				msg := fmt.Sprintf("今日每日积分已领取 +%g", pts)
+				if extra != "" {
+					msg += "；" + extra
+				}
+				return provider.RewardResult{
+					State:   "already_claimed",
+					Message: msg,
+					Credits: &pts,
+				}, nil
+			case "claimable":
+				c.ensureTrustedDeviceIfNeeded(ctx, &cred)
+				_ = c.HeartbeatDevice(ctx, &cred)
+				extra := c.claimExtraOnboarding(ctx, cred)
+				msg := fmt.Sprintf("需完成人机验证领取今日 +%g 每日积分（请点击「验证领取」在面板内完成，或前往小浣熊官网手动领取）", pts)
+				if extra != "" {
+					msg = extra + "；" + msg
+				}
+				return provider.RewardResult{
+					State:               "claimable",
+					Message:             msg,
+					Credits:             &pts,
+					NextClaimAt:         nextBeijingClaimWindow(now),
+					InteractiveRequired: true,
+				}, nil
+			default:
+				return provider.RewardResult{
+					State:       "unavailable",
+					Message:     "今日每日积分暂不可领取",
+					NextClaimAt: nextBeijingClaimWindow(now),
+				}, nil
+			}
+		}
+	}
+
 	if beforeBills, berr := c.fetchIncomeBills(ctx, cred); berr == nil {
 		if pts, ok := hasDailyGrantToday(beforeBills, now); ok {
-			// Best-effort heartbeat + idempotent mobile/desktop onboarding bonus check.
 			_ = c.HeartbeatDevice(ctx, &cred)
 			extra := c.claimExtraOnboarding(ctx, cred)
 			msg := fmt.Sprintf("今日每日积分已入账 +%g", pts)
@@ -486,19 +607,11 @@ func (c *Client) ClaimDaily(ctx context.Context, raw json.RawMessage) (provider.
 		}
 	}
 
-	// Ensure trusted device is bound (required for daily 300-credit grant eligibility).
-	if info, uerr := c.fetchUserInfo(ctx, cred); uerr == nil && !info.DeviceBound {
-		_, _ = c.BindDevice(ctx, &cred)
-	}
+	c.ensureTrustedDeviceIfNeeded(ctx, &cred)
 	_ = c.HeartbeatDevice(ctx, &cred)
-
-	// Trigger setting_info (vendor's daily check-in hook on desktop open).
 	_, _ = c.fetchSettingInfo(ctx, cred)
-
-	// Idempotent one-time onboarding grants (desktop +3000 & mobile +3000).
 	extra := c.claimExtraOnboarding(ctx, cred)
 
-	// Re-read income bills to confirm whether today's daily_grant landed.
 	bills, err := c.fetchIncomeBills(ctx, cred)
 	if err != nil {
 		return provider.RewardResult{State: "unknown", Message: "已触发签到，但流水暂不可读"}, err
@@ -522,6 +635,245 @@ func (c *Client) ClaimDaily(ctx context.Context, raw json.RawMessage) (provider.
 	return provider.RewardResult{
 		State:   "claimable",
 		Message: msg,
+	}, nil
+}
+
+// PrepareInteractiveClaim checks daily_point_claim status and calls
+// POST /api/web/points/v2/daily-claim/prepare to issue a claim_token along with
+// the Aliyun Captcha V2 parameters for user-completed verification in the panel.
+func (c *Client) PrepareInteractiveClaim(ctx context.Context, raw json.RawMessage) (provider.InteractiveClaimSession, error) {
+	norm, _, err := c.Normalize(raw)
+	if err != nil {
+		return provider.InteractiveClaimSession{}, err
+	}
+	var cred Credentials
+	if err := json.Unmarshal(norm, &cred); err != nil {
+		return provider.InteractiveClaimSession{}, err
+	}
+
+	if settingData, serr := c.fetchSettingInfo(ctx, cred); serr == nil {
+		if dpc := parseDailyPointClaim(settingData); dpc.Present {
+			if dpc.Status == "claimed" {
+				return provider.InteractiveClaimSession{
+					AlreadyClaimed: true,
+					Points:         dpc.Points,
+					Message:        fmt.Sprintf("今日每日积分已领取 +%g", dpc.Points),
+				}, nil
+			}
+			if dpc.Status != "claimable" {
+				return provider.InteractiveClaimSession{}, fmt.Errorf("今日每日积分暂不可领取")
+			}
+		}
+	}
+
+	c.ensureTrustedDeviceIfNeeded(ctx, &cred)
+	u := c.originBase() + PointsV2Prefix + DailyClaimPreparePath
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader([]byte("{}")))
+	if err != nil {
+		return provider.InteractiveClaimSession{}, err
+	}
+	req.Header.Set("Authorization", "Bearer "+cred.AccessToken)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", c.effectiveUA())
+	c.applyDesktopHeaders(req.Header, ensureDeviceID(&cred))
+
+	resp, err := egress.Do(c.HTTP, req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return provider.InteractiveClaimSession{}, ctx.Err()
+		}
+		return provider.InteractiveClaimSession{}, provider.NewTransportError(ProviderName, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 256<<10))
+	if resp.StatusCode == http.StatusUnauthorized {
+		return provider.InteractiveClaimSession{}, &provider.Error{Status: 401, AccountFault: true, Message: "商汤小浣熊登录态已失效，请重新登录"}
+	}
+
+	var env struct {
+		Code int `json:"code"`
+		Data struct {
+			ClaimToken   string  `json:"claim_token"`
+			BusinessDate string  `json:"business_date"`
+			Points       float64 `json:"points"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &env); err != nil {
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return provider.InteractiveClaimSession{}, providerhttp.Failure(ProviderName, resp.StatusCode)
+		}
+		return provider.InteractiveClaimSession{}, providerhttp.Broken(ProviderName)
+	}
+	if env.Code == 1000204 {
+		return provider.InteractiveClaimSession{
+			AlreadyClaimed: true,
+			Points:         DailyGrantPerDay,
+			Message:        "今日每日积分已领取",
+		}, nil
+	}
+	if resp.StatusCode == http.StatusServiceUnavailable || env.Code == 1000208 {
+		return provider.InteractiveClaimSession{}, fmt.Errorf("上游领取服务繁忙（业务码 %d），请稍后重试", env.Code)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 || env.Code != 0 {
+		if env.Code != 0 {
+			return provider.InteractiveClaimSession{}, fmt.Errorf("准备每日积分领取失败（业务码 %d）", env.Code)
+		}
+		return provider.InteractiveClaimSession{}, providerhttp.Failure(ProviderName, resp.StatusCode)
+	}
+	token := strings.TrimSpace(env.Data.ClaimToken)
+	if token == "" {
+		return provider.InteractiveClaimSession{}, fmt.Errorf("上游未返回有效的领取令牌")
+	}
+	pts := env.Data.Points
+	if pts <= 0 {
+		pts = DailyGrantPerDay
+	}
+	return provider.InteractiveClaimSession{
+		ClaimToken:   token,
+		BusinessDate: strings.TrimSpace(env.Data.BusinessDate),
+		Points:       pts,
+		Message:      fmt.Sprintf("已准备今日 +%g 每日积分领取，请完成人机验证", pts),
+		Captcha: provider.CaptchaConfig{
+			Engine:   "aliyun",
+			Protocol: "v2",
+			Region:   AliyunCaptchaRegion,
+			Prefix:   AliyunCaptchaPrefix,
+			SceneID:  AliyunCaptchaSceneID,
+		},
+	}, nil
+}
+
+// SubmitInteractiveClaim submits the user-completed Aliyun Captcha V2 verify
+// parameter together with claim_token to POST /api/web/points/v2/daily-claim.
+func (c *Client) SubmitInteractiveClaim(ctx context.Context, raw json.RawMessage, claimToken, captchaParam string) (provider.InteractiveClaimOutcome, error) {
+	claimToken = strings.TrimSpace(claimToken)
+	captchaParam = strings.TrimSpace(captchaParam)
+	if claimToken == "" {
+		return provider.InteractiveClaimOutcome{}, invalid("缺少 claim_token")
+	}
+	if captchaParam == "" {
+		return provider.InteractiveClaimOutcome{}, invalid("缺少人机验证参数 captcha_param")
+	}
+	norm, _, err := c.Normalize(raw)
+	if err != nil {
+		return provider.InteractiveClaimOutcome{}, err
+	}
+	var cred Credentials
+	if err := json.Unmarshal(norm, &cred); err != nil {
+		return provider.InteractiveClaimOutcome{}, err
+	}
+
+	payload, err := json.Marshal(map[string]string{
+		"claim_token":   claimToken,
+		"captcha_param": captchaParam,
+	})
+	if err != nil {
+		return provider.InteractiveClaimOutcome{}, err
+	}
+	u := c.originBase() + PointsV2Prefix + DailyClaimPath
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(payload))
+	if err != nil {
+		return provider.InteractiveClaimOutcome{}, err
+	}
+	req.Header.Set("Authorization", "Bearer "+cred.AccessToken)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", c.effectiveUA())
+	c.applyDesktopHeaders(req.Header, ensureDeviceID(&cred))
+
+	resp, err := egress.Do(c.HTTP, req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return provider.InteractiveClaimOutcome{}, ctx.Err()
+		}
+		return provider.InteractiveClaimOutcome{}, provider.NewTransportError(ProviderName, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 256<<10))
+	if resp.StatusCode == http.StatusUnauthorized {
+		return provider.InteractiveClaimOutcome{}, &provider.Error{Status: 401, AccountFault: true, Message: "商汤小浣熊登录态已失效，请重新登录"}
+	}
+
+	var env struct {
+		Code int `json:"code"`
+		Data struct {
+			Status          string  `json:"status"`
+			GrantedPoints   float64 `json:"granted_points"`
+			AvailablePoints float64 `json:"available_points"`
+			ExpireAt        string  `json:"expire_at"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &env); err != nil {
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return provider.InteractiveClaimOutcome{}, providerhttp.Failure(ProviderName, resp.StatusCode)
+		}
+		return provider.InteractiveClaimOutcome{}, providerhttp.Broken(ProviderName)
+	}
+
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 && env.Code == 0 {
+		_ = c.HeartbeatDevice(ctx, &cred)
+		extra := c.claimExtraOnboarding(ctx, cred)
+		pts := env.Data.GrantedPoints
+		if pts <= 0 {
+			pts = DailyGrantPerDay
+		}
+		msg := fmt.Sprintf("今日每日积分已领取 +%g", pts)
+		if extra != "" {
+			msg += "；" + extra
+		}
+		return provider.InteractiveClaimOutcome{
+			Claimed:         true,
+			GrantedPoints:   pts,
+			AvailablePoints: env.Data.AvailablePoints,
+			ExpireAt:        strings.TrimSpace(env.Data.ExpireAt),
+			Message:         msg,
+		}, nil
+	}
+
+	switch env.Code {
+	case 1000204:
+		return provider.InteractiveClaimOutcome{
+			AlreadyClaimed: true,
+			Code:           env.Code,
+			Message:        "今日每日积分已领取",
+		}, nil
+	case 1000201, 1000202:
+		return provider.InteractiveClaimOutcome{
+			NeedCaptchaRetry: true,
+			Code:             env.Code,
+			Message:          "无痕校验未通过，请完成滑块人机验证",
+		}, nil
+	case 1000203, 1000207:
+		return provider.InteractiveClaimOutcome{
+			TokenExpired: true,
+			Code:         env.Code,
+			Message:      "领取令牌已过期，请重新准备后再试",
+		}, nil
+	case 1000208:
+		return provider.InteractiveClaimOutcome{
+			Busy:    true,
+			Code:    env.Code,
+			Message: "上游领取服务繁忙，请稍后重试",
+		}, nil
+	}
+	if resp.StatusCode == http.StatusServiceUnavailable {
+		return provider.InteractiveClaimOutcome{
+			Busy:    true,
+			Code:    env.Code,
+			Message: "上游领取服务繁忙，请稍后重试",
+		}, nil
+	}
+	if env.Code != 0 {
+		return provider.InteractiveClaimOutcome{
+			Code:    env.Code,
+			Message: fmt.Sprintf("每日积分领取失败（业务码 %d）", env.Code),
+		}, nil
+	}
+	return provider.InteractiveClaimOutcome{
+		Message: fmt.Sprintf("每日积分领取失败（HTTP %d）", resp.StatusCode),
 	}, nil
 }
 

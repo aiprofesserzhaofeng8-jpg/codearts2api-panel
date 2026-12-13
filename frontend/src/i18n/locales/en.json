@@ -14,9 +14,9 @@
   "请重启服务以应用更新": "Restart the service to apply the update",
   "查看更新日志": "View changelog",
   "回退完成": "Rollback complete",
-  "正在重启…": "Restarting\u2026",
+  "正在重启…": "Restarting…",
   "等待重启": "Restart pending",
-  "正在准备…": "Preparing\u2026",
+  "正在准备…": "Preparing…",
   "正在下载并校验版本": "Downloading and verifying release",
   "已选平台": "Selected platform",
   "在官方页面完成登录，返回这里检查账号信息。": "Sign in on the official site, then return here to verify the account.",
@@ -2018,5 +2018,12 @@
   "来源明细": "Source breakdown",
   "实际型号": "Actual model",
   "尝试成功率": "Attempt success rate",
-  "暂无来源样本": "No source samples"
+  "暂无来源样本": "No source samples",
+  "当前没有待验证领取的账号": "No accounts awaiting interactive claim",
+  "浏览器拦截了验证弹窗，请允许本站点弹窗后重试": "Popup blocked by browser; please allow popups for this site and retry",
+  "待验证领取": "Needs verification",
+  "验证领取": "Verify & claim",
+  "验证领取每日积分": "Verify & claim daily points",
+  "每日积分领取成功": "Daily points claimed",
+  "需人机验证：请点击「验证领取」在弹窗中完成": "Verification required: click Verify & claim to finish in popup"
 }

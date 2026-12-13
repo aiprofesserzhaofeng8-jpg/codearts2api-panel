@@ -64,6 +64,17 @@ func Supported(a *accounts.Account, registry *provider.Registry) bool {
 	_, ok = adapter.(provider.DailyRewards)
 	return ok
 }
+func SupportedInteractive(a *accounts.Account, registry *provider.Registry) bool {
+	if a == nil || registry == nil {
+		return false
+	}
+	adapter, ok := registry.Get(a.ProviderID())
+	if !ok {
+		return false
+	}
+	_, ok = adapter.(provider.InteractiveDailyRewards)
+	return ok
+}
 func (s *Rewards) Status(ctx context.Context, a *accounts.Account, ops RewardOperations) (provider.RewardResult, error) {
 	today := DateFor(a, time.Now())
 	if a.LastClaimDate == today {
@@ -129,6 +140,8 @@ func (s *Rewards) claimProviderDaily(ctx context.Context, a *accounts.Account, t
 		confirmed = result.Confirmed()
 		if confirmed {
 			next = 0
+		} else if result.NextClaimAt > 0 {
+			next = result.NextClaimAt
 		}
 	}
 	if saveErr := s.store.SaveDailyReward(a.ID, today, state, message, confirmed, next); saveErr != nil {
