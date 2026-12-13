@@ -256,12 +256,15 @@ func (c *Client) Normalize(raw json.RawMessage) (json.RawMessage, provider.Ident
 }
 
 type userInfoResult struct {
-	UID         string
-	Name        string
-	Phone       string
-	DeviceBound bool
-	DeviceID    string
-	HasDevice   bool
+	UID             string
+	Name            string
+	Phone           string
+	DeviceBound     bool
+	DeviceID        string
+	HasDevice       bool
+	NeedsBind       bool
+	NeedsRelogin    bool
+	DeviceBindState string
 }
 
 func (c *Client) fetchUserInfo(ctx context.Context, cred Credentials) (userInfoResult, error) {
@@ -307,8 +310,11 @@ func (c *Client) fetchUserInfo(ctx context.Context, cred Credentials) (userInfoR
 			Phone         string `json:"phone"`
 			Mobile        string `json:"mobile"`
 			TrustedDevice *struct {
-				Bound    bool   `json:"bound"`
-				DeviceID string `json:"device_id"`
+				Bound           bool   `json:"bound"`
+				DeviceID        string `json:"device_id"`
+				NeedsBind       bool   `json:"needs_bind"`
+				NeedsRelogin    bool   `json:"needs_relogin"`
+				DeviceBindState string `json:"device_bind_state"`
 			} `json:"trusted_device"`
 		} `json:"data"`
 	}
@@ -349,6 +355,9 @@ func (c *Client) fetchUserInfo(ctx context.Context, cred Credentials) (userInfoR
 		out.HasDevice = true
 		out.DeviceBound = env.Data.TrustedDevice.Bound
 		out.DeviceID = strings.TrimSpace(env.Data.TrustedDevice.DeviceID)
+		out.NeedsBind = env.Data.TrustedDevice.NeedsBind
+		out.NeedsRelogin = env.Data.TrustedDevice.NeedsRelogin
+		out.DeviceBindState = strings.TrimSpace(env.Data.TrustedDevice.DeviceBindState)
 	}
 	return out, nil
 }

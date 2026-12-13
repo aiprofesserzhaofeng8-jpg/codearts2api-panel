@@ -32,3 +32,16 @@
    - 服务端默认注册 `raccoon` 适配器，但在**未添加小浣熊账号时不会发起任何上游请求**。
    - 一旦管理员添加并启用小浣熊账号，桌面客户端请求头模拟以及登录/续期/签到路径中的设备绑定与心跳即**默认生效**（当前版本未提供单独关闭桌面头模拟或设备绑定的配置项）。
    - 如不接受上述客户端模拟与可信设备绑定带来的账号风险，请勿添加商汤小浣熊账号，或在面板「账号池」中禁用/删除对应账号。
+
+## 每日积分领取与面板内人机验证（2026-12 上游改版）
+
+上游自 `2026-12` 起将每日 300 积分由自动入账调整为「显式手动领取 + 阿里云 Captcha V2 人机验证」：
+
+1. **状态识别与后台优雅退避**：
+   - [`quota.go`](../backend/internal/raccoon/quota.go) 的 `DailyStatus` 与 `ClaimDaily` 优先读取 `GET /api/web/office/v3/setting_info` 的 `data.daily_point_claim` 字段（若未返回该字段则兼容回落至旧的 `daily_grant` 流水判定）。
+   - 当 `status="claimed"` 时直接确认今日已领取；当 `status="claimable"` 时，后台自动签到**不会向 `/api/web/points/v2/daily-claim` 发起必败的无验证请求**，仅执行安全心跳并把 `next_claim_at` 推迟至次日北京时间 `00:10`，避免高频空轮询触发风控。
+   - 设备绑定仅在 `user_info.trusted_device` 明确处于未绑定且无需重登（`!bound && !needs_relogin`）时触发，避免对异常会话重复绑定。
+2. **面板内人工验证领取（非自动化绕过）**：
+   - 账号池对支持交互验证的未领账号显示「验证领取」入口，点击后打开同源独立弹窗页 `GET /admin/claim-verify`（受 `withAdminAuth` 管理员会话保护）。
+   - 后端通过 `POST /admin/api/claim/interactive/prepare`（调用上游 `POST /api/web/points/v2/daily-claim/prepare`）下发 `claim_token` 与阿里云 V2 参数，由管理员在自己的本地浏览器中亲自完成无痕/滑块验证，再通过 `POST /admin/api/claim/interactive/submit` 提交上游 `POST /api/web/points/v2/daily-claim`。遇业务码 `1000201`/`1000202` 时由同一验证实例接管弹出滑块供用户完成；不保存账号密码，也不内置任何自动化过验证码脚本。
+   - **CSP 隔离边界**：主控制台 `/` 与 `/assets/*` 的严格 `consoleCSP` 保持完全不变；仅独立弹窗页 `/admin/claim-verify` 声明面向阿里云 Captcha V2 的隔离 CSP，且禁止被第三方页面嵌套（`frame-ancestors 'none'`）。

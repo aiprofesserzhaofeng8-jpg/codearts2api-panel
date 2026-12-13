@@ -252,11 +252,50 @@ func (r *Registry) List() []Descriptor {
 
 // DailyRewards is optional. Status queries must not claim rewards.
 type RewardResult struct {
-	State   string   `json:"state"` // claimable, claimed, already_claimed, unavailable, unknown
-	Message string   `json:"message"`
-	Credits *float64 `json:"credits,omitempty"`
+	State               string   `json:"state"` // claimable, claimed, already_claimed, unavailable, unknown
+	Message             string   `json:"message"`
+	Credits             *float64 `json:"credits,omitempty"`
+	NextClaimAt         int64    `json:"next_claim_at,omitempty"`
+	InteractiveRequired bool     `json:"interactive_required,omitempty"`
 	// Notices are upstream-advertised activities, not claim permissions.
 	Notices []RewardNotice `json:"notices,omitempty"`
+}
+
+type CaptchaConfig struct {
+	Engine   string `json:"engine"`
+	Protocol string `json:"protocol"`
+	Region   string `json:"region"`
+	Prefix   string `json:"prefix"`
+	SceneID  string `json:"scene_id"`
+}
+
+type InteractiveClaimSession struct {
+	AlreadyClaimed bool          `json:"already_claimed,omitempty"`
+	ClaimToken     string        `json:"claim_token,omitempty"`
+	BusinessDate   string        `json:"business_date,omitempty"`
+	Points         float64       `json:"points,omitempty"`
+	Message        string        `json:"message,omitempty"`
+	Captcha        CaptchaConfig `json:"captcha,omitempty"`
+}
+
+type InteractiveClaimOutcome struct {
+	Claimed          bool    `json:"claimed,omitempty"`
+	AlreadyClaimed   bool    `json:"already_claimed,omitempty"`
+	NeedCaptchaRetry bool    `json:"need_captcha_retry,omitempty"`
+	TokenExpired     bool    `json:"token_expired,omitempty"`
+	Busy             bool    `json:"busy,omitempty"`
+	Code             int     `json:"code,omitempty"`
+	GrantedPoints    float64 `json:"granted_points,omitempty"`
+	AvailablePoints  float64 `json:"available_points,omitempty"`
+	ExpireAt         string  `json:"expire_at,omitempty"`
+	Message          string  `json:"message,omitempty"`
+}
+
+// InteractiveDailyRewards is implemented by providers whose daily reward
+// requires user-completed human verification in the admin's local browser.
+type InteractiveDailyRewards interface {
+	PrepareInteractiveClaim(context.Context, json.RawMessage) (InteractiveClaimSession, error)
+	SubmitInteractiveClaim(context.Context, json.RawMessage, string, string) (InteractiveClaimOutcome, error)
 }
 
 type RewardNotice struct {
