@@ -132,9 +132,11 @@ app 装配标准库 slog，默认文本，可选 JSON。失败尝试与重试决
 
 ## P11 CI 接入 lint 和漏洞扫描
 
-本地已接入，等待远端 CI 验收。Linux CI 和 `make lint` 使用 golangci-lint v2.15.0，仅启用 govet、staticcheck、errcheck、ineffassign。[来源排除配置](../../backend/.golangci.yml)逐项标出上游文件；[初始告警清单](../acceptance/GO-LINT-BASELINE.md)记录 1,289 条存量。修改行上的告警会阻塞 CI，已用临时无效赋值验证。
+Linux CI 和 `make lint` 使用 golangci-lint v2.15.0，仅启用 govet、staticcheck、errcheck、ineffassign。[来源排除配置](../../backend/.golangci.yml)逐项标出上游文件；[初始告警清单](../acceptance/GO-LINT-BASELINE.md)记录 1,289 条存量。修改行上的告警会阻塞 CI，已用临时无效赋值验证。
 
-govulncheck v1.10.0 在 Go 1.27.3 上报告标准库 GO-2026-6859（net/http HTTP/1 服务端可能崩溃）可达。工具链已升级到 Go 1.27.4（go.mod `toolchain`、Dockerfile），复扫结果为调用可达漏洞 0 项，CI 漏洞扫描已改为阻塞。golang.org/x/net v0.60.0 另有 GO-2026-6860、GO-2026-6866 两项仅模块级命中，受影响的包未被导入，暂不升级依赖。
+govulncheck v1.10.0 在 Go 1.27.3 上报告标准库 GO-2026-6859（net/http HTTP/1 服务端可能崩溃）可达。工具链已升级到 Go 1.27.4（go.mod `toolchain`、Dockerfile），复扫结果为调用可达漏洞 0 项，CI 漏洞扫描已改为阻塞。golang.org/x/net v0.60.0 另有 GO-2026-6860、GO-2026-6866 两项仅模块级命中，受影响的包未被导入，当时未升级依赖。
+
+PR #25 的 Linux CI 在 Go 1.27.4 上检出 4 项可达的标准库漏洞（GO-2026-7052、GO-2026-7051、GO-2026-7049、GO-2026-7038）。将 `go.mod` 工具链与 Docker 构建镜像同步升级到 Go 1.27.5，并将现有 `golang.org/x/net` 升至 v0.64.0。本地使用 govulncheck v1.10.0 执行 `govulncheck -show verbose ./...`，标准库与模块均无命中。扫描仍阻塞 CI。
 
 ## P12 计划文档状态盘点
 
