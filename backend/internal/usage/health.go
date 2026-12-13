@@ -56,6 +56,10 @@ func (c *HealthCounts) observe(ok bool) {
 	}
 }
 
+func (e *LogEntry) succeeded() bool {
+	return e.Status >= 200 && e.Status < 300 && e.Err == ""
+}
+
 func PassiveHealth(records []LogEntry, q HealthQuery) HealthReport {
 	out := HealthReport{From: q.From, To: q.To, ActualFrom: q.From, Sources: []SourceHealth{}}
 	sources := map[[2]string]*SourceHealth{}
@@ -78,7 +82,7 @@ func PassiveHealth(records []LogEntry, q HealthQuery) HealthReport {
 			out.ClientRejected++
 			continue
 		}
-		ok := e.Status >= 200 && e.Status < 300 && e.Err == ""
+		ok := e.succeeded()
 		out.Final.observe(ok)
 		out.Attempts += e.Attempts
 		if ok && e.Attempts > 1 {

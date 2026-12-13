@@ -235,6 +235,25 @@ rm codearts2api-data.json
 
 ---
 
+## 按平台查看近期指标
+
+使用管理员会话访问同源 `GET /metrics`。原有累计计数器不变。新增的 `codearts2api_recent_*` 是**滑动窗口快照**（gauge），直接读值，不要用 `rate()`。窗口按结算顺序取全部平台最近 1,000 条用量记录，再筛选请求类型，不等于最近 1,000 次推理或固定时长。清空操作日志不会清空用量历史。
+
+例如，找出窗口中至少有 20 个请求、失败率超过 5% 的平台：
+
+```promql
+(codearts2api_recent_failure_ratio > 0.05)
+and (codearts2api_recent_requests >= 20)
+```
+
+| 指标后缀（省略 `codearts2api_recent_`） | 口径 |
+| --- | --- |
+| `records` | 筛选前的窗口大小，不带标签。其余指标仅按结算记录的 `provider` 分组，缺失或未知平台合并为 `unknown`。 |
+| `requests`、`failed_requests`、`failure_ratio` | 推理和摘要，剔除标记为客户端拒绝的请求。2xx 且无错误才成功。跨平台重试按最终记录的平台算一次；没有请求时省略比例。 |
+| `first_token_samples`、`first_token_p50_seconds`、`first_token_p95_seconds` | 成功流式请求中有首字计时的样本数和端到端延迟分位数，单位秒。真实的 0 毫秒保留，无样本时不输出分位数。 |
+| `account_name_changes` | 推理及摘要中，连续编号的相邻尝试都有非空账号展示名且名称不同的次数。同账号重试不算；不同账号同名时会漏计，不能作为精确换号数。指标不输出名称。 |
+| `search_requests`、`search_failures` | 原生和外部搜索的已结算逻辑请求及最终失败数。服务商失败后换用其他服务商并成功，计一次成功。逐次失败请查 `external_search_failed` 日志。 |
+
 ## 用请求 ID 查失败原因
 
 从推理响应的 `X-Request-ID` 取请求 ID。默认情况下，网关把关键事件以文本写到 stderr，可直接在 journal 中查看。需要用 jq 聚合时，在服务的环境中设置 `CODEARTS_LOG_FORMAT=json`，或在启动时传 `-log-format=json`。启动参数优先，格式在进程启动时生效。其他启动、导入等日志仍为原文本。
