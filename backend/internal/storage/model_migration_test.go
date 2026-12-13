@@ -190,6 +190,12 @@ func TestModelMigrationReplaysJournalExactlyOnce(t *testing.T) {
 	}
 	var doc map[string]json.RawMessage
 	json.Unmarshal(raw, &doc)
+	delete(doc, "search_sequence")
+	delete(doc, "search_instance")
+	delete(doc, "search_journal_enabled")
+	if err := os.Remove(searchJournalPath(s.path)); err != nil {
+		t.Fatal(err)
+	}
 	doc["version"] = json.RawMessage(`10`)
 	delete(doc, "unified_models")
 	delete(doc, "model_routing_revision")

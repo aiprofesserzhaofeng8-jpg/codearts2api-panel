@@ -28,7 +28,13 @@ import (
 // StartClaimLoop is retained for callers of the previous server entrypoint.
 // The executable starts the same loop through app.Start.
 func (s *Server) StartClaimLoop(ctx context.Context) {
+	s.BindClaimJobs(ctx)
 	go jobs.RunDailyLoop(ctx, s.RunDailyClaim)
+}
+
+// BindClaimJobs is called once, before serving the admin routes.
+func (s *Server) BindClaimJobs(ctx context.Context) {
+	s.claimJobs = jobs.NewClaimJobs(ctx, s.Rewards)
 }
 
 // RunDailyClaim 对尚未领取过的账号各领一次当日活动福利。

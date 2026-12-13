@@ -10,8 +10,11 @@ import (
 // startBackground is the process-owned set of three existing background tasks.
 // Startup model refresh deliberately retains its independent deadline. Cancel
 // stops polling but does not join an in-flight task, as in the original main.
-func startBackground(save func() error, refresh func(context.Context) (string, error), claim func(context.Context), logf func(string, ...any)) context.CancelFunc {
+func startBackground(save func() error, refresh func(context.Context) (string, error), claim func(context.Context), logf func(string, ...any), bind ...func(context.Context)) context.CancelFunc {
 	ctx, stop := context.WithCancel(context.Background())
+	for _, init := range bind {
+		init(ctx)
+	}
 	go jobs.RunDailyLoop(ctx, claim)
 	go func() {
 		ticker := time.NewTicker(30 * time.Second)

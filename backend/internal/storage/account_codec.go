@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
+	"time"
 
 	"codearts2api/internal/accounts"
 	"codearts2api/internal/codearts"
@@ -15,6 +17,7 @@ import (
 // Shared accounts hold only an opaque immutable credential view. Decode the
 // concrete CodeArts value once on load, preserving pointer generation checks.
 type accountJSON struct {
+	Credit  json.RawMessage   `json:"credit_snapshot,omitempty"`
 	Catalog *catalogPartition `json:"catalog_partition,omitempty"`
 	accounts.Account
 	Session       *codearts.Session       `json:"session,omitempty"`
@@ -23,21 +26,35 @@ type accountJSON struct {
 
 // Keep optional observations inside account records for schema-11 readers.
 func (s State) MarshalJSON() ([]byte, error) {
+	if base := s.frozenSearch; base != nil {
+		s.SearchSequence = &base.sequence
+		s.ExternalSearch.Services = slices.Clone(s.ExternalSearch.Services)
+		for i, v := range s.ExternalSearch.Services {
+			if prior, ok := base.before[v.ID]; ok {
+				s.ExternalSearch.Services[i].Month, s.ExternalSearch.Services[i].Used = prior.Month, prior.Used
+			}
+		}
+	}
 	type plain State
-	if len(s.accountModelSnapshots) == 0 && len(s.catalogPartitions) == 0 {
+	if len(s.accountModelSnapshots) == 0 && len(s.catalogPartitions) == 0 && len(s.creditSnapshots) == 0 {
 		return json.Marshal((*plain)(&s))
 	}
 	type record struct {
+		Credit  json.RawMessage   `json:"credit_snapshot,omitempty"`
 		Catalog *catalogPartition `json:"catalog_partition,omitempty"`
 		*accounts.Account
 		Snapshot *accounts.ModelSnapshot `json:"model_snapshot,omitempty"`
 	}
 	records := make([]*record, len(s.Accounts))
 	written := map[string]bool{}
+	now := time.Now()
 	for i, a := range s.Accounts {
 		if a != nil {
 			key := catalogKey(a)
 			records[i] = &record{Account: a, Snapshot: s.accountModelSnapshots[a.ID]}
+			if v := s.creditSnapshots[a.ID]; v.live(now) {
+				records[i].Credit = v.raw
+			}
 			if !written[key] {
 				records[i].Catalog = s.catalogPartitions[key]
 				written[key] = true
@@ -137,6 +154,7 @@ func (s *State) UnmarshalJSON(raw []byte) error {
 			s.catalogPartitions[catalogKey(&record.Account)] = record.Catalog
 		}
 		record.Account.Incarnation = new(byte)
+		s.loadCredit(record)
 		s.Accounts[i] = &record.Account
 	}
 	return nil

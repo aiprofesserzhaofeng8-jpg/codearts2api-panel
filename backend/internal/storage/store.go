@@ -33,14 +33,19 @@ type Stats = usage.Stats
 // 0 表示「加版本号之前的历史文件」。对 State 结构做不兼容改动时 +1，
 // 并在 migrate 里补一段从旧版本升级的逻辑。Open 会拒绝读取版本高于
 // 本程序的文件 —— 否则新版本写的字段会被旧程序静默丢弃。
-const StateVersion = 17
+const StateVersion = 18
 
 // State 是全部持久化状态。
 type State struct {
-	Egress                ProxyCatalog  `json:"egress"`
-	ExternalSearch        SearchCatalog `json:"external_search"`
+	frozenSearch          *searchCheckpoint // only set when rollback is uncertain
+	SearchSequence        *uint64           `json:"search_sequence,omitempty"`
+	SearchInstance        string            `json:"search_instance,omitempty"`
+	SearchJournalEnabled  bool              `json:"search_journal_enabled,omitempty"`
+	Egress                ProxyCatalog      `json:"egress"`
+	ExternalSearch        SearchCatalog     `json:"external_search"`
 	catalogPartitions     map[string]*catalogPartition
 	accountModelSnapshots map[string]*accounts.ModelSnapshot
+	creditSnapshots       map[string]creditSnapshot
 	UnifiedModels         []config.UnifiedModel `json:"unified_models"`
 	ModelRoutingRevision  uint64                `json:"model_routing_revision"`
 	Consumer              access.ConsumerState  `json:"consumer"`
@@ -66,6 +71,11 @@ type State struct {
 
 // Store 是带锁的状态容器。
 type Store struct {
+	creditSequence        uint64                                 // process-local, under mu; not a ledger checkpoint
+	searchBase            searchCheckpoint                       // last main snapshot and first before-value per changed service
+	searchOpen            func(string) (searchAppendFile, error) // fault injection, nil in production
+	searchJournalSize     int64                                  // guarded by saveMu after startup
+	searchJournalErr      error                                  // protected by saveMu, reset only by startup replay
 	searchProxyCooldown   map[string]time.Time
 	searchServiceCooldown map[string]time.Time
 	published             map[string]provider.Model // immutable generation, replaced under mu
@@ -129,6 +139,7 @@ func (s *Store) upsertAccountLocked(a *accounts.Account) bool {
 			a.ProxyID, a.Egress = ex.ProxyID, ex.Egress
 			a.Enabled, a.Paused = ex.Enabled, ex.Paused
 			a.MaxInFlight = ex.MaxInFlight
+			delete(s.st.creditSnapshots, ex.ID)
 			s.st.Accounts[i] = cloneAccount(a)
 			return false
 		}
@@ -262,6 +273,7 @@ func (s *Store) MarkClaimResult(id, date string, ok bool, msg string) {
 		if a.ID != id {
 			continue
 		}
+		delete(s.st.creditSnapshots, id)
 		a.LastClaimAt = time.Now().Unix()
 		if ok {
 			a.LastClaimDate = date
@@ -479,12 +491,14 @@ func (s *Store) SaveDailyReward(id, date, state, message string, confirmed bool,
 			*a = before
 			return err
 		}
+		restore := s.clearCreditLocked(id)
 		raw, err := json.MarshalIndent(s.st, "", "  ")
 		if err == nil {
 			err = s.writeState(raw)
 		}
 		if err != nil {
 			*a = before
+			restore()
 		}
 		return err
 	}

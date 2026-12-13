@@ -82,6 +82,42 @@ it('shares one snapshot, limits account reads to four and renders each completed
   expect(reads).toHaveLength(7);
 });
 
+it('rechecks a just-restored zero once, without refreshing live balances or replacing it on failure', async () => {
+  fixture.ids = ['restored', 'live', 'missing', 'unsupported'];
+  const run = ensureCredits();
+  const observed = new Date(Date.now() - 5000).toISOString();
+  reads[0]!.reply([
+    {id:'restored', ok:true, stale:true, observed_at:observed, credit:{
+      available:true, kind:'credits', updated_at:Date.now()/1000,
+      windows:[{id:'balance', name:'积分余额', remaining:0, unit:'credits'}],
+    }},
+    {...row('live', 36), stale:false, observed_at:observed},
+    missing('missing'),
+    {id:'unsupported', ok:true, stale:false, observed_at:observed, credit:{kind:'unsupported'}},
+  ]);
+  await flushPromises();
+  expect(ordinary().map(r => r.ids)).toEqual([['restored'], ['missing']]);
+  const restored = creditCell({id:'restored'});
+  expect(restored.querySelector('.quota-balance-number')?.textContent).toBe('0');
+  expect(restored.querySelector('.quota-updated')?.textContent).toBe(tr('刚刚缓存，正在复核'));
+  expect(restored.textContent).not.toContain(tr('更新于 '));
+  expect(cell('unsupported')).toBe(tr('暂不支持查询'));
+  expect(cell('live')).toContain('36');
+  expect(cell('missing')).toBe(tr('查询中…'));
+  ordinary()[1]!.reply([row('missing', 25)]);
+  await pendingCredits(['missing']);
+  expect(cell('missing')).toContain('25');
+  ordinary()[0]!.reply([{id:'restored', ok:false, error:'offline'}]);
+  await run;
+  const failed = creditCell({id:'restored'});
+  expect(failed.querySelector('.quota-balance-number')?.textContent).toBe('0');
+  expect(failed.querySelector('.quota-query-error')?.getAttribute('title')).toBe('offline');
+  expect(failed.querySelector('.quota-updated')).toBeNull();
+  expect(failed.textContent).not.toContain(tr('更新于 '));
+  await ensureCredits();
+  expect(reads).toHaveLength(3);
+});
+
 it('discards pre-claim balances and waits for just the claimed account', async () => {
   const run = ensureCredits();
   reads[0]!.reply(fixture.ids.map(id => ({...row(id,50), stale:true, observed_at:new Date().toISOString()})));

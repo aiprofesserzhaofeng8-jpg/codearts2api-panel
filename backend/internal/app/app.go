@@ -66,7 +66,7 @@ func BuildWithLogFormat(st *storage.Store, format string) (*server.Server, error
 		models.ReplaceProvider(platform, scope, partition)
 	})
 	modelPolicies := config.NewModelPolicies(st, models, catalog.RecommendClientPolicy)
-	credits := &accounts.Credits{}
+	credits := accounts.NewCredits(st)
 	users := access.NewUsers(st, func() string { return st.Settings().AdminPassword }, func() string { return st.Settings().AdminEmail })
 	catalogRuntime := catalog.NewRuntime(st, models, server.FetchPublicModelReferences)
 	return server.New(st, server.Dependencies{Logger: slog.New(handler), Egress: pool,

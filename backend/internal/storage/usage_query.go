@@ -28,6 +28,23 @@ func (s *Store) UsageSnapshot() []LogEntry {
 	s.initUsageHistoryLocked()
 	return append([]LogEntry(nil), s.st.UsageRecords...)
 }
+
+// RecentUsage copies only the settled tail in commit order. Nested fields
+// remain immutable. A scrape must not initialize or modify legacy history.
+func (s *Store) RecentUsage(limit int) []LogEntry {
+	if limit <= 0 {
+		return nil
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	records := s.st.UsageRecords
+	if !s.st.UsageHistoryInitialized {
+		records = s.st.Logs
+	}
+	n := min(limit, MaxUsageRecords, len(records))
+	return append([]LogEntry(nil), records[len(records)-n:]...)
+}
+
 func (s *Store) QueryUsage(q UsageQuery) UsagePage { return usage.Query(s, q) }
 
 // Filter before every aggregate, retention count and pagination operation.

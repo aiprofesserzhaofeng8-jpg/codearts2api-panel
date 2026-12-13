@@ -1672,7 +1672,8 @@
                             "format": "date-time"
                           },
                           "stale": {
-                            "type": "boolean"
+                            "type": "boolean",
+                            "description": "True for an observation older than 60 seconds or restored after restart and not yet rechecked. Display the value while requesting an ordinary refresh."
                           },
                           "missing": {
                             "type": "boolean"
@@ -1722,7 +1723,7 @@
                 "1"
               ]
             },
-            "description": "Read the last in-memory observation only. Exclusive with non-empty fresh."
+            "description": "Read-only. Before the first observation in this process, a valid saved observation may be returned as stale with its original observed_at. No upstream call or credential renewal. Exclusive with non-empty fresh."
           },
           {
             "in": "query",
@@ -1914,13 +1915,50 @@
         "operationId": "post__admin_api_claim",
         "responses": {
           "200": {
-            "description": "Existing successful response. Business results may still be pending, unknown, or failed.",
+            "description": "Explicit account: synchronous result.",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "properties": {},
-                  "additionalProperties": true
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "date": {
+                      "type": "string"
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "succeeded": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ClaimResult"
+                      }
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "date",
+                    "total",
+                    "succeeded",
+                    "results"
+                  ]
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "No account ID: started or joined the running manual batch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimJob"
                 }
               }
             }
@@ -1937,13 +1975,66 @@
           }
         },
         "requestBody": {
-          "required": true,
+          "required": false,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
-                "properties": {},
-                "additionalProperties": true
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "adminCookie": []
+          },
+          {
+            "localPanelSession": []
+          }
+        ]
+      }
+    },
+    "/admin/api/claim/job": {
+      "get": {
+        "operationId": "get__admin_api_claim_job",
+        "responses": {
+          "200": {
+            "description": "Current or most recent manual batch; {job:null} before the first batch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ClaimJob"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "job": {
+                          "type": "null"
+                        }
+                      },
+                      "required": [
+                        "job"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Existing HTTP/API error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
               }
             }
           }
@@ -6288,6 +6379,75 @@
   },
   "components": {
     "schemas": {
+      "ClaimResult": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "ok",
+          "provider",
+          "message"
+        ]
+      },
+      "ClaimJob": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "running",
+              "completed",
+              "canceled"
+            ]
+          },
+          "done": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "succeeded": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClaimResult"
+            }
+          }
+        },
+        "required": [
+          "job_id",
+          "status",
+          "done",
+          "total",
+          "succeeded",
+          "results"
+        ]
+      },
       "AccountModelSnapshot": {
         "type": "object",
         "required": [

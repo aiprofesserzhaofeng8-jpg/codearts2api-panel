@@ -43,6 +43,10 @@ func syntheticWriteStore(b *testing.B, scale int) *Store {
 			s.st.Logs = append(s.st.Logs, row)
 		}
 	}
+	// Commit the synthetic service catalog before timing its online journal.
+	if err := s.Save(); err != nil {
+		b.Fatal(err)
+	}
 	return s
 }
 
@@ -52,6 +56,38 @@ func searchQuotaRoundTrip(s *Store) error {
 		return err
 	}
 	return s.CancelSearchAttempt(v, false)
+}
+
+// Use the same admission workload as BenchmarkStateWrite. Stage one successful
+// WorkBuddy observation per account outside the timed region.
+func BenchmarkCreditSnapshotWrite(b *testing.B) {
+	for _, scale := range []int{1, 10, 100} {
+		b.Run(fmt.Sprintf("%dx", scale), func(b *testing.B) {
+			s := syntheticWriteStore(b, scale)
+			for _, a := range s.st.Accounts {
+				a.Incarnation = new(byte)
+				info := &accounts.CreditInfo{Available: true, Total: 1000, Used: 700, Remaining: 300}
+				if !s.PublishCredit(a, s.BeginCreditRead(a), info, time.Now()) || len(s.st.creditSnapshots[a.ID].raw) == 0 {
+					b.Fatal("credit not staged")
+				}
+			}
+			b.Run("MarshalIndent", func(b *testing.B) {
+				b.ReportAllocs()
+				var size int
+				for b.Loop() {
+					s.mu.Lock()
+					raw, err := json.MarshalIndent(s.st, "", "  ")
+					s.mu.Unlock()
+					if err != nil {
+						b.Fatal(err)
+					}
+					size = len(raw)
+				}
+				b.ReportMetric(float64(size), "bytes/state")
+			})
+			b.Run("AdmissionDuringWrites", func(b *testing.B) { benchmarkContendedAdmission(b, s) })
+		})
+	}
 }
 
 func BenchmarkStateWrite(b *testing.B) {

@@ -151,6 +151,12 @@ func TestUserProductSchemaMigrationPreservesExistingUsers(t *testing.T) {
 	if err = json.Unmarshal(raw, &state); err != nil {
 		t.Fatal(err)
 	}
+	delete(state, "search_sequence")
+	delete(state, "search_instance")
+	delete(state, "search_journal_enabled")
+	if err := os.Remove(searchJournalPath(s.path)); err != nil {
+		t.Fatal(err)
+	}
 	state["version"] = 8
 	for _, user := range state["users"].([]any) {
 		for _, name := range []string{"max_concurrency", "display_name", "avatar"} {

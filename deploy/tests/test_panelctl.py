@@ -59,6 +59,47 @@ class OperationsTest(unittest.TestCase):
         meta = ops.backup(self.data, self.archive, 'custom.json')
         self.assertIsNone(meta['schema'])
 
+    def test_search_journal_required_for_backup_restore_and_setup(self):
+        state = self.data / 'state.json'
+        journal = self.data / 'state.json.search.jsonl'
+        state.write_text('{"version":18}')
+        original = journal.read_bytes()
+        ops.backup(self.data, self.archive)
+        restored = self.root / 'restored'
+        ops.unpack(self.archive, restored, 'backup')
+        self.assertEqual((restored / journal.name).read_bytes(), original)
+        journal.unlink()
+        with self.assertRaises(ops.OpsError):
+            ops.snapshot_schema(self.data, ops.inventory(self.data), state.name)
+        incomplete = self.make_archive({state.name: state.read_bytes()}, state_name=state.name, schema=18)
+        with self.assertRaises(ops.OpsError):
+            ops.unpack(incomplete, self.root / 'incomplete', 'backup')
+        for p in self.data.iterdir():
+            p.unlink()
+        (self.data / 'state.json.setup.json').write_text('{}')
+        journal.write_bytes(b'')
+        with self.assertRaises(ops.OpsError):
+            ops.snapshot_schema(self.data, ops.inventory(self.data), state.name)
+
+    def test_doctor_checks_search_pair_without_repair(self):
+        state = self.data / 'state.json'
+        journal = self.data / 'state.json.search.jsonl'
+        state.write_text(json.dumps(dict(version=18, search_instance='fixture', search_sequence=3,
+                                         search_journal_enabled=True)))
+        header = dict(format=1, instance='fixture', base_sequence=3)
+        for path in self.data.iterdir():
+            path.chmod(0o600)
+        args = ops.parser().parse_args(['doctor', '--data-dir', str(self.data)])
+        for line, expected in [(json.dumps(header) + '\n', 0), ('', 1), (json.dumps(header), 1),
+                               (json.dumps(dict(header, instance='wrong-marker')) + '\n', 1),
+                               (json.dumps(dict(header, base_sequence=4)) + '\n', 1)]:
+            with self.subTest(line=line), patch.object(ops, 'health', return_value='running'), \
+                    patch('sys.stdout', new_callable=io.StringIO) as output:
+                journal.write_bytes(line.encode())
+                self.assertEqual(ops.doctor(args), expected)
+                self.assertNotIn('wrong-marker', output.getvalue())
+                self.assertEqual(journal.read_bytes(), line.encode())
+
     def test_malformed_state_refuses_backup_without_exposing_content(self):
         for value in ([], {'version': 'private-secret'}, {'version': True}, {'version': -1}):
             (self.data / 'state.json').write_text(json.dumps(value))
