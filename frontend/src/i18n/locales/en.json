@@ -1,4 +1,10 @@
 {
+  "点击「刷新列表」查看可用账号和奖励。": "Select “Refresh list” to load accounts and rewards.",
+  "仅部分每日奖励支持自动领取。邀请和学生认证需要先完成对应操作。": "Only some daily rewards support automatic claims. Complete invitations and student verification separately.",
+  "请在小浣熊官方客户端的「设置 → 资源用量」验证并领取，再回到这里刷新领取状态。": "In the official Raccoon app, open Settings → Resource usage to verify and claim your points. Then return here and select “Refresh claim status”.",
+  "登录已失效，请重新授权小浣熊账号。": "Your session has expired. Sign in to Raccoon again.",
+  "小浣熊暂未开放领取或无法确认领取资格。": "Raccoon rewards are unavailable or eligibility could not be confirmed.",
+  "今日积分已领取。": "Today’s points have been claimed.",
   "待验证": "Verification needed",
   "需重新授权": "Sign in again",
   "刷新领取状态": "Refresh claim status",

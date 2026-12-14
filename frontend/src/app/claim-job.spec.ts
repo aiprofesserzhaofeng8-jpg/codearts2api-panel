@@ -191,3 +191,34 @@ it('reports pending verification once and only refreshes the newly confirmed Rac
     expect(toast.mock.calls.filter(([msg]) => msg.includes('0/1 成功，待验证 1 个'))).toHaveLength(1);
   } finally { app.unmount(); }
 });
+
+it('binds the rewards button to a loaded account and only checks a pending verification', async () => {
+  expireSession();
+  history.replaceState(null, '', '#accounts');
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  const target = {id:'rc', provider:'raccoon', name:'rc', enabled:true, daily_claim_supported:true};
+  const reads: string[] = [], writes: string[] = [];
+  vi.stubGlobal('fetch', async (path:string, options:RequestInit) => {
+    if (path === '/auth/session') return Response.json({authenticated:true, user:{id:'admin', username:'admin', role:'admin'}});
+    if (path === '/admin/api/state') return Response.json({accounts:[target], keys:[], models:[], settings:{pool:{}}, stats:{}});
+    if (path.startsWith('/admin/api/welfare')) {
+      reads.push(path);
+      return Response.json({...target, accounts:[target], daily_status:'verification_required', campaigns:[]});
+    }
+    if (options?.method === 'POST') writes.push(path);
+    return Response.json({});
+  });
+  const app = mount(App, {attachTo:document.body});
+  try {
+    await flushPromises();
+    const button = app.get('#claimWelfareNow');
+    expect(button.attributes('disabled')).toBeDefined();
+    await app.get('#loadWelfare').trigger('click');
+    await flushPromises();
+    expect(button.text()).toBe('刷新领取状态');
+    await button.trigger('click');
+    await flushPromises();
+    expect(reads).toEqual(['/admin/api/welfare', '/admin/api/welfare?id=rc']);
+    expect(writes).toEqual([]);
+  } finally { app.unmount(); }
+});

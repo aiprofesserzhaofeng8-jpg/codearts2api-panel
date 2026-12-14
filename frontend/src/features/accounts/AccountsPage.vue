@@ -79,9 +79,9 @@ import CredentialImport from './providers/CredentialImport.vue';
                 <select id="welfareAccount" :aria-label="tr('选择要查看活动福利的账号')"></select>
               </label>
               <button class="btn" id="loadWelfare">{{tr('刷新列表')}}</button>
-              <button class="btn" id="claimWelfareNow">{{tr('领取可领奖励')}}</button>
+              <button class="btn" id="claimWelfareNow" disabled>{{tr('领取可领奖励')}}</button>
               <button class="btn" id="genInvite">{{tr('生成邀请链接')}}</button>
-              <span class="hint m-0" id="welfareHint"></span>
+              <span class="hint m-0" id="welfareHint">{{tr('点击「刷新列表」查看可用账号和奖励。')}}</span>
             </div>
           </div>
           <div v-once class="table-wrap">
@@ -90,7 +90,7 @@ import CredentialImport from './providers/CredentialImport.vue';
               <tbody id="welfare"></tbody>
             </table>
           </div>
-          <p class="hint">{{tr(' 只有')}}<b>{{tr('靠时间推进')}}</b>{{tr('的活动（如「每日签到领 1000 积分」）可以自动领取； ')}}<b>{{tr('邀请')}}</b>{{tr('与')}}<b>{{tr('学生认证')}}</b>{{tr('类必须由真实事件触发，服务端会直接拒绝直接领取。 ')}}</p>
+          <p class="hint">{{tr('仅部分每日奖励支持自动领取。邀请和学生认证需要先完成对应操作。')}}</p>
           <div v-once class="card hidden mt-12 subpanel" id="invitePanel">
             <div v-once class="card-head">
               <div v-once>

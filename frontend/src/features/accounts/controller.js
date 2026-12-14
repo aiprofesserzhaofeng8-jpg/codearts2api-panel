@@ -9,7 +9,7 @@ import { isAbortError } from '../../api/client';
 import { domState, fmtDur, fmtTime, toast } from '../../shared/dom';
 import { usageSVG } from '../usage/controller';
 import { cleanup, listen } from '../../shared/lifecycle';
-import { checkin, claim, syncRaccoonReward } from '../jobs/welfare';
+import { checkin, claim, rewardMessage, syncRaccoonReward } from '../jobs/welfare';
 import { accountPlanName, creditCell, openGrowth, openGrowthAccounts, invalidateCredit, refreshAccountCredit, ensureCredits, cancelCreditReads, creditClaim } from './credits';
 import { api } from '../../api/client';
 import { refresh } from '../../shared/refresh';
@@ -263,7 +263,7 @@ export function renderAccounts(d, {skipCredits = false} = {}) {
         actions.appendChild(accountIconButton(tr("并发设置"), "M12 3v18M3 12h18", () => openAccountConcurrency(a)));
         actions.appendChild(accountIconButton(tr("探活"), "m3 12 4 0 3-8 4 16 3-8h4", () => checkin(a.id)));
         if (manual && a.enabled && a.daily_claim_supported !== false) {
-            actions.appendChild(btn(tr('刷新领取状态'), 'xs', async () => {
+            actions.appendChild(btn(tr('刷新领取状态'), 'xs claim-status-action', async () => {
                 try { toast((await queryRewards(a)).message); }
                 catch (e) { if (!isAbortError(e)) toast(e.message, 'err'); }
             }));
@@ -565,7 +565,8 @@ async function queryRewards(a) {
     rewardQueries.set(a.id, { state, at: Date.now() });
     await syncRaccoonReward(r);
     if (serverState.data) renderAccounts(serverState.data);
-    return { state, message: r.message || tr('奖励查询完成') };
+    const message = r.provider === 'raccoon' ? rewardMessage(state, r.message) : r.message;
+    return { state, message: message || tr('奖励查询完成') };
 }
 
 function prepareBulk() {

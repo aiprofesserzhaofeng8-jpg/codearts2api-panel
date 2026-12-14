@@ -44,7 +44,7 @@ async function receipt(r, credits) {
     const pending = results.filter(x => x.state === 'verification_required').length;
     toast(tr("领取完成：") + (r.succeeded || 0) + "/" + (r.total || 0) + tr(" 成功") +
         (pending ? tr('，待验证 {count} 个').replace('{count}', String(pending)) : '') +
-        (results.length ? "\n" + results.map(x => x.name + ": " + x.message).join("\n") : ""),
+        (results.length ? "\n" + results.map(x => x.name + ": " + (x.provider === "raccoon" ? rewardMessage(x.state, x.message) : x.message)).join("\n") : ""),
         results.some(x => !x.ok && x.state !== "verification_required") ? "err" : pending ? "" : "ok");
     try {
         await credits.finish(results.filter(x => !x.state || x.ok).map(x => x.id));
@@ -169,19 +169,41 @@ export function renderWelfare(campaigns) {
         var reward = c.benefit_amount ? (c.benefit_amount + " " + (c.benefit_unit || "")) : "—";
         var period = c.type === "daily_checkin" ? tr("每日（UTC+8）") : (c.start_time || "").slice(0, 10) + " ~ " + (c.end_time || "").slice(0, 10);
         tb.appendChild(row([
-            cell(c.title), cell(c.type === "daily_checkin" ? tr("签到") : c.type === "activity_notice" ? tr("活动提示") : c.type, "mono"), cell(reward, "mono"),
+            cell(c.title === "每日签到" ? tr("每日签到") : c.title), cell(c.type === "daily_checkin" ? tr("签到") : c.type === "activity_notice" ? tr("活动提示") : c.type, "mono"), cell(reward, "mono"),
             stCell, autoCell, cell(c.trigger_event || c.trigger_mode || "—", "mono"),
             cell(period, "muted")
         ]));
     });
 }
 
-welfareState.welfareAccountID = "";
+// Selection belongs to the rewards picker. The bulk checkboxes are unrelated.
+let welfareRead = 0;
+function welfareAccountID() {
+    return domState.$('#welfareAccount').value;
+}
+
+export function rewardMessage(state, fallback) {
+    switch (state) {
+    case 'verification_required': return tr('请在小浣熊官方客户端的「设置 → 资源用量」验证并领取，再回到这里刷新领取状态。');
+    case 'reauth_required': return tr('登录已失效，请重新授权小浣熊账号。');
+    case 'unavailable': return tr('小浣熊暂未开放领取或无法确认领取资格。');
+    case 'already_claimed': return tr('今日积分已领取。');
+    default: return fallback;
+    }
+}
 
 // Status checks never submit a reward. Only a newly confirmed account needs
 // a balance refresh, including when verification happened in the official app.
 export async function syncRaccoonReward(r) {
-    if (r.provider !== 'raccoon' || !['claimed', 'already_claimed'].includes(r.daily_status)) return;
+    if (r.provider !== 'raccoon') return;
+    // A row check can also update an open rewards panel for the same account.
+    if (welfareAccountID() === r.id && Array.isArray(r.campaigns)) {
+        renderWelfare(r.campaigns);
+        domState.$('#welfareHint').textContent = rewardMessage(r.daily_status, r.message);
+        welfareState.checkOnly = r.daily_status !== 'claimable';
+        domState.$('#claimWelfareNow').textContent = welfareState.checkOnly ? tr('刷新领取状态') : tr('领取可领奖励');
+    }
+    if (!['claimed', 'already_claimed'].includes(r.daily_status)) return;
     const account = serverState.data?.accounts?.find(a => a.id === r.id);
     if (!account || account.claimed_today) return;
     const credits = creditClaim();
@@ -190,22 +212,35 @@ export async function syncRaccoonReward(r) {
     finally { credits.release(); }
 }
 
-export function loadWelfare() {
-    domState.$("#welfareHint").textContent = tr("加载中…");
-    var q = welfareState.welfareAccountID ? ("?id=" + encodeURIComponent(welfareState.welfareAccountID)) : "";
-    return api("/admin/api/welfare" + q).then(function (r) {
-        renderWelfare(r.campaigns);
+export async function loadWelfare() {
+    const read = ++welfareRead;
+    const id = welfareAccountID();
+    const button = domState.$('#claimWelfareNow');
+    const hint = domState.$('#welfareHint');
+    button.disabled = true;
+    hint.textContent = tr('加载中…');
+    try {
+        const r = await api('/admin/api/welfare' + (id ? '?id=' + encodeURIComponent(id) : ''));
+        if (read !== welfareRead) return;
+        if (!Array.isArray(r.campaigns)) throw new Error(tr('查询结果未确认'));
         renderWelfareAccountPicker(r);
-        welfareState.checkOnly = r.provider === 'raccoon' && r.daily_status !== 'claimable';
-        domState.$('#claimWelfareNow').textContent = welfareState.checkOnly ? tr('刷新领取状态') : tr('领取可领奖励');
-        domState.$("#welfareHint").textContent = r.message || (r.claimable_count
-            ? (tr("当前账号 ") + (r.account || "") + tr("，可领 ") + r.claimable_count + tr(" 项"))
-            : (tr("当前账号 ") + (r.account || "") + tr("，暂无可领")));
-        return syncRaccoonReward(r);
-    }).catch(function (e) { if (isAbortError(e)) return;
-        domState.$("#welfareHint").textContent = "";
-        toast(tr("获取活动列表失败：") + e.message, "err");
-    });
+        if (!r.id || welfareAccountID() !== r.id) throw new Error(tr('查询结果未确认'));
+        if (r.provider === 'raccoon') {
+            await syncRaccoonReward(r);
+        } else {
+            renderWelfare(r.campaigns);
+            welfareState.checkOnly = false;
+            button.textContent = tr('领取可领奖励');
+            hint.textContent = r.message || (r.claimable_count
+                ? (tr('当前账号 ') + (r.account || '') + tr('，可领 ') + r.claimable_count + tr(' 项'))
+                : (tr('当前账号 ') + (r.account || '') + tr('，暂无可领')));
+        }
+        if (read === welfareRead) button.disabled = false;
+    } catch (e) {
+        if (read !== welfareRead || isAbortError(e)) return;
+        renderWelfare([]);
+        hint.textContent = tr('获取活动列表失败：') + e.message;
+    }
 }
 
 // renderWelfareAccountPicker 把账号下拉框填满，并同步当前选择。
@@ -226,8 +261,6 @@ export function renderWelfareAccountPicker(r) {
             o.selected = true;
         sel.appendChild(o);
     });
-    if (r.id)
-        welfareState.welfareAccountID = r.id;
     sel.disabled = list.length <= 1;
     // 账号只有一个时说明白，别让用户以为漏了
     sel.title = list.length <= 1
@@ -238,6 +271,7 @@ export function renderWelfareAccountPicker(r) {
 export function mountWelfare() {
 try { lastShown = sessionStorage.getItem(receiptKey) || lastShown; } catch {}
 cleanup(() => {
+    welfareRead++;
     watchClaims(false);
     // mountCredits clears its ownership map on disposal. Reattach on the next GET.
     batch = null;
@@ -246,18 +280,24 @@ on("#checkinAll", function () { return checkin(null); });
 on("#claimAll", function () { return claim(null); });
 on("#loadWelfare", loadWelfare);
 // 切换账号后重新拉该账号的活动清单（各账号的领取状态不同）
-listen(domState.$("#welfareAccount"), "change", function () {
-    welfareState.welfareAccountID = this.value;
-    loadWelfare();
+listen(domState.$('#welfareAccount'), 'change', loadWelfare);
+// loadWelfare enables this button only for a successfully loaded selection.
+// The generic busyable handler would also enable it after a failed refresh.
+const claimNow = domState.$('#claimWelfareNow');
+listen(claimNow, 'click', async () => {
+    const id = welfareAccountID();
+    if (!id || claimNow.disabled) return;
+    if (welfareState.checkOnly) return loadWelfare();
+    claimNow.disabled = true;
+    const read = welfareRead;
+    await claim(id);
+    if (read === welfareRead) await loadWelfare();
 });
-on("#claimWelfareNow", function () { if (!welfareState.welfareAccountID) {
-    toast(tr("请先选择活动账号"), "err");
-    return;
-} return welfareState.checkOnly ? loadWelfare() : claim(welfareState.welfareAccountID).then(loadWelfare); });
 on("#genInvite", function () {
     toast(tr("生成中…"));
     // 用当前选中的账号生成，避免「看到的是 A 号、生成的是 B 号」
-    var body = welfareState.welfareAccountID ? { id: welfareState.welfareAccountID } : {};
+    const id = welfareAccountID();
+    const body = id ? { id } : {};
     return api("/admin/api/invite", { method: "POST", body: body }).then(function (r) {
         domState.$("#inviteURL").value = r.invite_url || "";
         domState.$("#inviteStat").textContent = tr("已激活 ") + (r.activation_count || 0) + " / " + (r.max_activations || 0) +
