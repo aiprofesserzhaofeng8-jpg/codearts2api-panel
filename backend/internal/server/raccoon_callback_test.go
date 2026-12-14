@@ -20,9 +20,19 @@ import (
 
 func raccoonTrial(t *testing.T) (*Server, string, *atomic.Int32) {
 	t.Helper()
-	var calls atomic.Int32
+	var calls, statusChecks atomic.Int32
 	upstream := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case raccoon.OfficeV3Prefix + raccoon.SettingInfoPath:
+			state := "claimable"
+			if statusChecks.Add(1) > 1 {
+				state = "claimed"
+			}
+			_, _ = io.WriteString(w, `{"code":0,"data":{"daily_point_claim":{"enabled":true,"status":"`+state+`","points":300}}}`)
+		case raccoon.PointsV1Prefix + raccoon.BalancePath:
+			_, _ = io.WriteString(w, `{"code":0,"data":{"available_points":1200,"daily_points":900}}`)
+		case raccoon.PointsV2Prefix + raccoon.BillsPath:
+			_, _ = io.WriteString(w, `{"code":0,"data":{"items":[]}}`)
 		case raccoon.AuthPrefix + raccoon.LoginCodePath:
 			calls.Add(1)
 			_, _ = io.WriteString(w, `{"code":0,"data":{"access_token":"test-access-private.eyJleHAiOjQxMDI0NDQ4MDB9.test","refresh_token":"test-refresh-private"}}`)
@@ -40,7 +50,12 @@ func raccoonTrial(t *testing.T) (*Server, string, *atomic.Int32) {
 	if err := st.UpdateSettings(func(cfg *storage.Settings) { cfg.AdminPassword = "test-admin-only" }); err != nil {
 		t.Fatal(err)
 	}
+	// Hash the fixture password before issuing a session, as in production.
+	if err := st.Save(); err != nil {
+		t.Fatal(err)
+	}
 	s := newConfiguredServer(st)
+	s.BindClaimJobs(t.Context())
 	adapter := raccoon.New()
 	adapter.HTTP = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		clone := req.Clone(req.Context())
@@ -50,6 +65,17 @@ func raccoonTrial(t *testing.T) (*Server, string, *atomic.Int32) {
 	if err := s.Providers.Register(adapter); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		events, err := json.Marshal([]any{st.Logs(0), st.AuditEvents()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, marker := range []string{"code-private", "test-access-private", "test-refresh-private", "/auth/callback?"} {
+			if bytes.Contains(events, []byte(marker)) {
+				t.Fatal("private marker in log or audit trail")
+			}
+		}
+	})
 	panel := httptest.NewUnstartedServer(s.Handler())
 	panel.Config.Addr = panel.Listener.Addr().String()
 	panel.Start()

@@ -43,3 +43,9 @@ The public [authorization page](https://xiaohuanxiong.com/authorize) recognizes
 `http://127.0.0.1:<port>/auth/callback` for a 64-character lowercase hex state.
 This is observed web behavior. The original desktop and manual callback paths remain available.
 No client code was copied. Local browser verification used a simulated provider.
+
+## Daily verification (2026-12-14)
+
+Adapted the `daily_point_claim` status and point parsing, next Beijing 00:10 window, and heartbeat-aware test fixture from [ZOO98's PR #24](https://github.com/aiprofesserzhaofeng8-jpg/codearts2api-panel/pull/24), commit `85796d2`. The adapter reads `GET /api/web/office/v3/setting_info`. Only a reported `claimed` status confirms the new flow. Unknown points stay unknown. A missing field in a successful response selects the existing legacy flow.
+
+Verification and submission remain in the official client. This integration does not load third-party scripts in the console or submit a challenge response. Tests use a simulated provider.

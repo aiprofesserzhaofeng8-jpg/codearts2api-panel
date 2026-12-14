@@ -210,3 +210,67 @@ func TestQoderTenAMRewardWindow(t *testing.T) {
 		}
 	}
 }
+
+func TestRaccoonDeferredClaimAndRecheck(t *testing.T) {
+	st, r, cache := rewardFixture(t)
+	st.UpsertAccount(&accounts.Account{ID: "rc", Provider: provider.Raccoon, Enabled: true})
+	var attempts, checks atomic.Int32
+	ops := RewardOperations{DescribeError: func(err error) string { return err.Error() }, Provider: func(_ context.Context, a *accounts.Account) (provider.Adapter, json.RawMessage, error) {
+		return rewardAdapter{claim: func(context.Context) (provider.RewardResult, error) {
+			if a.ID == "wb" {
+				return provider.RewardResult{State: "claimed"}, nil
+			}
+			attempts.Add(1)
+			return provider.RewardResult{State: "verification_required", Message: "verify", RetryAfter: time.Now().Add(time.Hour).Unix()}, nil
+		}, status: func(context.Context) (provider.RewardResult, error) {
+			if checks.Add(1) == 1 {
+				return provider.RewardResult{}, errors.New("verification not confirmed")
+			}
+			return provider.RewardResult{State: "already_claimed"}, nil
+		}}, nil, nil
+	}}
+	rc := st.Account("rc")
+	start := make(chan struct{})
+	done := make(chan error, 1)
+	go func() { <-start; _, err := r.Claim(t.Context(), rc, "", ops); done <- err }()
+	close(start)
+	rows, n := r.Batch(t.Context(), []*accounts.Account{rc, st.Account("wb")}, true, "", ops)
+	if err := <-done; err == nil || rows[0]["state"] != "verification_required" || rows[0]["ok"] != false || n != 1 || rows[1]["ok"] != true || attempts.Load() != 1 {
+		t.Fatal(err, rows, n, attempts.Load())
+	}
+	cache.Store(rc.ID, &accounts.CreditInfo{Remaining: 10}, nil)
+	if _, err := r.Status(t.Context(), rc, ops); err == nil {
+		t.Fatal("unconfirmed verification succeeded")
+	}
+	st.fail = true
+	if _, err := r.Status(t.Context(), rc, ops); err == nil {
+		t.Fatal("save failed silently")
+	}
+	if _, _, ok := cache.Cached(rc.ID); !ok || st.Account(rc.ID).LastClaimDate != "" {
+		t.Fatal("premature cache invalidation or success")
+	}
+	st.fail = false
+	for range 2 {
+		result, err := r.Status(t.Context(), rc, ops)
+		if err != nil || !result.Confirmed() {
+			t.Fatal(result, err)
+		}
+	}
+	if _, _, ok := cache.Cached(rc.ID); ok || checks.Load() != 3 || st.Account(rc.ID).NextClaimAt != 0 {
+		t.Fatal("duplicate check or stale cache")
+	}
+}
+
+func TestRaccoonExpiredBeforeClaim(t *testing.T) {
+	st, r, _ := rewardFixture(t)
+	st.UpsertAccount(&accounts.Account{ID: "rc", Provider: provider.Raccoon, Enabled: true})
+	ops := RewardOperations{Provider: func(context.Context, *accounts.Account) (provider.Adapter, json.RawMessage, error) {
+		return nil, nil, &provider.Error{Status: 401, Message: "private-marker"}
+	}}
+	a := st.Account("rc")
+	status, err := r.Status(t.Context(), a, ops)
+	rows, n := r.Batch(t.Context(), []*accounts.Account{a}, true, "", ops)
+	if err != nil || status.State != "reauth_required" || rows[0]["state"] != status.State || n != 0 || strings.Contains(st.Account(a.ID).LastClaimMsg, "private-marker") {
+		t.Fatal(status, err, rows)
+	}
+}

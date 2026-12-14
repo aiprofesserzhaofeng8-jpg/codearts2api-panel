@@ -1,4 +1,8 @@
 {
+  "待验证": "Verification needed",
+  "需重新授权": "Sign in again",
+  "刷新领取状态": "Refresh claim status",
+  "，待验证 {count} 个": ", {count} awaiting verification",
   "请在当前浏览器完成授权。核验身份时可能绑定可信设备，确认保存后才会加入账号池。": "Authorize in this browser. Verification may bind a trusted device. The account is added only after you confirm.",
   "完整回调地址（必填）": "Full callback URL (required)",
   "手动授权需要完整回调，不能粘贴官网网页地址。自动返回请在本机用 127.0.0.1 直连面板。": "Paste the full callback, not the website URL. For automatic return, access the panel directly on 127.0.0.1.",

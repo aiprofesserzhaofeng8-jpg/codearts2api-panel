@@ -352,6 +352,7 @@ func TestCreditAndDailyRewards(t *testing.T) {
 	exp := time.Now().Add(48 * time.Hour).Format(time.RFC3339)
 
 	var grantedToday atomic.Bool
+	var hbCalled atomic.Bool
 	var mobileCalled atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -370,7 +371,9 @@ func TestCreditAndDailyRewards(t *testing.T) {
 				}
 			}
 		case OfficeV3Prefix + SettingInfoPath:
-			grantedToday.Store(true)
+			if hbCalled.Load() {
+				grantedToday.Store(true)
+			}
 			if _, err := io.WriteString(w, `{"code":0,"data":{"available_points":1500}}`); err != nil {
 				t.Errorf("write setting_info response: %v", err)
 			}
@@ -379,6 +382,7 @@ func TestCreditAndDailyRewards(t *testing.T) {
 				t.Errorf("write user_info response: %v", err)
 			}
 		case AuthPrefix + DeviceHBPath:
+			hbCalled.Store(true)
 			if _, err := io.WriteString(w, `{"code":0}`); err != nil {
 				t.Errorf("write heartbeat response: %v", err)
 			}
@@ -424,5 +428,56 @@ func TestCreditAndDailyRewards(t *testing.T) {
 	}
 	if !strings.Contains(cl.Message, "移动端首登奖励 +3000") {
 		t.Fatalf("expected mobile grant note in message: %s", cl.Message)
+	}
+}
+
+func TestDailyPointClaimReadOnly(t *testing.T) {
+	jwt := makeTestJWT(map[string]any{"exp": float64(time.Now().Add(time.Hour).Unix())})
+	raw := json.RawMessage(`{"access_token":"` + jwt + `"}`)
+	for _, tc := range []struct {
+		name, value, state string
+		status             int
+	}{
+		{"pending", `{"enabled":true,"status":"claimable","points":300}`, "verification_required", 200},
+		{"confirmed", `{"enabled":true,"status":"claimed","points":300}`, "already_claimed", 200},
+		{"disabled", `{"enabled":false,"status":"claimable"}`, "unavailable", 200},
+		{"unrecognized", `{"enabled":true,"status":"other"}`, "unavailable", 200},
+		{"malformed", "null", "unavailable", 200},
+		{"expired", "null", "reauth_required", 401},
+		{"server error", "null", "", 503},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls.Add(1)
+				if r.Method != "GET" || r.URL.Path != OfficeV3Prefix+SettingInfoPath {
+					t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+				}
+				w.WriteHeader(tc.status)
+				_, _ = io.WriteString(w, `{"code":0,"data":{"daily_point_claim":`+tc.value+`}}`)
+			}))
+			defer srv.Close()
+			c := New()
+			c.Origin, c.HTTP = srv.URL, srv.Client()
+			for _, read := range []func(context.Context, json.RawMessage) (provider.RewardResult, error){c.DailyStatus, c.ClaimDaily} {
+				result, err := read(t.Context(), raw)
+				if result.State != tc.state || (err != nil) != (tc.state == "") {
+					t.Fatalf("%+v %v", result, err)
+				}
+				if err != nil {
+					continue
+				}
+				if result.Confirmed() {
+					if result.RetryAfter != 0 || result.Credits == nil || *result.Credits != 300 {
+						t.Fatal(result)
+					}
+				} else if result.RetryAfter != nextBeijingClaimWindow(time.Now()) || result.Credits != nil {
+					t.Fatal(result)
+				}
+			}
+			if calls.Load() != 2 {
+				t.Fatal("unexpected additional attempts", calls.Load())
+			}
+		})
 	}
 }

@@ -147,3 +147,47 @@ it.each([true, false])('resumes a batch and reports it once (completed while awa
     app.unmount();
   }
 });
+
+it('reports pending verification once and only refreshes the newly confirmed Raccoon account', async () => {
+  expireSession();
+  history.replaceState(null, '', '#accounts');
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  const toast = vi.spyOn(dom, 'toast');
+  const fresh: string[] = [];
+  let confirmed = false;
+  const target = {id:'rc', provider:'raccoon', name:'rc', enabled:true, daily_claim_supported:true};
+  vi.stubGlobal('fetch', async (path:string) => {
+    const url = new URL(path, location.href);
+    if (path === '/auth/session') return Response.json({authenticated:true, user:{id:'admin', username:'admin', role:'admin'}});
+    if (path === '/admin/api/state') return Response.json({accounts:[
+      {...target, last_claim_state:confirmed ? 'already_claimed' : 'verification_required', claimed_today:confirmed},
+      {...target, id:'other', name:'other', last_claim_state:'reauth_required'},
+    ], keys:[], models:[], settings:{pool:{}}, stats:{}});
+    if (path === '/admin/api/claim/job') return Response.json({job_id:'pending-rc', status:'completed',
+      done:1,total:1,succeeded:0,results:[{...target,ok:false,state:'verification_required',message:'verify'}]});
+    if (path === '/admin/api/welfare?id=rc') {
+      confirmed = true;
+      return Response.json({...target, campaigns:[],daily_status:'already_claimed'});
+    }
+    if (url.pathname === '/admin/api/credits') {
+      if (url.searchParams.has('fresh')) fresh.push(...url.searchParams.getAll('id'));
+      return Response.json({accounts:url.searchParams.getAll('id').map(id => ({
+        id,ok:true,credit:{available:true,remaining:42},observed_at:new Date().toISOString(),
+      }))});
+    }
+    return Response.json({});
+  });
+  const app = mount(App, {attachTo:document.body});
+  try {
+    await flushPromises();
+    expect(fresh).toEqual([]);
+    expect(app.get('[data-account-id="other"]').text()).toContain('需重新授权');
+    const row = app.get('[data-account-id="rc"]');
+    expect(row.text()).toContain('待验证');
+    await row.findAll('button').find(b => b.text() === '刷新领取状态')!.trigger('click');
+    await flushPromises();
+    expect(app.get('[data-account-id="rc"]').text()).toContain('已领');
+    expect(fresh).toEqual(['rc']);
+    expect(toast.mock.calls.filter(([msg]) => msg.includes('0/1 成功，待验证 1 个'))).toHaveLength(1);
+  } finally { app.unmount(); }
+});

@@ -61,5 +61,26 @@ try {
         await page.click('#providerLoginComplete');
         await page.waitForSelector('#addAccountDialog',{state:'hidden'});
     }
+    await page.waitForSelector('[data-account-id]');
+    await page.click('#accountToolsToggle');
+    await page.click('#claimAll');
+    await page.locator("#toast").filter({hasText:"领取完成"}).waitFor();
+    await page.getByText('待验证', {exact:true}).first().waitFor();
+    if (process.env.RACCOON_SCREENSHOT) {
+        await page.locator('[data-account-id]').first().screenshot({
+            path: process.env.RACCOON_SCREENSHOT + '-pending-' + name + '.png',
+            mask: [page.locator('[data-column=identity]')]
+        });
+    }
+    assert.match(await page.locator('#toast').innerText(), /待验证 1 个/);
+    let fresh = 0;
+    page.on('request', req => {
+        const url = new URL(req.url());
+        if (url.pathname === '/admin/api/credits' && url.searchParams.has('fresh')) fresh++;
+    });
+    await page.getByRole('button', {name:'刷新领取状态',exact:true}).first().click();
+    await page.getByText('已领', {exact:true}).first().waitFor();
+    await page.waitForLoadState('networkidle');
+    assert.equal(fresh, 1);
     assert(!leaked);
 } finally {await browser.close();}

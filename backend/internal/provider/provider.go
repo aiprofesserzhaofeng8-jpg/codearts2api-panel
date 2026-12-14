@@ -252,9 +252,11 @@ func (r *Registry) List() []Descriptor {
 
 // DailyRewards is optional. Status queries must not claim rewards.
 type RewardResult struct {
-	State   string   `json:"state"` // claimable, claimed, already_claimed, unavailable, unknown
-	Message string   `json:"message"`
-	Credits *float64 `json:"credits,omitempty"`
+	// RetryAfter is the earliest automatic retry. Explicit status checks remain available.
+	RetryAfter int64    `json:"-"`
+	State      string   `json:"state"` // claimable, claimed, already_claimed, unavailable, unknown
+	Message    string   `json:"message"`
+	Credits    *float64 `json:"credits,omitempty"`
 	// Notices are upstream-advertised activities, not claim permissions.
 	Notices []RewardNotice `json:"notices,omitempty"`
 }

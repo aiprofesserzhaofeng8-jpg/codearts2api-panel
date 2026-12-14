@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -161,7 +162,7 @@ func (c *Client) fetchSettingInfo(ctx context.Context, cred Credentials) (map[st
 		Code int            `json:"code"`
 		Data map[string]any `json:"data"`
 	}
-	if err := json.Unmarshal(body, &env); err != nil || env.Data == nil {
+	if err := json.Unmarshal(body, &env); err != nil || env.Data == nil || (env.Code != 0 && env.Code != 200) {
 		return nil, providerhttp.Broken(ProviderName)
 	}
 	return env.Data, nil
@@ -393,7 +394,47 @@ func hasDailyGrantToday(bills []incomeBill, now time.Time) (float64, bool) {
 	return total, found
 }
 
-// DailyStatus checks today's daily_grant in income bills without claiming.
+// nextBeijingClaimWindow returns the next Beijing 00:10 timestamp so background
+// auto-claim does not repeatedly hammer upstream when human verification is required.
+func nextBeijingClaimWindow(now time.Time) int64 {
+	bj := now.In(beijingZone)
+	nextDay := time.Date(bj.Year(), bj.Month(), bj.Day()+1, 0, 10, 0, 0, beijingZone)
+	return nextDay.Unix()
+}
+
+// Only an absent field on a valid response selects the legacy bill/heartbeat
+// flow. A malformed state must never trigger a grant or a device binding.
+func (c *Client) dailyPointClaim(ctx context.Context, cred Credentials) (provider.RewardResult, bool, error) {
+	data, err := c.fetchSettingInfo(ctx, cred)
+	next := nextBeijingClaimWindow(time.Now())
+	if err != nil {
+		var pe *provider.Error
+		if errors.As(err, &pe) && pe.Status == http.StatusUnauthorized {
+			return provider.RewardResult{State: "reauth_required", Message: "登录已失效，请重新授权小浣熊账号", RetryAfter: next}, true, nil
+		}
+		return provider.RewardResult{}, true, err
+	}
+	value, present := data["daily_point_claim"]
+	if !present {
+		return provider.RewardResult{}, false, nil
+	}
+	raw, _ := value.(map[string]any)
+	status := strings.ToLower(strings.TrimSpace(stringAny(raw["status"])))
+	enabled, _ := raw["enabled"].(bool)
+	switch {
+	case status == "claimed":
+		result := provider.RewardResult{State: "already_claimed", Message: "小浣熊已确认今日积分领取"}
+		if pts, ok := parseFloatAny(raw["points"]); ok && pts > 0 {
+			result.Credits = &pts
+		}
+		return result, true, nil
+	case enabled && status == "claimable":
+		return provider.RewardResult{State: "verification_required", Message: "请在小浣熊官方客户端的「设置 → 资源用量」验证并领取，再回到账号池刷新领取状态", RetryAfter: next}, true, nil
+	default:
+		return provider.RewardResult{State: "unavailable", Message: "小浣熊暂未开放领取或无法确认领取资格", RetryAfter: next}, true, nil
+	}
+}
+
 func (c *Client) DailyStatus(ctx context.Context, raw json.RawMessage) (provider.RewardResult, error) {
 	norm, _, err := c.Normalize(raw)
 	if err != nil {
@@ -402,6 +443,9 @@ func (c *Client) DailyStatus(ctx context.Context, raw json.RawMessage) (provider
 	var cred Credentials
 	if err := json.Unmarshal(norm, &cred); err != nil {
 		return provider.RewardResult{}, err
+	}
+	if result, handled, err := c.dailyPointClaim(ctx, cred); handled {
+		return result, err
 	}
 	bills, err := c.fetchIncomeBills(ctx, cred)
 	if err != nil {
@@ -455,7 +499,7 @@ func (c *Client) claimOnboardingGrant(ctx context.Context, cred Credentials, pat
 	return json.Unmarshal(body, &env) == nil && env.Code == 0 && env.Data.Granted
 }
 
-// ClaimDaily ensures trusted device binding, sends heartbeat + setting_info (the
+// ClaimDaily only reads the new flow. The legacy path ensures trusted device binding, sends heartbeat + setting_info (the
 // desktop client's daily trigger), idempotently attempts desktop/mobile onboarding
 // grants (+3000 each if unclaimed), and confirms today's daily_grant via income bills.
 func (c *Client) ClaimDaily(ctx context.Context, raw json.RawMessage) (provider.RewardResult, error) {
@@ -466,6 +510,9 @@ func (c *Client) ClaimDaily(ctx context.Context, raw json.RawMessage) (provider.
 	var cred Credentials
 	if err := json.Unmarshal(norm, &cred); err != nil {
 		return provider.RewardResult{}, err
+	}
+	if result, handled, err := c.dailyPointClaim(ctx, cred); handled {
+		return result, err
 	}
 
 	now := time.Now()

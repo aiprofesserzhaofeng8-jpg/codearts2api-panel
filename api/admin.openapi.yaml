@@ -6403,6 +6403,10 @@
       "ClaimResult": {
         "type": "object",
         "properties": {
+          "state": {
+            "type": "string",
+            "description": "未确认领取时的后续操作，例如 verification_required、reauth_required、unavailable"
+          },
           "id": {
             "type": "string"
           },

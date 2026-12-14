@@ -41,11 +41,13 @@ function beginClaim(id) {
 
 async function receipt(r, credits) {
     const results = r.results || [];
+    const pending = results.filter(x => x.state === 'verification_required').length;
     toast(tr("领取完成：") + (r.succeeded || 0) + "/" + (r.total || 0) + tr(" 成功") +
+        (pending ? tr('，待验证 {count} 个').replace('{count}', String(pending)) : '') +
         (results.length ? "\n" + results.map(x => x.name + ": " + x.message).join("\n") : ""),
-        results.some(x => !x.ok) ? "err" : "ok");
+        results.some(x => !x.ok && x.state !== "verification_required") ? "err" : pending ? "" : "ok");
     try {
-        await credits.finish(results.map(x => x.id));
+        await credits.finish(results.filter(x => !x.state || x.ok).map(x => x.id));
     } finally {
         credits.release();
     }
@@ -143,6 +145,7 @@ export async function claim(id) {
 
 welfareState.WELFARE_STATUS = {
     claimable: [tr("可签到"), "ok"], claimed: [tr("已签到"), "ok"], already_claimed: [tr("已签到"), "ok"], unavailable: [tr("暂不可领"), "warn"], unknown: [tr("待确认"), ""],
+    verification_required: [tr('待验证'), 'warn'], reauth_required: [tr('需重新授权'), 'warn'],
     ELIGIBLE: [tr("可领取"), "ok"],
     CLAIMED: [tr("已领取"), "warn"],
     CONFIRMED: [tr("已到账"), "ok"],
@@ -175,15 +178,30 @@ export function renderWelfare(campaigns) {
 
 welfareState.welfareAccountID = "";
 
+// Status checks never submit a reward. Only a newly confirmed account needs
+// a balance refresh, including when verification happened in the official app.
+export async function syncRaccoonReward(r) {
+    if (r.provider !== 'raccoon' || !['claimed', 'already_claimed'].includes(r.daily_status)) return;
+    const account = serverState.data?.accounts?.find(a => a.id === r.id);
+    if (!account || account.claimed_today) return;
+    const credits = creditClaim();
+    credits.begin([r.id]);
+    try { await credits.finish([r.id]); }
+    finally { credits.release(); }
+}
+
 export function loadWelfare() {
     domState.$("#welfareHint").textContent = tr("加载中…");
     var q = welfareState.welfareAccountID ? ("?id=" + encodeURIComponent(welfareState.welfareAccountID)) : "";
     return api("/admin/api/welfare" + q).then(function (r) {
         renderWelfare(r.campaigns);
         renderWelfareAccountPicker(r);
+        welfareState.checkOnly = r.provider === 'raccoon' && r.daily_status !== 'claimable';
+        domState.$('#claimWelfareNow').textContent = welfareState.checkOnly ? tr('刷新领取状态') : tr('领取可领奖励');
         domState.$("#welfareHint").textContent = r.message || (r.claimable_count
             ? (tr("当前账号 ") + (r.account || "") + tr("，可领 ") + r.claimable_count + tr(" 项"))
             : (tr("当前账号 ") + (r.account || "") + tr("，暂无可领")));
+        return syncRaccoonReward(r);
     }).catch(function (e) { if (isAbortError(e)) return;
         domState.$("#welfareHint").textContent = "";
         toast(tr("获取活动列表失败：") + e.message, "err");
@@ -235,7 +253,7 @@ listen(domState.$("#welfareAccount"), "change", function () {
 on("#claimWelfareNow", function () { if (!welfareState.welfareAccountID) {
     toast(tr("请先选择活动账号"), "err");
     return;
-} return claim(welfareState.welfareAccountID).then(loadWelfare); });
+} return welfareState.checkOnly ? loadWelfare() : claim(welfareState.welfareAccountID).then(loadWelfare); });
 on("#genInvite", function () {
     toast(tr("生成中…"));
     // 用当前选中的账号生成，避免「看到的是 A 号、生成的是 B 号」

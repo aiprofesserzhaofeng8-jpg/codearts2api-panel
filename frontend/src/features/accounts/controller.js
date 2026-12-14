@@ -9,7 +9,7 @@ import { isAbortError } from '../../api/client';
 import { domState, fmtDur, fmtTime, toast } from '../../shared/dom';
 import { usageSVG } from '../usage/controller';
 import { cleanup, listen } from '../../shared/lifecycle';
-import { checkin, claim } from '../jobs/welfare';
+import { checkin, claim, syncRaccoonReward } from '../jobs/welfare';
 import { accountPlanName, creditCell, openGrowth, openGrowthAccounts, invalidateCredit, refreshAccountCredit, ensureCredits, cancelCreditReads, creditClaim } from './credits';
 import { api } from '../../api/client';
 import { refresh } from '../../shared/refresh';
@@ -240,17 +240,19 @@ export function renderAccounts(d, {skipCredits = false} = {}) {
         expCell.appendChild(mk('span', 'sub', refreshCredentialLabel(a)));
         var claimCell = cell("", "cell-stack");
         const queried = rewardQueries.get(a.id);
-        const rewardState = queried && Date.now() - queried.at < 300000 ? queried.state : null;
+        const rewardState = queried && Date.now() - queried.at < 300000 && (a.provider !== 'raccoon' || queried.at >= (a.last_claim_at || 0) * 1000) ? queried.state : null;
+        const manual = a.provider === 'raccoon' && !a.claimed_today &&
+            ['verification_required', 'reauth_required', 'unavailable'].includes(rewardState || a.last_claim_state);
         if (a.daily_claim_supported === false) {
             claimCell.appendChild(mk("span", "muted", "—"));
             claimCell.title = tr("未提供签到接口");
         }
-        else if (rewardState === 'claimed' || rewardState === 'already_claimed' || (!rewardState && a.claimed_today)) {
+        else if (rewardState === 'claimed' || rewardState === 'already_claimed' || ((!rewardState || a.provider === 'raccoon') && a.claimed_today)) {
             claimCell.appendChild(pill(tr("已领"), "ok"));
         }
         else if (rewardState === 'claimable') claimCell.appendChild(pill(tr('可领取'), 'ok'));
         else {
-            claimCell.appendChild(pill(({ unavailable: tr("暂不可领"), unknown: tr("待确认"), failed: tr("领取失败") })[rewardState || a.last_claim_state] || tr("待查询"), "warn"));
+            claimCell.appendChild(pill(({ verification_required: tr('待验证'), reauth_required: tr('需重新授权'), unavailable: tr("暂不可领"), unknown: tr("待确认"), failed: tr("领取失败") })[rewardState || a.last_claim_state] || tr("待查询"), "warn"));
         }
         if (a.last_claim_msg)
             claimCell.title = a.last_claim_msg;
@@ -260,6 +262,12 @@ export function renderAccounts(d, {skipCredits = false} = {}) {
         var ops = cell("", "actions-cell"), actions = mk("div", "account-actions");
         actions.appendChild(accountIconButton(tr("并发设置"), "M12 3v18M3 12h18", () => openAccountConcurrency(a)));
         actions.appendChild(accountIconButton(tr("探活"), "m3 12 4 0 3-8 4 16 3-8h4", () => checkin(a.id)));
+        if (manual && a.enabled && a.daily_claim_supported !== false) {
+            actions.appendChild(btn(tr('刷新领取状态'), 'xs', async () => {
+                try { toast((await queryRewards(a)).message); }
+                catch (e) { if (!isAbortError(e)) toast(e.message, 'err'); }
+            }));
+        }
         if (rewardState === 'claimable' && a.daily_claim_supported !== false)
             actions.appendChild(btn(a.provider && a.provider !== "codearts" ? tr("每日签到") : tr("领福利"), "xs", async function () { rewardQueries.delete(a.id); await claim(a.id); }));
         var more = [
@@ -275,7 +283,7 @@ export function renderAccounts(d, {skipCredits = false} = {}) {
         if (a.api_protocol_options?.length) more.unshift({label: tr('API 协议'), run: () => openProtocolSettings(a)});
         if (a.daily_claim_supported !== false) {
             more.unshift({ label: tr('查询奖励'), run: () => queryRewards(a) });
-            more.push({ label: tr('领取可领奖励'), run: async () => { rewardQueries.delete(a.id); await claim(a.id); } });
+            if (!manual) more.push({ label: tr('领取可领奖励'), run: async () => { rewardQueries.delete(a.id); await claim(a.id); } });
         }
         if (a.growth_tasks_supported)
             more.unshift({ label: tr("成长任务"), run: function () { return openGrowth(a); } });
@@ -555,6 +563,7 @@ async function queryRewards(a) {
     if (r.id !== a.id || !Array.isArray(r.campaigns)) throw new Error(tr('查询结果未确认'));
     const state = r.daily_status || (r.claimable_count > 0 ? 'claimable' : 'unknown');
     rewardQueries.set(a.id, { state, at: Date.now() });
+    await syncRaccoonReward(r);
     if (serverState.data) renderAccounts(serverState.data);
     return { state, message: r.message || tr('奖励查询完成') };
 }

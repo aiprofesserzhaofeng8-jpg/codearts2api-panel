@@ -1528,6 +1528,8 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         ClaimResult: {
+            /** @description 未确认领取时的后续操作，例如 verification_required、reauth_required、unavailable */
+            state?: string;
             id: string;
             name: string;
             ok: boolean;
