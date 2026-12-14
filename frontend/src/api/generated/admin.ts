@@ -14,7 +14,7 @@ export interface paths {
         /** @description Read last successful account catalog; never contacts upstream. */
         get: operations["get__admin_api_accounts_models"];
         put?: never;
-        /** @description Sync the account catalog and atomically publish newly discovered sources under existing group permissions. */
+        /** @description Sync this account, respecting exclusions. With action=remove, remove one ID locally without querying upstream. With action=restore, clear exclusions on successful sync. Both actions require the observed_at of the displayed snapshot. */
         post: operations["post__admin_api_accounts_models"];
         delete?: never;
         options?: never;
@@ -1601,6 +1601,7 @@ export interface components {
                 missing: string[] | null;
                 retained: string[] | null;
             };
+            excluded?: string[];
         };
         Error: {
             error: {
@@ -2647,12 +2648,22 @@ export interface operations {
         parameters: {
             query: {
                 id: string;
+                action?: "remove" | "restore";
             };
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        /** @description Required for remove and restore. model_id is required for remove. */
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** Format: date-time */
+                    observed_at: string;
+                    model_id?: string;
+                };
+            };
+        };
         responses: {
             /** @description Last successful snapshot (null before first sync) */
             200: {

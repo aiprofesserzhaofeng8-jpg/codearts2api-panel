@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 )
 
@@ -63,6 +64,35 @@ func (s *Server) handleAccountModels(w http.ResponseWriter, r *http.Request) {
 	}
 	defer release()
 	target, old := s.Store.ModelSyncTarget(id)
+	action := r.URL.Query().Get("action")
+	if action != "" {
+		var input struct {
+			Model      string    `json:"model_id"`
+			ObservedAt time.Time `json:"observed_at"`
+		}
+		if !decodeUserBodyLimit(w, r, &input, 16<<10) {
+			return
+		}
+		if old == nil || !a.Enabled || input.ObservedAt.IsZero() || !input.ObservedAt.Equal(old.List.ObservedAt) {
+			writeErr(w, 409, "目录已变化，请重新打开", "conflict")
+			return
+		}
+		switch action {
+		case "remove":
+			if input.Model == "" || !removeSyncedModel(old, input.Model) {
+				writeErr(w, 404, "账号目录中没有该模型", "invalid_request_error")
+				return
+			}
+			writeModelSnapshot(w, old, s.Store.SaveModelSnapshot(target, old))
+			return
+		case "restore":
+			// Clear exclusions only in this private copy. Failed syncs leave storage intact.
+			old.Excluded = nil
+		default:
+			writeErr(w, 400, "无效的目录操作", "invalid_request_error")
+			return
+		}
+	}
 	got, err := s.Catalog.DiscoverAccountModels(ctx, id, s.accountCatalogModels)
 	if err != nil {
 		if errors.Is(err, accounts.ErrNoAccount) {
@@ -79,6 +109,13 @@ func (s *Server) handleAccountModels(w http.ResponseWriter, r *http.Request) {
 	var prev *catalog.AccountModelList
 	if old != nil {
 		prev = (*catalog.AccountModelList)(&old.List)
+		if len(old.Excluded) != 0 {
+			excluded := make(map[string]bool, len(old.Excluded))
+			for _, modelID := range old.Excluded {
+				excluded[modelID] = true
+			}
+			got.Models = slices.DeleteFunc(got.Models, func(m accounts.ModelObservation) bool { return excluded[m.ID] })
+		}
 	}
 	delta, err := got.Diff(prev)
 	if err != nil {
@@ -88,6 +125,7 @@ func (s *Server) handleAccountModels(w http.ResponseWriter, r *http.Request) {
 	snapshot := &accounts.ModelSnapshot{List: accounts.ModelList(*got), First: old == nil, Delta: delta}
 	if old != nil {
 		snapshot.Published = old.Published
+		snapshot.Excluded = old.Excluded
 	}
 	if snapshot.Published == nil {
 		snapshot.Published = make(map[string]accounts.ModelObservation)
@@ -102,7 +140,27 @@ func (s *Server) handleAccountModels(w http.ResponseWriter, r *http.Request) {
 			snapshot.Published[m.ID] = m
 		}
 	}
-	if err = s.Store.SaveModelSnapshot(target, snapshot); err != nil {
+	writeModelSnapshot(w, snapshot, s.Store.SaveModelSnapshot(target, snapshot))
+}
+
+// Only withdraw the selected account's contribution. Other owners and the
+// platform's built-in catalog are independent of this snapshot.
+func removeSyncedModel(snapshot *accounts.ModelSnapshot, id string) bool {
+	before := len(snapshot.List.Models)
+	snapshot.List.Models = slices.DeleteFunc(snapshot.List.Models, func(m accounts.ModelObservation) bool { return m.ID == id })
+	if len(snapshot.List.Models) == before {
+		return false
+	}
+	delete(snapshot.Published, id)
+	snapshot.Excluded = append(snapshot.Excluded, id)
+	match := func(value string) bool { return value == id }
+	snapshot.Delta.Added = slices.DeleteFunc(snapshot.Delta.Added, match)
+	snapshot.Delta.Retained = slices.DeleteFunc(snapshot.Delta.Retained, match)
+	return true
+}
+
+func writeModelSnapshot(w http.ResponseWriter, snapshot *accounts.ModelSnapshot, err error) {
+	if err != nil {
 		if errors.Is(err, accounts.ErrCredentialChanged) {
 			writeErr(w, 409, err.Error(), "conflict")
 		} else {

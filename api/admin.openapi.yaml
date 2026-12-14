@@ -65,7 +65,7 @@
       },
       "post": {
         "operationId": "post__admin_api_accounts_models",
-        "description": "Sync the account catalog and atomically publish newly discovered sources under existing group permissions.",
+        "description": "Sync this account, respecting exclusions. With action=remove, remove one ID locally without querying upstream. With action=restore, clear exclusions on successful sync. Both actions require the observed_at of the displayed snapshot.",
         "parameters": [
           {
             "name": "id",
@@ -73,6 +73,17 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "remove",
+                "restore"
+              ]
             }
           }
         ],
@@ -113,6 +124,28 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "description": "Required for remove and restore. model_id is required for remove.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "observed_at"
+                ],
+                "properties": {
+                  "observed_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "model_id": {
+                    "type": "string"
+                  }
                 }
               }
             }
@@ -6694,6 +6727,12 @@
                   "type": "string"
                 }
               }
+            }
+          },
+          "excluded": {
+            "type": "array",
+            "items": {
+              "type": "string"
             }
           }
         }

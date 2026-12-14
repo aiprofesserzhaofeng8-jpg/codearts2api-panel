@@ -31,6 +31,8 @@ type ModelDelta struct {
 	Retained []string `json:"retained"`
 }
 type ModelSnapshot struct {
+	// Excluded contains IDs removed explicitly from this account, across syncs.
+	Excluded  []string                    `json:"excluded,omitempty"`
 	Published map[string]ModelObservation `json:"published,omitempty"`
 	List      ModelList                   `json:"list"`
 	First     bool                        `json:"first"`

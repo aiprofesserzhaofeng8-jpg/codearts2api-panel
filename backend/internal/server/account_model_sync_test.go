@@ -141,3 +141,73 @@ func TestAccountModelSyncLifecycle(t *testing.T) {
 		t.Fatal("deleted snapshot retained")
 	}
 }
+
+func TestRemoveAccountModelAndRestore(t *testing.T) {
+	var calls atomic.Int32
+	s, key, _ := nativeQoderServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 3 {
+			http.Error(w, "failed", http.StatusBadGateway)
+			return
+		}
+		_, _ = fmt.Fprint(w, `{"chat":[{"key":"sync-only"},{"key":"other"}]}`)
+	})
+	addQoder(t, s, "cn")
+	const path = "/admin/api/accounts/models?id=qoder-cn"
+	call := func(action, body string, want int) *accounts.ModelSnapshot {
+		t.Helper()
+		r := httptest.NewRequest("POST", path+action, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		r.AddCookie(adminTestCookie(s, "admin-fixture"))
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("%s: %d %s", action, w.Code, w.Body.String())
+		}
+		var result struct{ Snapshot *accounts.ModelSnapshot }
+		if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		return result.Snapshot
+	}
+	body := func(v *accounts.ModelSnapshot, model string) string {
+		return string(mustJSON(map[string]any{"observed_at": v.List.ObservedAt, "model_id": model}))
+	}
+	first := call("", "", 200)
+	const full = "qoder/cn/sync-only"
+	owned := func() bool { return s.Store.PublishedModels()[full].SyncedOwners["qoder-cn"] }
+	if !owned() {
+		t.Fatal("missing synced owner")
+	}
+	const remove = "&action=remove"
+	input := body(first, "sync-only")
+	if w := responseRequest(s, key, path+remove, input); w.Code != 401 {
+		t.Fatal(w.Code)
+	}
+	call(remove, body(first, "absent"), 404)
+	deleted := call(remove, input, 200)
+	if owned() || len(deleted.List.Models) != 1 || deleted.List.Models[0].ID != "other" || len(deleted.Published) != 1 || calls.Load() != 1 {
+		t.Fatal("delete must only withdraw one account source without fetching")
+	}
+	next := call("", "", 200)
+	if len(next.List.Models) != 1 || owned() {
+		t.Fatal("sync resurrected model")
+	}
+	call(remove, body(first, "other"), 409)
+	call("&action=restore", body(next, ""), 502)
+	reopened, err := storage.Open(s.Store.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, saved := reopened.ModelSyncTarget("qoder-cn")
+	if !reflect.DeepEqual(saved, next) {
+		t.Fatal("failed restore changed persisted snapshot")
+	}
+	empty := call(remove, body(next, "other"), 200)
+	if empty.List.Models == nil || len(empty.List.Models) != 0 {
+		t.Fatal("missing empty list")
+	}
+	restored := call("&action=restore", body(empty, ""), 200)
+	if len(restored.List.Models) != 2 || len(restored.Excluded) != 0 || !owned() {
+		t.Fatal("restore did not republish")
+	}
+}

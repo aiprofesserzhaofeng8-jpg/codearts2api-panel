@@ -16,6 +16,7 @@ func cloneModelSnapshot(v *accounts.ModelSnapshot) *accounts.ModelSnapshot {
 	}
 	n := *v
 	n.Published = maps.Clone(v.Published)
+	n.Excluded = slices.Clone(v.Excluded)
 	n.List.Models = slices.Clone(v.List.Models)
 	n.Delta.Added = slices.Clone(v.Delta.Added)
 	n.Delta.Missing = slices.Clone(v.Delta.Missing)
