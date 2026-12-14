@@ -136,7 +136,7 @@ jobs:
           # needs the same root-owned parent required on a production host.
           sudo install -d -o root -g root -m 0755 /opt
           sudo python3 deploy/tests/system_service_acceptance.py --first /tmp/codearts-baseline/codearts2api-panel-v0.0.0-linux-amd64.tar.gz --second "artifacts/releases/codearts2api-panel-${RELEASE_VERSION}-linux-amd64.tar.gz"
-      - name: Schema 13 to 17 upgrade and interrupted recovery
+      - name: Schema 13 → 17 → 18 upgrades and interrupted recovery
         env:
           RELEASE_VERSION: ${{ github.ref_name }}
         run: |
@@ -149,9 +149,21 @@ jobs:
           git archive "$baseline" backend | tar -x -C "$baseline_dir"
           cp -R backend/internal/webui/dist "$baseline_dir/backend/internal/webui/dist"
           (cd "$baseline_dir/backend" && CGO_ENABLED=0 go build -trimpath -ldflags '-s -w -X main.version=v0.5.0' -o /tmp/codearts-schema13-baseline ./cmd/panel)
+          # Exercise the historical 13 → 17 path with its matching deploy tool.
+          bridge_commit=8b5861ac74f67ce1c841a41875b0588fd188867b
+          git archive "$bridge_commit" scripts/unified-delivery.py deploy/panelctl.py | tar -x -C "$baseline_dir"
+          bridge="$baseline_dir/codearts2api-panel-v0.5.5-linux-amd64.tar.gz"
+          bridge_digest=25511f5ce71bae3c1a78d4df501faeb3c6d9a372a3dec9aa5206b62fd3679524
+          curl --fail --location --retry 3 -o "$bridge" "https://github.com/aiprofesserzhaofeng8-jpg/codearts2api-panel/releases/download/v0.5.5/$(basename "$bridge")"
+          python3 "$baseline_dir/scripts/unified-delivery.py" --archive "$bridge" --sha256 "$bridge_digest" \
+            --old-binary /tmp/codearts-schema13-baseline --output artifacts/schema17-acceptance
+          # The previous step verifies the pinned archive before extraction.
+          tar -xzf "$bridge" -C "$baseline_dir" data/codearts2api-panel
           archive="artifacts/releases/codearts2api-panel-${RELEASE_VERSION}-linux-amd64.tar.gz"
           digest="$(cut -d ' ' -f 1 "$archive.sha256")"
-          python3 scripts/unified-delivery.py --archive "$archive" --sha256 "$digest" --old-binary /tmp/codearts-schema13-baseline --output artifacts/unified-schema-acceptance
+          python3 scripts/unified-delivery.py --archive "$archive" --sha256 "$digest" \
+            --from-schema 17 --from-version v0.5.5 --old-binary "$baseline_dir/data/codearts2api-panel" \
+            --output artifacts/unified-schema-acceptance
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3

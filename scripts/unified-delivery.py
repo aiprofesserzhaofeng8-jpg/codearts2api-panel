@@ -77,9 +77,20 @@ def ready(service):
     raise AssertionError('temporary service health timed out')
 
 
+def check_search_state(directory):
+    state = directory / 'state.json'
+    ops.check_search_header(state)
+    value = json.loads(state.read_text())
+    assert value['search_sequence'] == 0
+    service, = value['external_search']['services']
+    assert service['id'] == 'test-search' and service['quota_used'] == 37
+    return value['search_instance']
+
+
 def run(args):
     archive=args.archive.resolve();old_binary=args.old_binary.resolve()
     source_schema = args.from_schema
+    target = 18 if source_schema == 17 else 17
     # Only use validated release names as directory components.
     ops.release_version(args.from_version)
     previous_release = Path('releases') / args.from_version
@@ -103,17 +114,26 @@ def run(args):
         converted=temp/'previous-data'
         ops.model_migration_copy(old_binary,root/'data',converted,source_schema)
         (converted/'state.json').replace(root/'data/state.json')
+        if source_schema == 17:
+            state_path = root/'data/state.json'
+            value = json.loads(state_path.read_text())
+            value['external_search'] = {'revision': 1, 'services': [{
+                'id': 'test-search', 'name': 'offline', 'provider': 'brave',
+                'enabled': False, 'api_key': 'fake', 'monthly_quota': 100,
+                'quota_month': time.strftime('%Y-%m', time.gmtime()), 'quota_used': 37,
+            }]}
+            state_path.write_text(json.dumps(value))
         service=ProcessService(root,password)
         try:
             service.start();ready(service);service.stop()
             old_state=(root/'data/state.json').read_bytes()
             # Real read-only CLI report and conflict diagnostics must not write input.
             staging=temp/'package';ops.unpack(archive,staging,'release',args.sha256)
-            meta=ops.check_release(staging);assert meta['schema']==17
+            meta=ops.check_release(staging);assert meta['schema']==target
             assert (staging/'panelctl.py').read_bytes()==(ROOT/'deploy/panelctl.py').read_bytes(), 'package deployment tool differs from tested source'
             assert (staging/'UNIFIED-MODELS.md').is_file()
             binary=staging/'codearts2api-panel'
-            report=ops.model_migration_precheck(binary,root/'data/state.json',source_schema,17)
+            report=ops.model_migration_precheck(binary,root/'data/state.json',source_schema,target)
             assert report['ready'] and report['definitions']==1
             assert (root/'data/state.json').read_bytes()==old_state
             conflict=json.loads(json.dumps(legacy));other={**conflict['groups'][0],'id':'g-conflict','model_mappings':[{'name':'shared-model-1','sources':['workbuddy/cn/other-v1']}]}
@@ -132,19 +152,26 @@ def run(args):
             assert len(definitions['models'])==1
             model=definitions['models'][0];assert model['name']=='shared-model-1' and len(model['sources'])==2
             state=json.loads((root/'data/state.json').read_text())
-            assert state['version']==17 and state['keys'][0]['budget_usage']['tokens']==74
-            assert not state['external_search'].get('services') and not state['groups'][0].get('search_service_ids')
+            assert state['version']==target and state['keys'][0]['budget_usage']['tokens']==74
+            assert not state['groups'][0].get('search_service_ids')
+            if target == 18:
+                check_search_state(root/'data')
+                evidence['checks'].append('paired search journal and existing quota')
+            else:
+                assert not state['external_search'].get('services')
             assert len(state['groups'][0]['unified_models'])==1
-            evidence['checks']+=[f'actual schema {source_schema} to 17 managed upgrade','key budget preserved','fixed group grants preserved','real process identity and schema 17 health']
+            evidence['checks']+=[f'actual schema {source_schema} to {target} managed upgrade','key budget preserved','fixed group grants preserved',f'real process identity and schema {target} health']
             service.stop();service.start();ready(service)
             again=request(service,'/admin/api/unified-models',password=password)
             assert again['models'][0]['id']==model['id']
             service.stop()
+            if target == 18:
+                assert check_search_state(root/'data') == state['search_instance']
             migrated=(root/'data/state.json').read_bytes()
-            # Previous executable rejects schema 17 and does not write.
+            # Previous executable rejects the new schema and does not write.
             rejected=subprocess.run([str(old_binary),'-data',str(root/'data/state.json'),'-no-import','-no-refresh','-host','127.0.0.1','-port',str(free_port())],env={'PATH':os.environ['PATH']},capture_output=True,timeout=10)
             assert rejected.returncode!=0 and (root/'data/state.json').read_bytes()==migrated
-            evidence['checks']+=['restart retains definition identity','actual old binary rejects schema 17 unchanged']
+            evidence['checks']+=['restart retains definition identity',f'actual old binary rejects schema {target} unchanged']
             # Rehearse every data/release switch boundary with the real candidate.
             for phase in range(7):
                 case=temp/f'crash-{phase}';(case/'releases').mkdir(parents=True)
@@ -153,10 +180,10 @@ def run(args):
                 if phase>0: shutil.copytree(staging,dest)
                 (case/'current').symlink_to(previous_release)
                 (case/'installation.json').write_text(json.dumps({'unit':'u6-isolated.service','port':free_port(),'scope':'user'}))
-                data=case/'data';original=case/'data-before-schema17-1';candidate=case/'data-schema17-2'
+                data=case/'data';original=case/f'data-before-schema{target}-1';candidate=case/f'data-schema{target}-2'
                 data.mkdir();(data/'state.json').write_bytes(old_state)
-                ops.model_migration_copy(binary,data,candidate,17)
-                record={'from':source_schema,'to':17,'phase':'prepared','old_release':str(case/previous_release),'new_release':str(dest),'original_data':str(original),'candidate_data':str(candidate)}
+                ops.model_migration_copy(binary,data,candidate,target)
+                record={'from':source_schema,'to':target,'phase':'prepared','old_release':str(case/previous_release),'new_release':str(dest),'original_data':str(original),'candidate_data':str(candidate)}
                 if phase>=2:(case/'current.next').symlink_to(dest.relative_to(case))
                 if phase>=3:data.rename(original)
                 if phase>=4:candidate.rename(data)
@@ -170,6 +197,8 @@ def run(args):
                         with redirect_stdout(io.StringIO()):ops.recover_schema(recover_args);ops.recover_schema(recover_args)
                     ready(recovery)
                     assert request(recovery,'/admin/api/unified-models',password=password)['models'][0]['name']=='shared-model-1'
+                    if target == 18:
+                        check_search_state(data)
                     assert (original/'state.json').read_bytes()==old_state
                 finally:recovery.stop()
             evidence['checks']+=['7 crash boundaries recovered forward using real binary','repeated recovery is a no-op','pre-upgrade snapshot preserved']
@@ -177,7 +206,7 @@ def run(args):
             backup=next((root/'backups').glob('before-*.tar.gz'));restored=temp/'restored'
             ops.unpack(backup,restored,'backup');assert ops.state_schema(restored/'state.json')==source_schema
             evidence['checks'].append('offline backup restore to new directory')
-            evidence.update(passed=True,package_version=meta['version'],schema=17,package_sha256=ops.sha256(archive),old_binary_sha256=ops.sha256(old_binary),
+            evidence.update(passed=True,package_version=meta['version'],schema=target,package_sha256=ops.sha256(archive),old_binary_sha256=ops.sha256(old_binary),
                 process_flags=['loopback','temporary state','no-import','no-refresh'],deployed_to_existing_service=False)
         finally:service.stop()
     (args.output/'package-results.json').write_text(json.dumps(evidence,indent=2)+'\n')
@@ -187,7 +216,7 @@ def run(args):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--archive',type=Path,required=True);parser.add_argument('--sha256',required=True)
-    parser.add_argument('--from-schema', type=int, choices=(13,14,15,16), default=13)
+    parser.add_argument('--from-schema', type=int, choices=(13,14,15,16,17), default=13)
     parser.add_argument('--from-version', default='v0.5.0')
     parser.add_argument('--old-binary',type=Path,required=True);parser.add_argument('--output',type=Path,required=True)
     run(parser.parse_args())
