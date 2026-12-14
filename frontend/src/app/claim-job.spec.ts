@@ -222,3 +222,31 @@ it('binds the rewards button to a loaded account and only checks a pending verif
     expect(writes).toEqual([]);
   } finally { app.unmount(); }
 });
+
+it('dismisses a mixed claim receipt after eight seconds and keeps unrelated errors visible', async () => {
+  vi.useFakeTimers({toFake:['setTimeout','clearTimeout']});
+  expireSession();
+  history.replaceState(null, '', '#accounts');
+  vi.stubGlobal('matchMedia', () => ({ matches:false, addEventListener() {}, removeEventListener() {} }));
+  vi.stubGlobal('fetch', async (path:string) => {
+    if (path === '/auth/session') return Response.json({authenticated:true,user:{id:'admin',username:'admin',role:'admin'}});
+    if (path === '/admin/api/state') return Response.json({accounts:[],keys:[],models:[],settings:{pool:{}},stats:{}});
+    if (path === '/admin/api/claim/job') return Response.json({job_id:'mixed',status:'completed',done:2,total:2,succeeded:1,
+      results:[{id:'a',name:'A',ok:true,message:'ok'},{id:'b',name:'B',ok:false,message:'failed'}]});
+    return Response.json({});
+  });
+  const app = mount(App,{attachTo:document.body});
+  try {
+    await flushPromises();
+    const notice = app.get('#toast');
+    expect(notice.text()).toContain('领取完成：1/2');
+    expect(notice.classes()).toContain('err');
+    await vi.advanceTimersByTimeAsync(7999);
+    expect(notice.classes()).toContain('show');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(notice.classes()).not.toContain('show');
+    dom.toast('save failed','err');
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(notice.classes()).toContain('show');
+  } finally { app.unmount(); }
+});

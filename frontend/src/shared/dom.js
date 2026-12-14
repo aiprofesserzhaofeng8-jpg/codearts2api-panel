@@ -6,16 +6,16 @@ import { mk } from '../components/controls';
 export const domState = {};
 domState.$ = function (s) { return document.querySelector(s); };
 
-export function toast(msg, kind) {
+export function toast(msg, kind, duration = kind === "err" ? 0 : 4600) {
     var t = domState.$("#toast");
     t.textContent = msg;
     t.className = "toast show " + (kind || "");
-    // 错误必须能被读到：切到 alert 且不自动消失（点击关闭）。
+    // 错误默认常驻，已完成的任务回执可指定展示时长。
     t.setAttribute("role", kind === "err" ? "alert" : "status");
     t.setAttribute("aria-live", kind === "err" ? "assertive" : "polite");
     clearTimeout(domState.toastTimer);
-    if (kind !== "err") {
-        domState.toastTimer = setTimeout(function () { t.className = "toast"; }, 4600);
+    if (duration > 0) {
+        domState.toastTimer = setTimeout(function () { t.className = "toast"; }, duration);
     }
 }
 

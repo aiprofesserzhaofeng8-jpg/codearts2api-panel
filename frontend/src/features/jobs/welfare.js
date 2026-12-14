@@ -46,7 +46,7 @@ async function receipt(r, credits) {
     toast(tr("领取完成：") + (r.succeeded || 0) + "/" + (r.total || 0) + tr(" 成功") +
         (pending ? tr('，待验证 {count} 个').replace('{count}', String(pending)) : '') +
         (results.length ? "\n" + results.map(x => x.name + ": " + (x.provider === "raccoon" ? rewardMessage(x.state, x.message) : x.message)).join("\n") : ""),
-        results.some(x => !x.ok && x.state !== "verification_required") ? "err" : pending ? "" : "ok");
+        results.some(x => !x.ok && x.state !== "verification_required") ? "err" : pending ? "" : "ok", 8000);
     try {
         await credits.finish(results.filter(x => !x.state || x.ok).map(x => x.id));
     } finally {
