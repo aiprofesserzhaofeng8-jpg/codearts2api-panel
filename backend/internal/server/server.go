@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"codearts2api/internal/access"
@@ -41,6 +42,7 @@ type Server struct {
 	Egress              *egress.Pool
 	proxyTests          proxyTestResults
 	modelSyncLocks      accounts.OperationLocks
+	modelPreviews       sync.Map // account ID -> *modelPreview
 	UnifiedModels       *catalog.Management
 	ReleaseInfo         *releaseinfo.Checker
 	Admission           *gateway.Admission

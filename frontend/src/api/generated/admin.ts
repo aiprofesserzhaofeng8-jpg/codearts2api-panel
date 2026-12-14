@@ -14,7 +14,7 @@ export interface paths {
         /** @description Read last successful account catalog; never contacts upstream. */
         get: operations["get__admin_api_accounts_models"];
         put?: never;
-        /** @description Sync this account, respecting exclusions. With action=remove, remove one ID locally without querying upstream. With action=restore, clear exclusions on successful sync. Both actions require the observed_at of the displayed snapshot. */
+        /** @description With no action sync and save immediately. preview fetches the catalog without saving and returns a session-bound preview_id for ten minutes. save commits the preview or edits the stored list without fetching. With action=remove, remove one ID locally without querying upstream. With action=restore, clear exclusions on successful sync. Both actions require the observed_at of the displayed snapshot. */
         post: operations["post__admin_api_accounts_models"];
         delete?: never;
         options?: never;
@@ -2648,30 +2648,35 @@ export interface operations {
         parameters: {
             query: {
                 id: string;
-                action?: "remove" | "restore";
+                action?: "preview" | "save" | "remove" | "restore";
+                /** @description Include previously excluded IDs in a preview. */
+                restore?: "1";
             };
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** @description Required for remove and restore. model_id is required for remove. */
+        /** @description For save supply preview_id, or observed_at and remove_ids for local edits. Legacy remove and restore require observed_at, remove also needs model_id. */
         requestBody?: {
             content: {
                 "application/json": {
+                    preview_id?: string;
+                    remove_ids?: string[];
                     /** Format: date-time */
-                    observed_at: string;
+                    observed_at?: string;
                     model_id?: string;
                 };
             };
         };
         responses: {
-            /** @description Last successful snapshot (null before first sync) */
+            /** @description Saved snapshot or uncommitted preview */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
+                        preview_id?: string;
                         snapshot: components["schemas"]["AccountModelSnapshot"] | null;
                     };
                 };

@@ -9,34 +9,52 @@ import { refresh } from '../../shared/refresh';
 
 type Snapshot = components['schemas']['AccountModelSnapshot'];
 type Account = { id: string; name: string; enabled: boolean };
-type Action = 'read' | 'sync' | 'remove' | 'restore';
+type Action = 'read' | 'sync' | 'restore' | 'save';
 const dialog = ref<HTMLDialogElement>();
 const account = ref<Account>();
 const snapshot = ref<Snapshot | null>(null);
-const models = computed(() => snapshot.value?.list.models ?? []);
+const previewId = ref('');
+const removed = ref(new Set<string>());
+const models = computed(() => snapshot.value?.list.models.filter(m => !removed.value.has(m.id)) ?? []);
+const dirty = computed(() => !!previewId.value || removed.value.size > 0);
+const disabled = computed(() => !!pending.value || !account.value?.enabled);
+let restoring = false;
 const pending = ref<Action>();
 const error = ref('');
 let generation = 0;
 
-async function request(action: Action, model?: string) {
+async function request(action: Action) {
   if (!account.value || pending.value) return;
   const seq = ++generation;
   pending.value = action;
   error.value = '';
-  const edit = action === 'remove' || action === 'restore';
   const path = '/admin/api/accounts/models?id=' + encodeURIComponent(account.value.id);
+  const restore = action === 'restore' || restoring;
   try {
-    const result = await api<{ snapshot: Snapshot | null }>(path + (edit ? '&action=' + action : ''), {
-      method: action === 'read' ? 'GET' : 'POST',
-      body: edit ? { model_id: model, observed_at: snapshot.value?.list.observed_at } : undefined,
+    if (action === 'save') {
+      const source = previewId.value ? { preview_id: previewId.value } : { observed_at: snapshot.value?.list.observed_at };
+      await api(path + '&action=save', { method: 'POST', body: { ...source, remove_ids: [...removed.value] } });
+      if (seq !== generation) return;
+      dialog.value?.close();
+      toast(tr('已保存'), 'ok');
+      void refresh({ skipCredits: true });
+      return;
+    }
+    const read = action === 'read';
+    const suffix = read ? '' : '&action=preview' + (restore ? '&restore=1' : '');
+    const result = await api<{ snapshot: Snapshot | null; preview_id?: string }>(path + suffix, {
+      method: read ? 'GET' : 'POST',
     });
     if (seq !== generation) return;
+    if (!read && (!result.snapshot || !result.preview_id)) throw new Error(tr('操作结果未确认'));
     snapshot.value = result.snapshot;
-    if (action === 'sync' || action === 'restore') {
-      dialog.value?.close();
-      toast(tr('同步成功'), 'ok');
+    previewId.value = result.preview_id ?? '';
+    restoring = restore;
+    if (action === 'restore') removed.value.clear();
+    else {
+      const available = new Set(result.snapshot?.list.models.map(m => m.id));
+      for (const id of removed.value) if (!available.has(id)) removed.value.delete(id);
     }
-    if (action !== 'read') void refresh({ skipCredits: true });
   } catch (e) {
     if (seq === generation && !isAbortError(e)) error.value = (e as Error).message;
   } finally {
@@ -44,15 +62,17 @@ async function request(action: Action, model?: string) {
   }
 }
 
-function remove(id: string) {
-  if (window.confirm(tr('从当前账号的同步目录删除「{model}」？再次同步时将跳过该模型。').replace('{model}', id))) {
-    void request('remove', id);
-  }
+function restoreAll() {
+  if (snapshot.value?.excluded?.length) void request('restore');
+  else removed.value.clear();
 }
 
 function open(event: Event) {
   account.value = (event as CustomEvent<Account>).detail;
   snapshot.value = null;
+  previewId.value = '';
+  removed.value.clear();
+  restoring = false;
   pending.value = undefined;
   dialog.value?.showModal();
   void request('read');
@@ -79,17 +99,20 @@ onUnmounted(() => {
             <small v-if="m.name && m.name !== m.id">{{ m.id }}</small>
           </div>
           <button class="btn xs danger" :aria-label="tr('删除') + ' ' + m.id"
-                  :disabled="!!pending || !account?.enabled" @click="remove(m.id)">{{ tr('删除') }}</button>
+                  :disabled="disabled" @click="removed.add(m.id)">{{ tr('删除') }}</button>
         </li>
       </ul>
       <p v-else-if="!error" class="muted">{{ pending === 'read' ? tr('读取中') : snapshot ? tr('同步目录为空') : tr('尚无同步记录') }}</p>
     </div>
     <div class="modal-actions">
-      <button v-if="snapshot?.excluded?.length" class="btn ghost restore" :disabled="!!pending || !account?.enabled"
-              @click="request('restore')">{{ tr('恢复全部并同步') }}</button>
+      <button v-if="removed.size || snapshot?.excluded?.length" class="btn ghost restore" :disabled="disabled"
+              @click="restoreAll">{{ tr('恢复全部') }}</button>
       <span v-if="snapshot" class="muted" role="status">{{ models.length }} {{ tr('个模型') }}</span>
-      <button class="btn primary" :disabled="!!pending || !account?.enabled" @click="request('sync')">
-        {{ pending === 'sync' || pending === 'restore' ? tr('处理中…') : tr('同步并保存') }}
+      <button class="btn sync" :disabled="disabled" @click="request('sync')">
+        {{ pending === 'sync' || pending === 'restore' ? tr('同步中…') : tr('同步') }}
+      </button>
+      <button class="btn primary" :disabled="disabled || !dirty" @click="request('save')">
+        {{ pending === 'save' ? tr('保存中…') : tr('保存') }}
       </button>
     </div>
   </dialog>

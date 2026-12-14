@@ -211,3 +211,57 @@ func TestRemoveAccountModelAndRestore(t *testing.T) {
 		t.Fatal("restore did not republish")
 	}
 }
+
+func TestAccountModelPreviewThenSave(t *testing.T) {
+	var calls atomic.Int32
+	s, _, _ := nativeQoderServer(t, func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		_, _ = fmt.Fprint(w, `{"chat":[{"key":"preview-only"},{"key":"omit"}]}`)
+	})
+	addQoder(t, s, "cn")
+	const id = "qoder-cn"
+	const path = "/admin/api/accounts/models?id=qoder-cn&action="
+	cookie := adminTestCookie(s, "admin-fixture")
+	call := func(action, body string, want int) string {
+		t.Helper()
+		req := httptest.NewRequest("POST", path+action, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(cookie)
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, req)
+		if w.Code != want {
+			t.Fatalf("%s: %d %s", action, w.Code, w.Body.String())
+		}
+		var result struct {
+			Preview string `json:"preview_id"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		return result.Preview
+	}
+	preview := call("preview", "", 200)
+	if _, saved := s.Store.ModelSyncTarget(id); saved != nil || preview == "" || s.Store.IsPublishedModel("qoder/cn/preview-only") {
+		t.Fatal("preview changed storage or publication")
+	}
+	save := func(token string) string {
+		return string(mustJSON(map[string]any{"preview_id": token, "remove_ids": []string{"omit"}}))
+	}
+	call("save", save("wrong"), 409)
+	call("save", string(mustJSON(map[string]any{"preview_id": preview, "remove_ids": []string{"omit", "invalid"}})), 400)
+	call("save", save(preview), 200)
+	call("save", save(preview), 409)
+	_, saved := s.Store.ModelSyncTarget(id)
+	if calls.Load() != 1 || len(saved.List.Models) != 1 || saved.List.Models[0].ID != "preview-only" || !s.Store.IsPublishedModel("qoder/cn/preview-only") || s.Store.IsPublishedModel("qoder/cn/omit") {
+		t.Fatal("save failed to commit the exact preview")
+	}
+	preview = call("preview&restore=1", "", 200)
+	if _, v := s.Store.ModelSyncTarget(id); !reflect.DeepEqual(saved, v) {
+		t.Fatal("restore published without save")
+	}
+	call("save", string(mustJSON(map[string]any{"observed_at": saved.List.ObservedAt, "remove_ids": []string{"preview-only"}})), 200)
+	call("save", save(preview), 409)
+	if _, v := s.Store.ModelSyncTarget(id); len(v.List.Models) != 0 || calls.Load() != 2 {
+		t.Fatal("stale save replaced changes or contacted upstream")
+	}
+}

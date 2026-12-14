@@ -65,7 +65,7 @@
       },
       "post": {
         "operationId": "post__admin_api_accounts_models",
-        "description": "Sync this account, respecting exclusions. With action=remove, remove one ID locally without querying upstream. With action=restore, clear exclusions on successful sync. Both actions require the observed_at of the displayed snapshot.",
+        "description": "With no action sync and save immediately. preview fetches the catalog without saving and returns a session-bound preview_id for ten minutes. save commits the preview or edits the stored list without fetching. With action=remove, remove one ID locally without querying upstream. With action=restore, clear exclusions on successful sync. Both actions require the observed_at of the displayed snapshot.",
         "parameters": [
           {
             "name": "id",
@@ -81,10 +81,18 @@
             "schema": {
               "type": "string",
               "enum": [
+                "preview",
+                "save",
                 "remove",
                 "restore"
               ]
             }
+          },
+          {
+            "name": "restore",
+            "in": "query",
+            "description": "Include previously excluded IDs in a preview.",
+            "schema": { "type": "string", "enum": ["1"] }
           }
         ],
         "security": [
@@ -94,7 +102,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Last successful snapshot (null before first sync)",
+            "description": "Saved snapshot or uncommitted preview",
             "content": {
               "application/json": {
                 "schema": {
@@ -103,6 +111,7 @@
                     "snapshot"
                   ],
                   "properties": {
+                    "preview_id": { "type": "string" },
                     "snapshot": {
                       "anyOf": [
                         {
@@ -130,15 +139,14 @@
           }
         },
         "requestBody": {
-          "description": "Required for remove and restore. model_id is required for remove.",
+          "description": "For save supply preview_id, or observed_at and remove_ids for local edits. Legacy remove and restore require observed_at, remove also needs model_id.",
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "observed_at"
-                ],
                 "properties": {
+                  "preview_id": { "type": "string" },
+                  "remove_ids": { "type": "array", "items": { "type": "string" } },
                   "observed_at": {
                     "type": "string",
                     "format": "date-time"

@@ -4,7 +4,9 @@ import (
 	"codearts2api/internal/accounts"
 	"codearts2api/internal/catalog"
 	"codearts2api/internal/provider"
+	"codearts2api/internal/storage"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -28,6 +30,16 @@ func (s *Server) accountCatalogModels(ctx context.Context, a *accounts.Account) 
 	}
 	return adapter.Models(ctx, raw)
 }
+
+// A preview is private to the administrator session and the exact account and
+// snapshot generations used during discovery. Model metadata never comes from the browser.
+type modelPreview struct {
+	id, owner string
+	target    storage.ModelSyncTarget
+	snapshot  *accounts.ModelSnapshot
+	expires   time.Time
+}
+
 func (s *Server) handleAccountModels(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.Method != "GET" && r.Method != "POST" {
@@ -65,7 +77,15 @@ func (s *Server) handleAccountModels(w http.ResponseWriter, r *http.Request) {
 	defer release()
 	target, old := s.Store.ModelSyncTarget(id)
 	action := r.URL.Query().Get("action")
-	if action != "" {
+	if action == "save" {
+		s.saveModelDraft(w, r, id, target, old)
+		return
+	}
+	if action == "preview" {
+		if old != nil && r.URL.Query().Get("restore") == "1" {
+			old.Excluded = nil
+		}
+	} else if action != "" {
 		var input struct {
 			Model      string    `json:"model_id"`
 			ObservedAt time.Time `json:"observed_at"`
@@ -140,7 +160,57 @@ func (s *Server) handleAccountModels(w http.ResponseWriter, r *http.Request) {
 			snapshot.Published[m.ID] = m
 		}
 	}
+	if action == "preview" {
+		const ttl = 10 * time.Minute
+		draft := &modelPreview{id: rand.Text(), owner: loginBinding(r), target: target, snapshot: snapshot, expires: time.Now().Add(ttl)}
+		s.modelPreviews.Store(id, draft)
+		// Avoid retaining superseded snapshots in timer closures.
+		token := draft.id
+		time.AfterFunc(ttl, func() {
+			if value, ok := s.modelPreviews.Load(id); ok && value.(*modelPreview).id == token {
+				s.modelPreviews.CompareAndDelete(id, value)
+			}
+		})
+		writeJSON(w, 200, map[string]any{"snapshot": snapshot, "preview_id": draft.id})
+		return
+	}
 	writeModelSnapshot(w, snapshot, s.Store.SaveModelSnapshot(target, snapshot))
+}
+
+// Called under modelSyncLocks. Apply the whole edit in one storage transaction.
+func (s *Server) saveModelDraft(w http.ResponseWriter, r *http.Request, id string, target storage.ModelSyncTarget, old *accounts.ModelSnapshot) {
+	var input struct {
+		PreviewID  string    `json:"preview_id"`
+		ObservedAt time.Time `json:"observed_at"`
+		Remove     []string  `json:"remove_ids"`
+	}
+	if !decodeUserBodyLimit(w, r, &input, 256<<10) {
+		return
+	}
+	snapshot := old
+	if input.PreviewID != "" {
+		value, _ := s.modelPreviews.Load(id)
+		draft, _ := value.(*modelPreview)
+		if draft == nil || draft.id != input.PreviewID || draft.owner != loginBinding(r) || draft.target != target || !time.Now().Before(draft.expires) {
+			writeErr(w, 409, "预览已失效，请重新同步", "conflict")
+			return
+		}
+		snapshot = draft.snapshot.Clone()
+	} else if old == nil || len(input.Remove) == 0 || input.ObservedAt.IsZero() || !input.ObservedAt.Equal(old.List.ObservedAt) {
+		writeErr(w, 409, "目录已变化，请重新打开", "conflict")
+		return
+	}
+	for _, model := range input.Remove {
+		if model == "" || !removeSyncedModel(snapshot, model) {
+			writeErr(w, 400, "账号目录中没有该模型", "invalid_request_error")
+			return
+		}
+	}
+	err := s.Store.SaveModelSnapshot(target, snapshot)
+	if err == nil {
+		s.modelPreviews.Delete(id)
+	}
+	writeModelSnapshot(w, snapshot, err)
 }
 
 // Only withdraw the selected account's contribution. Other owners and the
