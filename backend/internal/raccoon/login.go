@@ -45,7 +45,12 @@ func (c *Client) pruneLoginsLocked(now time.Time) {
 	}
 }
 
-func (c *Client) BeginLogin(_ context.Context, scope string) (provider.Login, error) {
+func (c *Client) BeginLogin(ctx context.Context, scope string) (provider.Login, error) {
+	return c.BeginLoopbackLogin(ctx, scope, "")
+}
+
+// BeginLoopbackLogin uses only the redirect chosen by the local HTTP server.
+func (c *Client) BeginLoopbackLogin(_ context.Context, scope, redirect string) (provider.Login, error) {
 	if scope != "" && scope != "cn" {
 		return provider.Login{}, invalid("商汤小浣熊仅支持国内版（cn）")
 	}
@@ -62,6 +67,10 @@ func (c *Client) BeginLogin(_ context.Context, scope string) (provider.Login, er
 	q.Set("login_source", "desktop")
 	q.Set("appname", "办公小浣熊客户端")
 	q.Set("state", state)
+	if redirect != "" {
+		q.Set("desktop_callback", "loopback")
+		q.Set("redirect", redirect)
+	}
 	u.RawQuery = q.Encode()
 
 	c.loginMu.Lock()

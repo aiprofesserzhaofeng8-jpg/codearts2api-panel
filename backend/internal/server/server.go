@@ -135,6 +135,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/setup", serveConsole)
 	mux.HandleFunc("/admin/api/users", s.withAdminAuth(s.handleAdminUsers))
 	s.registerConsumerRoutes(mux)
+	mux.HandleFunc("/auth/callback", serveRaccoonCallback)
 	mux.HandleFunc("/auth/login", s.handleLogin)
 	mux.HandleFunc("/auth/logout", s.handleLogout)
 	mux.HandleFunc("/auth/session", s.handleSession)

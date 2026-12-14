@@ -1,4 +1,10 @@
 {
+  "请在当前浏览器完成授权。核验身份时可能绑定可信设备，确认保存后才会加入账号池。": "Authorize in this browser. Verification may bind a trusted device. The account is added only after you confirm.",
+  "完整回调地址（必填）": "Full callback URL (required)",
+  "手动授权需要完整回调，不能粘贴官网网页地址。自动返回请在本机用 127.0.0.1 直连面板。": "Paste the full callback, not the website URL. For automatic return, access the panel directly on 127.0.0.1.",
+  "请在同一浏览器打开授权链接，保留本页。授权后将自动显示账号预览。": "Open the link in this browser and keep this tab open. Your account preview will appear automatically.",
+  "请粘贴完整回调地址，官网授权链接不能用于检查。": "Paste the full callback URL. The authorization page URL cannot be used.",
+  "尚未收到回调，请在同一浏览器完成授权。": "Waiting for the callback. Authorize in this browser.",
   "刷新失败，显示的是 {time} 的值": "Refresh failed. As of {time}.",
   "缓存于 {minutes} 分钟前": "Cached {minutes} min ago",
   "刚刚缓存，正在复核": "Cached just now. Refreshing…",

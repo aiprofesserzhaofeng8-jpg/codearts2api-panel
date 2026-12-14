@@ -35,3 +35,11 @@ The full MIT license texts and copyright notices for both `rsfree/xhx2api` and `
 - Error messages returned to clients use fixed text plus business code only; raw upstream response bodies are never concatenated into client-facing errors, and content moderation is not inferred from free-text substrings.
 - Desktop header emulation and trusted device bind/heartbeat behavior and account risks are documented in [docs/RACCOON.md](../../../docs/RACCOON.md).
 - No proprietary client binaries or third-party private secrets are bundled.
+
+## Desktop loopback return (2026-12-14)
+
+The public [authorization page](https://xiaohuanxiong.com/authorize) recognizes
+`desktop_callback=loopback` and a `redirect` of
+`http://127.0.0.1:<port>/auth/callback` for a 64-character lowercase hex state.
+This is observed web behavior. The original desktop and manual callback paths remain available.
+No client code was copied. Local browser verification used a simulated provider.

@@ -351,9 +351,9 @@ export function selectProvider(name) {
     domState.$("#mobileclawExportHelper").classList.toggle("hidden", name !== "mobileclaw");
     domState.$("#providerTraeDevice").classList.toggle("hidden", name !== "trae");
     domState.$("#providerTeleAgentHelper").classList.toggle("hidden", name !== "teleagent");
-    domState.$("#providerBrowserSteps").textContent = name === "awsquick" ? tr("在面板所在电脑的浏览器打开 AWS Quick 授权链接。完成后点击检查授权，再确认保存。") : name === "mobileclaw" ? tr("生成二维码或复制登录链接 → 使用手机蜂窝网络确认 → 自动显示账号预览 → 确认保存。无需粘贴回调地址。") : name === "teleagent" ? tr("点击浏览器登录 → 完成官方认证 → 自动显示账号预览 → 确认保存。") : tr("在官方页面完成登录，返回这里检查账号信息。");
+    domState.$("#providerBrowserSteps").textContent = name === "raccoon" ? tr("请在当前浏览器完成授权。核验身份时可能绑定可信设备，确认保存后才会加入账号池。") : name === "awsquick" ? tr("在面板所在电脑的浏览器打开 AWS Quick 授权链接。完成后点击检查授权，再确认保存。") : name === "mobileclaw" ? tr("生成二维码或复制登录链接 → 使用手机蜂窝网络确认 → 自动显示账号预览 → 确认保存。无需粘贴回调地址。") : name === "teleagent" ? tr("点击浏览器登录 → 完成官方认证 → 自动显示账号预览 → 确认保存。") : tr("在官方页面完成登录，返回这里检查账号信息。");
     domState.$("#providerLoginCallback").type = ["trae", "teleagent", "officeace", "raccoon"].includes(name) ? "password" : "text";
-    domState.$("#providerLoginCallback").parentElement.classList.toggle("hidden", ["qoder", "kiro", "teleagent", "mobileclaw", "awsquick"].includes(name));
+    domState.$("#providerLoginCallback").parentElement.classList.toggle("hidden", ["qoder", "kiro", "teleagent", "mobileclaw", "awsquick", "raccoon"].includes(name));
     domState.$("#providerLoginURL").parentElement.classList.toggle("hidden", name === "teleagent");
     domState.$("#providerLoginStart").textContent = name === "teleagent" ? tr("浏览器登录") : tr("生成登录链接");
     domState.$("#providerLoginCopy").classList.toggle("hidden", name === "teleagent");
@@ -397,8 +397,8 @@ claude: "支持 access_token、account_uuid、expires_at 和可选 refresh_token
         qoder: "Qoder 凭据需包含 access_token、uid、expires_at、machine_id 和 scope（cn / global）。导入前会向上游核对身份。"
     };
     domState.$("#providerImportHint").textContent = tr(name === "vertex" ? "服务账号 JSON：service_account 内粘贴 Google 服务账号，location 指定区域，model_ids 填写已授权 Gemini 型号。校验会发送一次短推理请求，可能产生费用。" : name === "bedrock" ? "AWS 凭据 JSON：aws_access_key_id、aws_secret_access_key、aws_region；临时凭据另需 aws_session_token 和 expires_at。可用 model_ids 指定已授权 Claude 型号。校验会发送一次短推理请求，可能产生费用。" : name === "typesafe" ? "TypeSafe 使用独立的 /v1/systemone 决策接口，不是聊天模型。使用 API Key 校验模型访问，不发送付费决策请求。" : name === "cline" ? "使用 Cline API Key；账号校验不发送推理请求。按量、ClinePass 和免费模型分别计量，登录成功不代表所有模型有权限。" : name === "commandcode" ? "需要支持外部 API 的 Command Code 套餐或 Provider 按量账号；Go 套餐不适用。校验会发送一次短推理请求，可能消耗额度。" : name === "opencode" ? "Zen 按量与 Go 订阅分别导入。校验会发送一次短推理请求，可能消耗额度；公开目录不代表密钥有效。" : name === "gemini" ? "导入使用 AI Studio API Key；浏览器授权使用 Gemini CLI / Code Assist，两个通道独立。" : apiOnly ? "使用所选模式对应的 API Key。Kimi、Zhipu 个人版及 MiniMax 支持套餐选项；目录不可用时，导入校验会发送一次短请求，可能消耗额度。" : hints[name]);
-    document.querySelector('label[for="providerLoginCallback"]').textContent = ["chatgpt", "claude", "gemini", "antigravity", "grok"].includes(name) ? tr("回调地址或授权码（必填）") : tr("回调地址（可选）");
-    domState.$("#providerLoginCallback").placeholder = name === "grok" ? tr("粘贴完整 http://127.0.0.1:56121/callback?code=…&state=… 地址") : name === "antigravity" ? tr("粘贴完整 http://localhost:8085/callback?code=…&state=… 地址") : name === "gemini" ? tr("粘贴完整 codeassist.google.com/authcode 回调地址（含 code 和 state）") : name === "chatgpt" ? tr("粘贴完整 http://localhost:1455/auth/callback?code=…&state=… 地址") : name === "claude" ? tr("粘贴 code#state 或完整 Claude OAuth 回调地址") : name === "trae" ? tr("粘贴 127.0.0.1:18080/authorize?... 完整回调地址（含 loginTraceID）") : tr("完成授权后可直接检查，也可粘贴带 state 的回调地址");
+    document.querySelector('label[for="providerLoginCallback"]').textContent = name === "raccoon" ? tr("完整回调地址（必填）") : ["chatgpt", "claude", "gemini", "antigravity", "grok"].includes(name) ? tr("回调地址或授权码（必填）") : tr("回调地址（可选）");
+    domState.$("#providerLoginCallback").placeholder = name === "raccoon" ? "office-raccoon://auth/callback?code=…&state=…" : name === "grok" ? tr("粘贴完整 http://127.0.0.1:56121/callback?code=…&state=… 地址") : name === "antigravity" ? tr("粘贴完整 http://localhost:8085/callback?code=…&state=… 地址") : name === "gemini" ? tr("粘贴完整 codeassist.google.com/authcode 回调地址（含 code 和 state）") : name === "chatgpt" ? tr("粘贴完整 http://localhost:1455/auth/callback?code=…&state=… 地址") : name === "claude" ? tr("粘贴 code#state 或完整 Claude OAuth 回调地址") : name === "trae" ? tr("粘贴 127.0.0.1:18080/authorize?... 完整回调地址（含 loginTraceID）") : tr("完成授权后可直接检查，也可粘贴带 state 的回调地址");
 }
 
 export function openProvider(name) { if (!sessionState.adminAuthenticated) {
@@ -412,7 +412,34 @@ export function openProvider(name) { if (!sessionState.adminAuthenticated) {
 export function providerError(e) { const message = e.message || String(e);
     domState.$("#providerLoginError").textContent = message + (["gemini", "antigravity"].includes(providersState.activeProvider) && /client|配置|configured/i.test(message) ? ' ' + tr('请管理员在部署环境中配置对应 OAuth Client ID 和 Client Secret 后重试。') : ''); }
 
-export function resetProviderLogin() { stopMobileClawQR(); clearTeleagentTask(); providersState.providerSession = ""; providersState.providerPreviewID = ""; domState.$("#providerLoginURL").value = ""; domState.$("#providerLoginCallback").value = ""; domState.$("#providerPreview").classList.add("hidden"); domState.$("#providerLoginOpen").classList.add("hidden"); domState.$("#providerLoginOpen").removeAttribute("href"); domState.$("#providerLoginCopy").disabled = true; domState.$("#providerLoginCheck").disabled = true; domState.$("#providerScope").disabled = false; setDeviceInputsLocked(false); domState.$("#providerLoginStatus").textContent = ""; domState.$("#providerLoginError").textContent = ""; domState.$("#providerReplace").checked = false; }
+let raccoonChannel;
+function stopRaccoonReturn() {
+    raccoonChannel?.close();
+    raccoonChannel = null;
+}
+function setupRaccoonReturn(d) {
+    const field = domState.$("#providerLoginCallback");
+    field.parentElement.classList.toggle("hidden", !!d.notification);
+    const status = domState.$("#providerLoginStatus");
+    if (!d.notification) {
+        status.textContent = tr("手动授权需要完整回调，不能粘贴官网网页地址。自动返回请在本机用 127.0.0.1 直连面板。");
+        return;
+    }
+    status.textContent = tr("请在同一浏览器打开授权链接，保留本页。授权后将自动显示账号预览。");
+    if (typeof BroadcastChannel !== "function") return;
+    const channel = new BroadcastChannel("raccoon-" + d.notification);
+    raccoonChannel = channel;
+    channel.onmessage = event => {
+        if (event.data !== "ready" || raccoonChannel !== channel || d.session_id !== providersState.providerSession) return;
+        stopRaccoonReturn();
+        if (!providersState.providerPreviewID) domState.$("#providerLoginCheck").click();
+    };
+}
+function showRaccoonPreview(ready) {
+    domState.$("#providerLoginURL").parentElement.classList.toggle("hidden", ready);
+    domState.$("#providerLoginCheck").classList.toggle("hidden", ready);
+}
+export function resetProviderLogin() { if (providersState.activeProvider === "raccoon") showRaccoonPreview(false); stopRaccoonReturn(); stopMobileClawQR(); clearTeleagentTask(); providersState.providerSession = ""; providersState.providerPreviewID = ""; domState.$("#providerLoginURL").value = ""; domState.$("#providerLoginCallback").value = ""; domState.$("#providerPreview").classList.add("hidden"); domState.$("#providerLoginOpen").classList.add("hidden"); domState.$("#providerLoginOpen").removeAttribute("href"); domState.$("#providerLoginCopy").disabled = true; domState.$("#providerLoginCheck").disabled = true; domState.$("#providerScope").disabled = false; setDeviceInputsLocked(false); domState.$("#providerLoginStatus").textContent = ""; domState.$("#providerLoginError").textContent = ""; domState.$("#providerReplace").checked = false; }
 
 function clearTeleagentTask() {
     stopTeleagentConnector();
@@ -456,11 +483,21 @@ function stopTeleagentConnector() {
 
 function showProviderPreview(d) {
     if (!d.ready) { domState.$("#providerLoginStatus").textContent = d.message || tr("尚未完成授权"); return; }
+    if (providersState.activeProvider === "raccoon") {
+        stopRaccoonReturn();
+        showRaccoonPreview(true);
+        domState.$("#providerLoginURL").value = "";
+        domState.$("#providerLoginOpen").removeAttribute("href");
+        domState.$("#providerLoginOpen").classList.add("hidden");
+        domState.$("#providerLoginCopy").disabled = true;
+        domState.$("#providerLoginCallback").parentElement.classList.add("hidden");
+    }
     providersState.providerPreviewID = d.preview_id;
     domState.$("#providerPreviewText").textContent = (d.name || providerLabel() + tr(" 账号")) + " · " + d.uid + " · " + (["kiro", "gemini", "grok", "opencode"].includes(providersState.activeProvider) ? d.scope : d.scope === "global" ? tr("国际版") : tr("国内版")) + (d.existing ? tr(" · 已存在，保存将更新凭据") : tr(" · 新账号"));
     domState.$("#providerPreview").classList.remove("hidden");
     domState.$("#providerLoginStatus").textContent = tr("账号已验证，点击确认保存才会加入账号池。");
     domState.$("#providerLoginCallback").value = "";
+    if (providersState.activeProvider === "raccoon") domState.$("#providerPreview").scrollIntoView({block: "nearest"});
 }
 
 async function automaticTeleagentLogin(task, session) {
@@ -514,7 +551,7 @@ async function pollMobileClawQR() {
 }
 
 export function mountProviders() {
-cleanup(function () { stopMobileClawQR(); stopTeleagentConnector(); providersState.teleagentTask = null; });
+cleanup(function () { stopRaccoonReturn(); stopMobileClawQR(); stopTeleagentConnector(); providersState.teleagentTask = null; });
 on("#addAccount", openAccountCreate);
 document.querySelectorAll('[data-account-platform]').forEach(button => listen(button, 'click', () => { if (button.dataset.accountPlatform !== providersState.accountCreateBrand) return switchChoice(button.dataset.accountPlatform, accountTypes(button.dataset.accountPlatform)[0].id, providersState.accountCreateMethod); }));
 listen(domState.$('#accountTypes'), 'click', e => { const button = e.target.closest('[data-account-type]'); if (button) { switchChoice(providersState.accountCreateBrand, button.dataset.accountType, providersState.accountCreateMethod); if (!pendingSwitch) domState.$('#accountTypes [aria-checked="true"]')?.focus(); } });
@@ -598,9 +635,11 @@ function startProviderAuthorization(automatic = true) {
             if (!/^[0-9]{8,32}$/.test(options.device_id))
                 throw new Error(tr("设备标识应为官方客户端的 8 至 32 位数字设备号"));
         }
+        if (options.provider === "raccoon") options.loopback = true;
         var previous = providersState.providerSession ? providerCall("cancel") : Promise.resolve();
         return previous.then(function () { resetProviderLogin(); return providerCall("start", options); }).then(function (d) { if (!trustedProviderURL(d.url))
-            throw new Error(tr("授权链接不在所选上游官方域名范围")); providersState.providerSession = d.session_id; if (providersState.activeProvider === "mobileclaw") startMobileClawQR(d); domState.$("#providerLoginURL").value = d.url; domState.$("#providerLoginOpen").href = d.url; domState.$("#providerLoginOpen").classList.toggle("hidden", providersState.activeProvider === "teleagent"); if (providersState.activeProvider === "teleagent") setTeleagentTask(d); domState.$("#providerScope").disabled = true; setDeviceInputsLocked(true); domState.$("#providerLoginCopy").disabled = false; domState.$("#providerLoginCheck").disabled = false; domState.$("#providerLoginStatus").textContent = providersState.activeProvider === "mobileclaw" ? tr("请用手机扫码或打开登录链接，关闭 Wi-Fi 后确认授权。面板会自动检查，核对账号后再保存。") : providersState.activeProvider === "teleagent" ? tr("请下载助手和本次任务，在自己的电脑完成官方登录，再选择结果文件并检查；不要直接在普通浏览器打开授权链接。") : providersState.activeProvider === "trae" ? tr("请在另一浏览器完成 Trae 授权，跳转到 127.0.0.1:18080 后复制完整地址并粘贴。该地址无人监听时会显示连接失败，但地址中的授权信息仍可提交；检查后再确认保存。") : ["gemini", "antigravity"].includes(providersState.activeProvider) ? tr("完成 Google 授权后粘贴包含 code 和 state 的完整回调地址，检查项目与账号后再保存。") : providersState.activeProvider === "chatgpt" ? tr("授权后复制完整 localhost:1455/auth/callback 地址并粘贴。若页面显示连接失败，仍可复制地址栏中的回调地址；检查预览后再保存。") : providersState.activeProvider === "claude" ? tr("授权后粘贴 code#state 或完整 Claude OAuth 回调地址，检查预览后再保存。") : tr("链接已生成。请复制到另一浏览器完成授权，再点击检查。"); if (providersState.activeProvider === "teleagent" && automatic) setTimeout(function () { if (providersState.providerSession === d.session_id) automaticTeleagentLogin(providersState.teleagentTask, d.session_id); }, 0); });
+            throw new Error(tr("授权链接不在所选上游官方域名范围")); providersState.providerSession = d.session_id; if (providersState.activeProvider === "mobileclaw") startMobileClawQR(d); domState.$("#providerLoginURL").value = d.url; domState.$("#providerLoginOpen").href = d.url; domState.$("#providerLoginOpen").classList.toggle("hidden", providersState.activeProvider === "teleagent"); if (providersState.activeProvider === "teleagent") setTeleagentTask(d); domState.$("#providerScope").disabled = true; setDeviceInputsLocked(true); domState.$("#providerLoginCopy").disabled = false; domState.$("#providerLoginCheck").disabled = false; domState.$("#providerLoginStatus").textContent = providersState.activeProvider === "mobileclaw" ? tr("请用手机扫码或打开登录链接，关闭 Wi-Fi 后确认授权。面板会自动检查，核对账号后再保存。") : providersState.activeProvider === "teleagent" ? tr("请下载助手和本次任务，在自己的电脑完成官方登录，再选择结果文件并检查；不要直接在普通浏览器打开授权链接。") : providersState.activeProvider === "trae" ? tr("请在另一浏览器完成 Trae 授权，跳转到 127.0.0.1:18080 后复制完整地址并粘贴。该地址无人监听时会显示连接失败，但地址中的授权信息仍可提交；检查后再确认保存。") : ["gemini", "antigravity"].includes(providersState.activeProvider) ? tr("完成 Google 授权后粘贴包含 code 和 state 的完整回调地址，检查项目与账号后再保存。") : providersState.activeProvider === "chatgpt" ? tr("授权后复制完整 localhost:1455/auth/callback 地址并粘贴。若页面显示连接失败，仍可复制地址栏中的回调地址；检查预览后再保存。") : providersState.activeProvider === "claude" ? tr("授权后粘贴 code#state 或完整 Claude OAuth 回调地址，检查预览后再保存。") : tr("链接已生成。请复制到另一浏览器完成授权，再点击检查。"); if (providersState.activeProvider === "raccoon") setupRaccoonReturn(d);
+        if (providersState.activeProvider === "teleagent" && automatic) setTimeout(function () { if (providersState.providerSession === d.session_id) automaticTeleagentLogin(providersState.teleagentTask, d.session_id); }, 0); });
     });
 }
 on("#providerLoginStart", function () { return startProviderAuthorization(true); });
@@ -637,7 +676,18 @@ listen(domState.$("#teleagentResultFile"), "change", function () {
 on("#providerLoginCopy", function () { return copyText(domState.$("#providerLoginURL").value, providerLabel() + tr(" 授权链接已复制")); });
 on("#providerLoginCheck", function () { if (providersState.activeProvider === "mobileclaw") return pollMobileClawQR(); return providerJob(function () {
     providersState.providerPreviewID = ""; domState.$("#providerPreview").classList.add("hidden");
-    return providerCall("check", { input: domState.$("#providerLoginCallback").value.trim() }).then(showProviderPreview);
+    const field = domState.$("#providerLoginCallback");
+    const input = field.value.trim();
+    const local = field.parentElement.classList.contains("hidden");
+    if (providersState.activeProvider === "raccoon" && !local && (!input || /^https:/i.test(input)))
+        throw new Error(tr("请粘贴完整回调地址，官网授权链接不能用于检查。"));
+    const session = providersState.providerSession;
+    return providerCall("check", { input: local && providersState.activeProvider === "raccoon" ? "" : input }).then(d => {
+        if (session !== providersState.providerSession) return;
+        if (!d.ready && providersState.activeProvider === "raccoon" && local)
+            d.message = tr("尚未收到回调，请在同一浏览器完成授权。");
+        showProviderPreview(d);
+    });
 }); });
 on("#providerLoginComplete", function () { return providerJob(function () { return providerCall("complete", { preview_id: providersState.providerPreviewID, replace_existing: domState.$("#providerReplace").checked, name: domState.$("#providerAccountName").value.trim() }).then(refreshAfterProviderSave); }); });
 listen(domState.$("#geminiImportMode"), "change", function () {

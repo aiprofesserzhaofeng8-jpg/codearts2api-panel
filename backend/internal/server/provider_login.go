@@ -42,6 +42,7 @@ func (s *Server) handleProviderLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		Action    string `json:"action"`
+		Loopback  bool   `json:"loopback"`
 		Provider  string `json:"provider"`
 		Scope     string `json:"scope"`
 		SessionID string `json:"session_id"`
@@ -56,7 +57,12 @@ func (s *Server) handleProviderLogin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "登录参数无效", "invalid_request_error")
 		return
 	}
+	local := raccoonReturnURL(r)
+	if body.Action == "start" && !body.Loopback {
+		local = ""
+	}
 	result, err := s.ProviderLogins.Apply(r.Context(), accounts.ProviderLoginRequest{
+		LocalCallback: local, AdminBinding: loginBinding(r),
 		Action: body.Action, Provider: body.Provider, Scope: body.Scope, SessionID: body.SessionID,
 		Input: body.Input, Preview: body.Preview, Replace: body.Replace, Name: body.Name,
 		MachineID: body.MachineID, DeviceID: body.DeviceID,
@@ -68,6 +74,9 @@ func (s *Server) handleProviderLogin(w http.ResponseWriter, r *http.Request) {
 	switch result.State {
 	case accounts.LoginStarted:
 		body := map[string]any{"session_id": result.SessionID, "url": result.URL, "provider": result.Provider, "scope": result.Scope, "expires_at": result.ExpiresAt}
+		if result.Notification != "" {
+			body["notification"] = result.Notification
+		}
 		if result.QRCode != "" {
 			body["qr_code"] = result.QRCode
 		}
@@ -76,6 +85,10 @@ func (s *Server) handleProviderLogin(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, 200, body)
 	case accounts.LoginPending:
+		if result.Notification != "" {
+			writeJSON(w, 200, map[string]any{"notification": result.Notification})
+			return
+		}
 		writeJSON(w, 200, map[string]any{"ready": false, "message": "尚未完成授权；Trae 请在浏览器授权后粘贴完整回调地址，OfficeAce 可直接检查或粘贴完整回调地址，商汤小浣熊请粘贴回调地址，WorkBuddy / Qoder / Kiro 可直接检查"})
 	case accounts.LoginPreview:
 		writeJSON(w, 200, map[string]any{"ready": true, "provider": result.Provider, "scope": result.Scope, "name": result.Identity.Name, "uid": codearts.Mask(result.Identity.ID), "expires_at": result.Identity.ExpiresAt, "has_refresh": result.Identity.HasRefresh, "preview_id": result.PreviewID, "existing": result.Existing})

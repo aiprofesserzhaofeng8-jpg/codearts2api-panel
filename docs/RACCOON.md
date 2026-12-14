@@ -4,8 +4,9 @@
 
 ## 接入方式
 
-1. **浏览器授权登录**：面板生成 `xiaohuanxiong.com/code/authorize` 链接，在浏览器完成授权后将 `office-raccoon://auth/callback?code=...&state=...` 完整地址粘贴回面板完成单次换码。
-2. **凭据 JSON 导入**：支持导入包含 `access_token` / `refresh_token`（兼容 `access` / `refresh` 字段名）的 JSON 凭据。
+1. **本机自动返回**。面板以 HTTP 监听 127.0.0.1 的 1024–65535 端口并从该地址直接访问时，选择「浏览器授权」，生成链接后在同一浏览器配置文件中打开。保留面板标签页，官网确认后返回原页核对账号。若通知未到，点击「检查授权信息」。会话最长 10 分钟。重新生成链接后旧链接失效。核验可能触发可信设备绑定，保存前请核对预览。
+2. **手动授权**。域名、localhost、代理、远程访问及旧客户端保留原流程。官网 HTTPS 页面地址无法代替回调。面板生成 `xiaohuanxiong.com/code/authorize` 链接，在浏览器完成授权后将 `office-raccoon://auth/callback?code=...&state=...` 完整地址粘贴回面板完成单次换码。
+3. **凭据 JSON 导入**：支持导入包含 `access_token` / `refresh_token`（兼容 `access` / `refresh` 字段名）的 JSON 凭据。
 
 ## 协议与能力声明边界
 

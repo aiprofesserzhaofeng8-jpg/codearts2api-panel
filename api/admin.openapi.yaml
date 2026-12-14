@@ -157,6 +157,19 @@
         ]
       }
     },
+    "/auth/callback": {
+      "get": {
+        "operationId": "get__auth_callback",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Local Raccoon return page only. Submission requires a same-origin administrator POST.",
+            "content": { "text/html": { "schema": { "type": "string" } } }
+          },
+          "404": { "description": "Unavailable outside a direct IPv4 loopback connection." }
+        }
+      }
+    },
     "/admin/api/provider-login": {
       "post": {
         "operationId": "post__admin_api_provider_login",
@@ -168,6 +181,10 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "notification": {
+                      "type": "string",
+                      "description": "Non-authorizing channel identifier for local Raccoon start and callback."
+                    },
                     "helper_challenge": {
                       "type": "string",
                       "description": "Optional TeleAgent local helper task binding. Not a public callback credential or an account save authorization."
@@ -199,7 +216,11 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "properties": {},
+                "properties": {
+                  "action": { "type": "string", "description": "start, callback (stage only), check, complete or cancel" },
+                  "loopback": { "type": "boolean", "description": "Request local Raccoon return on start. The server determines the exact address." },
+                  "input": { "type": "string", "description": "Manual input on check or exact return URL on callback." }
+                },
                 "additionalProperties": true
               }
             }

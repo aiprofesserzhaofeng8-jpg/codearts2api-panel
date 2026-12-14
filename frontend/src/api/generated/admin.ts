@@ -38,6 +38,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get__auth_callback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/api/provider-login": {
         parameters: {
             query?: never;
@@ -2655,6 +2671,33 @@ export interface operations {
             };
         };
     };
+    get__auth_callback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Local Raccoon return page only. Submission requires a same-origin administrator POST. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Unavailable outside a direct IPv4 loopback connection. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     post__admin_api_provider_login: {
         parameters: {
             query?: never;
@@ -2665,6 +2708,13 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description start, callback (stage only), check, complete or cancel */
+                    action?: string;
+                    /** @description Request local Raccoon return on start. The server determines the exact address. */
+                    loopback?: boolean;
+                    /** @description Manual input on check or exact return URL on callback. */
+                    input?: string;
+                } & {
                     [key: string]: unknown;
                 };
             };
@@ -2677,6 +2727,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description Non-authorizing channel identifier for local Raccoon start and callback. */
+                        notification?: string;
                         /** @description Optional TeleAgent local helper task binding. Not a public callback credential or an account save authorization. */
                         helper_challenge?: string;
                         /** @description Optional provider-issued PNG data URL for QR login; expires_at is the QR deadline. */

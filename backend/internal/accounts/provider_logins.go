@@ -29,6 +29,8 @@ type LoginAdapters interface {
 }
 
 type ProviderLoginRequest struct {
+	// Populated only by the HTTP boundary, never read from JSON.
+	LocalCallback, AdminBinding                              string
 	Action, Provider, Scope, SessionID, Input, Preview, Name string
 	MachineID, DeviceID                                      string
 	Replace                                                  bool
@@ -53,6 +55,7 @@ const (
 // ProviderLoginResult contains display data only, never credentials or callback
 // input. The HTTP boundary owns wire names and identity masking.
 type ProviderLoginResult struct {
+	Notification                    string
 	State                           LoginState
 	SessionID, URL, Provider, Scope string
 	PreviewID, AccountID            string
@@ -86,13 +89,14 @@ func loginFailure(kind LoginErrorKind, message string) (ProviderLoginResult, err
 }
 
 type providerLoginFlow struct {
-	mu                          sync.Mutex
-	provider, scope, state, url string
-	created                     time.Time
-	credentials                 json.RawMessage
-	identity                    provider.Identity
-	saved, callbackDigest       string
-	canceled                    bool
+	localCallback, adminBinding, pendingInput string
+	mu                                        sync.Mutex
+	provider, scope, state, url               string
+	created                                   time.Time
+	credentials                               json.RawMessage
+	identity                                  provider.Identity
+	saved, callbackDigest                     string
+	canceled                                  bool
 }
 
 // ProviderLogins owns staged authorization, preview confirmation and verified
@@ -127,6 +131,25 @@ func (s *ProviderLogins) Apply(ctx context.Context, body ProviderLoginRequest, a
 		return s.start(ctx, body, adapters)
 	}
 	s.mu.Lock()
+	if body.Action == "callback" {
+		if body.LocalCallback == "" || body.AdminBinding == "" || body.Provider != "raccoon" {
+			s.mu.Unlock()
+			return loginFailure(LoginInvalid, "请在本机面板重新授权")
+		}
+		state, err := localCallbackState(body.Input, body.LocalCallback)
+		if err != nil {
+			s.mu.Unlock()
+			return loginFailure(LoginInvalid, "回调格式不正确，请重新授权")
+		}
+		// Bounded by the existing 128 flows. State is published under s.mu.
+		body.SessionID = ""
+		for id, candidate := range s.flows {
+			if candidate.localCallback == body.LocalCallback && candidate.adminBinding == body.AdminBinding && candidate.state == state {
+				body.SessionID = id
+				break
+			}
+		}
+	}
 	f := s.flows[body.SessionID]
 	s.mu.Unlock()
 	if f == nil {
@@ -134,7 +157,11 @@ func (s *ProviderLogins) Apply(ctx context.Context, body ProviderLoginRequest, a
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.localCallback != "" && (body.AdminBinding != f.adminBinding || body.LocalCallback != f.localCallback) {
+		return loginFailure(LoginInvalid, "请使用发起授权的本机管理会话")
+	}
 	if body.Action == "cancel" {
+		f.pendingInput = ""
 		f.canceled = true
 		releaseProviderLogin(adapters, f)
 		f.credentials = nil
@@ -144,7 +171,23 @@ func (s *ProviderLogins) Apply(ctx context.Context, body ProviderLoginRequest, a
 		return loginFailure(LoginExpired, "授权已取消或过期，请重新获取链接")
 	}
 	switch body.Action {
+	case "callback":
+		if f.localCallback == "" || f.saved != "" || (f.callbackDigest != "" && f.callbackDigest != fingerprintCredentials([]byte(body.Input))) {
+			return loginFailure(LoginConflict, "本次授权已处理，请返回面板")
+		}
+		if f.callbackDigest == "" {
+			f.pendingInput = body.Input
+			f.callbackDigest = fingerprintCredentials([]byte(body.Input))
+		}
+		return ProviderLoginResult{State: LoginPending, Notification: fingerprintCredentials([]byte(body.SessionID))}, nil
 	case "check":
+		if f.localCallback != "" {
+			if body.Input != "" {
+				return loginFailure(LoginInvalid, "请在原浏览器完成自动回调")
+			}
+			body.Input = f.pendingInput
+			f.pendingInput = ""
+		}
 		return s.check(ctx, body, adapters, f)
 	case "complete":
 		return s.complete(body, adapters, f)
@@ -166,7 +209,14 @@ func (s *ProviderLogins) start(ctx context.Context, body ProviderLoginRequest, a
 		body.Scope = "cn"
 	}
 	f := &providerLoginFlow{provider: body.Provider, scope: body.Scope, created: time.Now()}
+	if body.Provider == "raccoon" && body.LocalCallback != "" && body.AdminBinding != "" {
+		f.localCallback = body.LocalCallback
+		f.adminBinding = body.AdminBinding
+	}
 	id := s.randomID(16)
+	// Lock before publishing this new flow. No existing flow is locked under s.mu.
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	s.mu.Lock()
 	if s.flows == nil {
 		s.flows = map[string]*providerLoginFlow{}
@@ -182,13 +232,19 @@ func (s *ProviderLogins) start(ctx context.Context, body ProviderLoginRequest, a
 		return loginFailure(LoginCapacity, "未完成的授权过多，请稍后再试")
 	}
 	s.flows[id] = f
-	f.mu.Lock()
 	s.mu.Unlock()
-	defer f.mu.Unlock()
 	var upstream provider.Login
 	var err error
 	kind := LoginUpstream
-	if deviceLogin, ok := adapter.(provider.DeviceBrowserLogin); ok {
+	if f.localCallback != "" {
+		local, ok := adapter.(interface {
+			BeginLoopbackLogin(context.Context, string, string) (provider.Login, error)
+		})
+		if !ok {
+			return loginFailure(LoginInvalid, "该上游不支持本机授权")
+		}
+		upstream, err = local.BeginLoopbackLogin(ctx, body.Scope, f.localCallback)
+	} else if deviceLogin, ok := adapter.(provider.DeviceBrowserLogin); ok {
 		upstream, err = deviceLogin.BeginLoginWithDevice(ctx, body.Scope, body.MachineID, body.DeviceID)
 		kind = LoginInvalid
 	} else {
@@ -198,13 +254,19 @@ func (s *ProviderLogins) start(ctx context.Context, body ProviderLoginRequest, a
 		f.canceled = true
 		return loginFailure(kind, err.Error())
 	}
+	s.mu.Lock()
 	f.state = upstream.State
+	s.mu.Unlock()
 	f.url = upstream.URL
 	expires := f.created.Add(10 * time.Minute).Unix()
 	if upstream.ExpiresAt > 0 && upstream.ExpiresAt < expires {
 		expires = upstream.ExpiresAt
 	}
-	return ProviderLoginResult{State: LoginStarted, QRCode: upstream.QRCode, SessionID: id, URL: f.url, Provider: f.provider, Scope: f.scope, HelperChallenge: upstream.HelperChallenge, ExpiresAt: expires}, nil
+	notification := ""
+	if f.localCallback != "" {
+		notification = fingerprintCredentials([]byte(id))
+	}
+	return ProviderLoginResult{State: LoginStarted, Notification: notification, QRCode: upstream.QRCode, SessionID: id, URL: f.url, Provider: f.provider, Scope: f.scope, HelperChallenge: upstream.HelperChallenge, ExpiresAt: expires}, nil
 }
 
 // The caller holds f.mu throughout check/complete, including native exchange
@@ -331,4 +393,14 @@ func (s *ProviderLogins) Import(ctx context.Context, body ProviderImportRequest,
 		return "", &LoginError{Kind: LoginConflict, Message: "保存失败：" + err.Error()}
 	}
 	return a.ID, nil
+}
+
+// Only the dedicated callback page can supply input for an automatic flow.
+func localCallbackState(input, expected string) (string, error) {
+	base, raw, ok := strings.Cut(input, "?")
+	q, err := url.ParseQuery(raw)
+	if len(input) > 2048 || !ok || base != expected || strings.Contains(raw, "#") || err != nil || len(q) != 2 || len(q["code"]) != 1 || len(q["state"]) != 1 || strings.TrimSpace(q.Get("code")) == "" || len(q.Get("code")) > 512 || len(q.Get("state")) != 64 {
+		return "", errors.New("invalid loopback callback")
+	}
+	return q.Get("state"), nil
 }
