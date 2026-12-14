@@ -2020,6 +2020,121 @@
         ]
       }
     },
+    "/admin/claim-window": {
+      "get": {
+        "operationId": "get__admin_claim_window",
+        "description": "Trusted popup for a single verification queue.",
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Local relay page with a separate sandboxed challenge.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/api/claim/verify": {
+      "post": {
+        "operationId": "post__admin_api_claim_verify",
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "description": "Prepare a single Raccoon challenge, or submit the user verification once. No automatic replay.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "action"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "prepare",
+                      "submit"
+                    ]
+                  },
+                  "session_id": {
+                    "type": "string",
+                    "description": "Required for submit only"
+                  },
+                  "proof": {
+                    "type": "string",
+                    "maxLength": 32768,
+                    "writeOnly": true,
+                    "description": "Required for submit only"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Check state before counting a claim.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "state"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "ready",
+                        "claimed",
+                        "already_claimed",
+                        "unavailable",
+                        "expired",
+                        "verification_failed",
+                        "reauth_required",
+                        "failed",
+                        "save_failed"
+                      ]
+                    },
+                    "session_id": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid verification request"
+          }
+        }
+      }
+    },
     "/admin/api/claim/job": {
       "get": {
         "operationId": "get__admin_api_claim_job",

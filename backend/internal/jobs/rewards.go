@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 )
 
@@ -31,6 +32,7 @@ type RewardOperations struct {
 type Rewards struct {
 	store            RewardStore
 	locks            accounts.OperationLocks
+	interactive      sync.Map // account ID -> *dailyTicket, serialized by the existing account lock
 	invalidateCredit func(string)
 	logf             func(string, ...any)
 }

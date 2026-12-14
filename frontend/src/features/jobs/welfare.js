@@ -1,3 +1,4 @@
+import { verifyRewards, closeVerification } from './verify';
 import { t as tr } from '../../i18n';
 import { copyText } from '../../shared/dom';
 import { cell, emptyRow, on, pill, row } from '../../components/controls';
@@ -184,7 +185,7 @@ function welfareAccountID() {
 
 export function rewardMessage(state, fallback) {
     switch (state) {
-    case 'verification_required': return tr('请在小浣熊官方客户端的「设置 → 资源用量」验证并领取，再回到这里刷新领取状态。');
+    case 'verification_required': return tr('点击「验证领取」完成人机验证。也可在官方客户端领取后刷新状态。');
     case 'reauth_required': return tr('登录已失效，请重新授权小浣熊账号。');
     case 'unavailable': return tr('小浣熊暂未开放领取或无法确认领取资格。');
     case 'already_claimed': return tr('今日积分已领取。');
@@ -200,6 +201,7 @@ export async function syncRaccoonReward(r) {
     if (welfareAccountID() === r.id && Array.isArray(r.campaigns)) {
         renderWelfare(r.campaigns);
         domState.$('#welfareHint').textContent = rewardMessage(r.daily_status, r.message);
+        domState.$('#verifyWelfare').hidden = r.daily_status !== 'verification_required';
         welfareState.checkOnly = r.daily_status !== 'claimable';
         domState.$('#claimWelfareNow').textContent = welfareState.checkOnly ? tr('刷新领取状态') : tr('领取可领奖励');
     }
@@ -218,6 +220,7 @@ export async function loadWelfare() {
     const button = domState.$('#claimWelfareNow');
     const hint = domState.$('#welfareHint');
     button.disabled = true;
+    domState.$('#verifyWelfare').hidden = true;
     hint.textContent = tr('加载中…');
     try {
         const r = await api('/admin/api/welfare' + (id ? '?id=' + encodeURIComponent(id) : ''));
@@ -268,10 +271,20 @@ export function renderWelfareAccountPicker(r) {
         : tr("活动清单按账号查询，每个账号的可领项不同");
 }
 
+export function startVerification(ids) {
+    verifyRewards(ids, (id,state) => {
+        if (welfareAccountID() !== id) return;
+        domState.$('#verifyWelfare').hidden = true;
+        domState.$('#welfareHint').textContent = tr('今日积分已领取。');
+        renderWelfare([{title:tr('每日签到'), type:'daily_checkin',status:state}]);
+    });
+}
+
 export function mountWelfare() {
 try { lastShown = sessionStorage.getItem(receiptKey) || lastShown; } catch {}
 cleanup(() => {
     welfareRead++;
+    closeVerification();
     watchClaims(false);
     // mountCredits clears its ownership map on disposal. Reattach on the next GET.
     batch = null;
@@ -279,6 +292,10 @@ cleanup(() => {
 on("#checkinAll", function () { return checkin(null); });
 on("#claimAll", function () { return claim(null); });
 on("#loadWelfare", loadWelfare);
+on('#verifyWelfare', () => {
+    const id = welfareAccountID();
+    if (id && !domState.$('#verifyWelfare').hidden) startVerification([id]);
+});
 // 切换账号后重新拉该账号的活动清单（各账号的领取状态不同）
 listen(domState.$('#welfareAccount'), 'change', loadWelfare);
 // loadWelfare enables this button only for a successfully loaded selection.

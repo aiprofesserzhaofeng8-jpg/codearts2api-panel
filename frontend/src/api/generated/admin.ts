@@ -456,6 +456,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/claim-window": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Trusted popup for a single verification queue. */
+        get: operations["get__admin_claim_window"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/api/claim/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Prepare a single Raccoon challenge, or submit the user verification once. No automatic replay. */
+        post: operations["post__admin_api_claim_verify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/api/claim/job": {
         parameters: {
             query?: never;
@@ -3962,6 +3996,71 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Error"];
                 };
+            };
+        };
+    };
+    get__admin_claim_window: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Local relay page with a separate sandboxed challenge. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+        };
+    };
+    post__admin_api_claim_verify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                    /** @enum {string} */
+                    action: "prepare" | "submit";
+                    /** @description Required for submit only */
+                    session_id?: string;
+                    /** @description Required for submit only */
+                    proof?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Check state before counting a claim. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        /** @enum {string} */
+                        state: "ready" | "claimed" | "already_claimed" | "unavailable" | "expired" | "verification_failed" | "reauth_required" | "failed" | "save_failed";
+                        session_id?: string;
+                        message?: string;
+                    };
+                };
+            };
+            /** @description Invalid verification request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

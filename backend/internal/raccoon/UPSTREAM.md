@@ -48,4 +48,8 @@ No client code was copied. Local browser verification used a simulated provider.
 
 Adapted the `daily_point_claim` status and point parsing, next Beijing 00:10 window, and heartbeat-aware test fixture from [ZOO98's PR #24](https://github.com/aiprofesserzhaofeng8-jpg/codearts2api-panel/pull/24), commit `85796d2`. The adapter reads `GET /api/web/office/v3/setting_info`. Only a reported `claimed` status confirms the new flow. Unknown points stay unknown. A missing field in a successful response selects the existing legacy flow.
 
-Verification and submission remain in the official client. This integration does not load third-party scripts in the console or submit a challenge response. Tests use a simulated provider.
+## Interactive daily claim (2026-12-14)
+
+Adapted the prepare and submit protocol, public scene configuration and business codes from ZOO98's PR #24 at `85796d2`. See [Alibaba Cloud CAPTCHA V2 integration](https://help.aliyun.com/zh/captcha/web-and-h5-client-v2-architecture-access). No SDK is bundled.
+
+The adapter calls `POST /api/web/points/v2/daily-claim/prepare` and `POST /api/web/points/v2/daily-claim` only for explicit interactive operations. No binding or onboarding request is added. Success requires an explicit claimed result or the already-claimed response. The panel keeps the ticket server-side, isolates the widget in an opaque sandbox and never automatically replays submissions. The official app remains an alternative.

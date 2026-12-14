@@ -9,7 +9,7 @@ import { isAbortError } from '../../api/client';
 import { domState, fmtDur, fmtTime, toast } from '../../shared/dom';
 import { usageSVG } from '../usage/controller';
 import { cleanup, listen } from '../../shared/lifecycle';
-import { checkin, claim, rewardMessage, syncRaccoonReward } from '../jobs/welfare';
+import { checkin, claim, startVerification, rewardMessage, syncRaccoonReward } from '../jobs/welfare';
 import { accountPlanName, creditCell, openGrowth, openGrowthAccounts, invalidateCredit, refreshAccountCredit, ensureCredits, cancelCreditReads, creditClaim } from './credits';
 import { api } from '../../api/client';
 import { refresh } from '../../shared/refresh';
@@ -254,6 +254,9 @@ export function renderAccounts(d, {skipCredits = false} = {}) {
         else {
             claimCell.appendChild(pill(({ verification_required: tr('待验证'), reauth_required: tr('需重新授权'), unavailable: tr("暂不可领"), unknown: tr("待确认"), failed: tr("领取失败") })[rewardState || a.last_claim_state] || tr("待查询"), "warn"));
         }
+        if (manual && a.enabled && (rewardState || a.last_claim_state) === 'verification_required') {
+            claimCell.appendChild(btn(tr('验证领取'), 'xs primary', () => startVerification([a.id])));
+        }
         if (a.last_claim_msg)
             claimCell.title = a.last_claim_msg;
         if (a.last_claim_err)
@@ -427,6 +430,15 @@ listen(domState.$('#accountPageSize'), 'change', e => {
 });
 on('#accountPrevPage', () => goToAccountPage(accountPage - 1));
 on('#accountNextPage', () => goToAccountPage(accountPage + 1));
+on('#verifyRaccoonQueue', () => {
+    const targets = (serverState.data?.accounts || []).filter(a => {
+        if (a.provider !== 'raccoon' || !a.enabled || a.claimed_today) return false;
+        const checked = rewardQueries.get(a.id);
+        const state = checked && checked.at >= (a.last_claim_at || 0) * 1000 ? checked.state : a.last_claim_state;
+        return state === 'verification_required';
+    });
+    startVerification(targets.map(a => a.id));
+});
 const toolsMenu = domState.$('#accountToolsMenu');
 listen(toolsMenu, 'beforetoggle', e => domState.$('#accountToolsToggle').setAttribute('aria-expanded', String(e.newState === 'open')));
 listen(toolsMenu, 'toggle', e => { if (e.newState === 'open') toolsMenu.querySelector('button:not(:disabled)')?.focus({ preventScroll: true }); });
