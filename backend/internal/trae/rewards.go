@@ -4,6 +4,7 @@ import (
 	"codearts2api/internal/provider"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 )
 
@@ -19,6 +20,16 @@ func checkinBody(a Credentials) map[string]any {
 	return map[string]any{"req_source": source}
 }
 
+// A device-level rejection is only a hint. Only checked_in confirms credit
+// for this account. Keep the business code and HTTP status for support.
+func checkinError(err error) error {
+	var upstream *provider.Error
+	if errors.As(err, &upstream) && upstream.Code == "9095" {
+		return fmt.Errorf("%w。该设备今日可能已签到，请在 Trae 客户端核对该账号的积分明细", err)
+	}
+	return err
+}
+
 func (c *Client) DailyStatus(ctx context.Context, raw json.RawMessage) (provider.RewardResult, error) {
 	a, err := decode(raw)
 	if err != nil {
@@ -26,7 +37,7 @@ func (c *Client) DailyStatus(ctx context.Context, raw json.RawMessage) (provider
 	}
 	data, err := c.doJSON(ctx, a, "credit", c.CreditBase+CheckinStatusPath, checkinBody(a))
 	if err != nil {
-		return provider.RewardResult{}, err
+		return provider.RewardResult{}, checkinError(err)
 	}
 	data = unwrapData(data, "checked_in")
 	var status struct {
@@ -73,7 +84,7 @@ func (c *Client) ClaimDaily(ctx context.Context, raw json.RawMessage) (provider.
 		return provider.RewardResult{State: "claimed", Message: "Trae 每日签到已确认，最新额度以余额查询为准", Credits: before.Credits}, nil
 	}
 	if claimErr != nil {
-		return provider.RewardResult{}, claimErr
+		return provider.RewardResult{}, checkinError(claimErr)
 	}
 	if statusErr != nil {
 		return provider.RewardResult{}, fmt.Errorf("Trae 已提交签到，但复查失败；未标记为已领，请稍后查询状态")

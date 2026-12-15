@@ -2,8 +2,11 @@ package teleagent
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 
 	"codearts2api/internal/accounts"
@@ -103,13 +106,49 @@ func (c *Client) daily(ctx context.Context, a Credentials) (dailyReward, error) 
 	return dailyReward{result: result, total: total}, nil
 }
 
+// Preserve the cause for errors.Is/As, but never print a URL, header, or
+// raw network error in a persisted reward message.
+type dailyNetworkError struct {
+	stage, kind string
+	cause       error
+}
+
+func (e *dailyNetworkError) Error() string {
+	return "TeleAgent " + e.stage + "失败（" + e.kind + "）"
+}
+func (e *dailyNetworkError) Unwrap() error { return e.cause }
+
+func dailyFailure(stage string, err error) error {
+	if err == nil || err == context.Canceled {
+		return err
+	}
+	var transport *provider.TransportError
+	if !errors.As(err, &transport) {
+		return fmt.Errorf("TeleAgent %s失败：%w", stage, err)
+	}
+	kind := transport.FailureKind()
+	var record tls.RecordHeaderError
+	var cert *tls.CertificateVerificationError
+	var alert tls.AlertError
+	var proxy interface{ EgressFailure() string }
+	switch {
+	case errors.As(err, &proxy):
+		kind = "proxy_error"
+	case errors.As(err, &record), errors.As(err, &cert), errors.As(err, &alert):
+		kind = "tls_error"
+	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+		kind = "eof"
+	}
+	return &dailyNetworkError{stage, kind, err}
+}
+
 func (c *Client) DailyStatus(ctx context.Context, raw json.RawMessage) (provider.RewardResult, error) {
 	a, err := decode(raw)
 	if err != nil {
 		return provider.RewardResult{}, err
 	}
 	status, err := c.daily(ctx, a)
-	return status.result, err
+	return status.result, dailyFailure("查询签到状态", err)
 }
 
 func (c *Client) ClaimDaily(ctx context.Context, raw json.RawMessage) (provider.RewardResult, error) {
@@ -119,7 +158,7 @@ func (c *Client) ClaimDaily(ctx context.Context, raw json.RawMessage) (provider.
 	}
 	before, err := c.daily(ctx, a)
 	if err != nil {
-		return provider.RewardResult{}, err
+		return provider.RewardResult{}, dailyFailure("查询签到状态", err)
 	}
 	if before.result.State != "claimable" {
 		return before.result, nil
@@ -168,10 +207,14 @@ func (c *Client) ClaimDaily(ctx context.Context, raw json.RawMessage) (provider.
 		return result, nil
 	}
 	if claimErr != nil {
-		return provider.RewardResult{}, claimErr
+		failure := dailyFailure("提交领取", claimErr)
+		if statusErr != nil {
+			failure = fmt.Errorf("%w。%w，请先查询领取状态", failure, dailyFailure("复查", statusErr))
+		}
+		return provider.RewardResult{}, failure
 	}
 	if statusErr != nil {
-		return provider.RewardResult{}, fmt.Errorf("TeleAgent 已提交领取但复查失败，未标记已领；请稍后查询状态")
+		return provider.RewardResult{}, fmt.Errorf("%w，请先查询领取状态", dailyFailure("已提交领取，复查", statusErr))
 	}
 	return provider.RewardResult{State: "unknown", Message: "TeleAgent 已提交领取，但上游尚未确认今日已领；请稍后查询状态"}, nil
 }
