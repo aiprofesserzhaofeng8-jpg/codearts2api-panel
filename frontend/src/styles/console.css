@@ -515,7 +515,7 @@ table{
   border-spacing:0;
   font-size:13px;
 }
-#accounts td:first-child{min-width:120px;white-space:nowrap}
+#accounts td:first-child{white-space:nowrap}
 .key-name{min-width:8rem;font-weight:600;overflow-wrap:anywhere}
 .key-cell{min-width:200px}
 .key-value{width:100%;min-width:300px}
@@ -1407,6 +1407,16 @@ body.admin-locked .app { visibility: hidden; }
 .account-table input[type="checkbox"],.account-bulk-bar input[type="checkbox"],#accountColumnOptions input[type="checkbox"]{appearance:auto;width:16px;height:16px;min-width:16px;border-radius:3px;background:initial;padding:0;accent-color:var(--accent-solid)}
 .account-table input[type="checkbox"]::after,.account-bulk-bar input[type="checkbox"]::after,#accountColumnOptions input[type="checkbox"]::after{content:none}
 .account-table td[data-column="reward"] .sub{display:block;max-width:135px;white-space:normal}
+.account-table td[data-column="reward"] .badge{width:fit-content}
+.account-table td[data-column="reward"] .reward-time{white-space:nowrap;font-variant-numeric:tabular-nums}
+.reward-error{margin-top:3px;max-width:15em;white-space:normal;overflow-wrap:anywhere;font-size:12px;line-height:1.5}
+@media(min-width:761px){
+  .reward-error{width:11em}
+}
+@media(max-width:760px){.account-table td[data-column="reward"]:has(.reward-error){grid-column:1/-1}.reward-error{max-width:none}}
+.reward-error summary{cursor:pointer;color:var(--text-2)}
+.reward-error summary:hover{text-decoration:underline}
+.reward-error[open] div{margin-top:4px;color:var(--text)}
 
 /* Account workspace layout */
 #tab-accounts #poolStats,#tab-accounts .connection-strip{display:none}

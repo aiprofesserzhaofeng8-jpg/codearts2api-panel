@@ -1,4 +1,5 @@
 import { mountProtocolSettings, openProtocolSettings } from "./protocol-settings";
+import { appendRewardHistory, latestRewardQuery } from './reward-history';
 import { brandName } from './brands';
 import { t as tr } from '../../i18n';
 import { copyText, downloadText } from '../../shared/dom';
@@ -130,6 +131,7 @@ function accountIconButton(label, path, action, danger = false) {
 export function renderAccounts(d, {skipCredits = false} = {}) {
     closeAccountMenu(false);
     const body = domState.$("#accounts");
+    const openErrors = new Set(Array.from(body.querySelectorAll('.reward-error[open]'), el => el.closest('tr').dataset.accountId));
     const tb = document.createDocumentFragment();
     const commitRows = () => {
         const scroller = domState.$('.account-table-wrap');
@@ -239,8 +241,8 @@ export function renderAccounts(d, {skipCredits = false} = {}) {
         }
         expCell.appendChild(mk('span', 'sub', refreshCredentialLabel(a)));
         var claimCell = cell("", "cell-stack");
-        const queried = rewardQueries.get(a.id);
-        const rewardState = queried && Date.now() - queried.at < 300000 && (a.provider !== 'raccoon' || queried.at >= (a.last_claim_at || 0) * 1000) ? queried.state : null;
+        const queried = latestRewardQuery(a, rewardQueries.get(a.id));
+        const rewardState = queried?.state;
         const manual = a.provider === 'raccoon' && !a.claimed_today &&
             ['verification_required', 'reauth_required', 'unavailable'].includes(rewardState || a.last_claim_state);
         if (a.daily_claim_supported === false) {
@@ -252,16 +254,12 @@ export function renderAccounts(d, {skipCredits = false} = {}) {
         }
         else if (rewardState === 'claimable') claimCell.appendChild(pill(tr('可领取'), 'ok'));
         else {
-            claimCell.appendChild(pill(({ verification_required: tr('待验证'), reauth_required: tr('需重新授权'), unavailable: tr("暂不可领"), unknown: tr("待确认"), failed: tr("领取失败") })[rewardState || a.last_claim_state] || tr("待查询"), "warn"));
+            claimCell.appendChild(pill(({ verification_required: tr('待验证'), reauth_required: tr('需重新授权'), unavailable: tr("暂不可领"), unknown: tr("待确认"), failed: queried ? tr("领取失败") : tr("上次失败") })[rewardState || a.last_claim_state] || tr("待查询"), "warn"));
         }
         if (manual && a.enabled && (rewardState || a.last_claim_state) === 'verification_required') {
             claimCell.appendChild(btn(tr('验证领取'), 'xs primary', () => startVerification([a.id])));
         }
-        if (a.last_claim_msg)
-            claimCell.title = a.last_claim_msg;
-        if (a.last_claim_err)
-            claimCell.title = a.last_claim_err;
-        if (queried && rewardState) claimCell.title += ' · ' + tr('查询于 ') + fmtTime(queried.at / 1000);
+        appendRewardHistory(claimCell, a, queried, openErrors.has(a.id));
         var ops = cell("", "actions-cell"), actions = mk("div", "account-actions");
         actions.appendChild(accountIconButton(tr("并发设置"), "M12 3v18M3 12h18", () => openAccountConcurrency(a)));
         actions.appendChild(accountIconButton(tr("探活"), "m3 12 4 0 3-8 4 16 3-8h4", () => checkin(a.id)));
@@ -574,7 +572,7 @@ async function queryRewards(a) {
     const r = await api('/admin/api/welfare?id=' + encodeURIComponent(a.id));
     if (r.id !== a.id || !Array.isArray(r.campaigns)) throw new Error(tr('查询结果未确认'));
     const state = r.daily_status || (r.claimable_count > 0 ? 'claimable' : 'unknown');
-    rewardQueries.set(a.id, { state, at: Date.now() });
+    rewardQueries.set(a.id, { state, at: Date.now(), claimAt: a.last_claim_at, message: r.message });
     await syncRaccoonReward(r);
     if (serverState.data) renderAccounts(serverState.data);
     const message = r.provider === 'raccoon' ? rewardMessage(state, r.message) : r.message;
