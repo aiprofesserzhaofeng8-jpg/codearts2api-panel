@@ -2,6 +2,8 @@
 
 [项目改进待办与分批计划](IMPROVEMENT-BACKLOG-PLAN.md)记录各项优先级、实施约束和验收进度。
 
+[P15 自定义上游渠道设计](CUSTOM-CHANNELS-DESIGN.md)（讨论稿，基于 v0.5.18，首批建议由管理员配置 OpenAI 兼容渠道并授权给指定分组）。
+
 P13：[积分额度快照持久化设计](CREDIT-SNAPSHOT-PERSISTENCE-DESIGN.md)（C1–C3 本地完成，重启后管理员账号页先显示上次保存的余额，再逐个复核）。
 
 P8 第二阶段：[搜索额度日志 A3 验收](SEARCH-ATTEMPT-PERSISTENCE-DESIGN.md#a3-实施记录)（schema 18 与 P13 已联合验证，生产迁移待确认）。
