@@ -88,6 +88,11 @@ func (s *Store) ApplyDefaultModels(models []config.UnifiedModel, expected uint64
 					continue
 				}
 				p, region, _ := provider.ParseModel(raw)
+				// A preset can retain manually added sources. Channel grants
+				// require an explicit choice even for an existing account.
+				if p == provider.Custom {
+					continue
+				}
 				for _, account := range s.st.Accounts {
 					if accounts[account.ID] && account.Enabled && account.ProviderID() == p && (p == provider.CodeArts || account.Scope == region) {
 						ids = append(ids, src.ID)

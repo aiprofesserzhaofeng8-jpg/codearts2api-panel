@@ -1,9 +1,10 @@
 package catalog
 
 import (
+	"strings"
+
 	"codearts2api/internal/config"
 	"codearts2api/internal/provider"
-	"strings"
 )
 
 type UnifiedModelStore interface {

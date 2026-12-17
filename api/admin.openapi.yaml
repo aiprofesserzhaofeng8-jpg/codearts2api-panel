@@ -85,7 +85,7 @@
         },
         "responses": {
           "200": {
-            "description": "Saved. Creation includes snapshot and preview_id. Rotation invalidates outstanding previews.",
+            "description": "Saved. Creation includes snapshot and preview_id unless the account has already changed. Rotation invalidates outstanding previews.",
             "content": {
               "application/json": {
                 "schema": {
@@ -183,7 +183,7 @@
       },
       "post": {
         "operationId": "post__admin_api_accounts_models",
-        "description": "With no action sync and save immediately. preview fetches the catalog without saving and returns a session-bound preview_id for ten minutes. save commits the preview or edits the stored list without fetching. With action=remove, remove one ID locally without querying upstream. With action=restore, clear exclusions on successful sync. Both actions require the observed_at of the displayed snapshot.",
+        "description": "Custom channels accept only preview and save. Other providers also support immediate sync without an action. preview fetches the catalog without saving and returns a session-bound preview_id for ten minutes. save commits the preview or edits the stored list without fetching. With action=remove, remove one ID locally without querying upstream. With action=restore, clear exclusions on successful sync. Both actions require the observed_at of the displayed snapshot.",
         "parameters": [
           {
             "name": "id",
@@ -229,6 +229,7 @@
                     "snapshot"
                   ],
                   "properties": {
+                    "account_id": { "type": "string" },
                     "preview_id": { "type": "string" },
                     "snapshot": {
                       "anyOf": [

@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"time"
+
+	"codearts2api/internal/provider"
 )
 
 type ManagementErrorKind string
@@ -136,6 +138,9 @@ func (s *Management) Export(ctx context.Context, id string) (AccountExport, erro
 	a := s.store.Account(id)
 	if a == nil {
 		return AccountExport{}, &ManagementError{ManagementInvalid, "账号不存在"}
+	}
+	if a.ProviderID() == provider.Custom {
+		return AccountExport{}, &ManagementError{ManagementInvalid, "自定义渠道的密钥不可导出"}
 	}
 	if a.ProviderID() != "codearts" {
 		return AccountExport{Name: a.DisplayName(), CredentialExport: CredentialExport{JSON: string(a.Credentials)}}, nil

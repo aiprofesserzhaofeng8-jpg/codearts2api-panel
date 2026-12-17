@@ -20,11 +20,14 @@ import (
 
 type localChannel struct {
 	*custom.Client
-	checks, chats atomic.Int32
+	checks, chats, secondary atomic.Int32
 }
 
 func (f *localChannel) Models(_ context.Context, raw json.RawMessage) ([]provider.Model, error) {
 	f.checks.Add(1)
+	if strings.Contains(string(raw), "no-models") {
+		return []provider.Model{}, nil
+	}
 	if strings.Contains(string(raw), "bad-key") {
 		return nil, &provider.Error{Status: 401, Message: "bad-key"}
 	}
@@ -36,8 +39,18 @@ func (f *localChannel) Models(_ context.Context, raw json.RawMessage) ([]provide
 }
 func (f *localChannel) Stream(_ context.Context, raw json.RawMessage, r provider.Request, emit func([]byte) error) error {
 	f.chats.Add(1)
-	if r.Model != "org/foo" || f.ChannelBase(raw) != "https://example.com/v1" {
-		return fmt.Errorf("unexpected destination or model")
+	switch f.ChannelBase(raw) {
+	case "https://example.com/v1":
+	case "https://second.example.com/v1":
+		f.secondary.Add(1)
+		if !strings.Contains(string(raw), "second-secret") {
+			return fmt.Errorf("wrong credential")
+		}
+	default:
+		return fmt.Errorf("unexpected destination")
+	}
+	if r.Model != "org/foo" {
+		return fmt.Errorf("unexpected model")
 	}
 	return emit([]byte(`{"id":"test-id","model":"org/foo","choices":[{"index":0,"delta":{"role":"assistant","content":"fixture-response"},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":2,"total_tokens":7}}`))
 }
@@ -101,7 +114,16 @@ func TestChannelPrivatePreview(t *testing.T) {
 	if w := userHTTP(s, admin, "POST", channelPath, strings.Replace(createChannel, "fixture-secret", "bad-key", 1)); w.Code != 502 || strings.Contains(w.Body.String(), "bad-key") || len(s.Store.Accounts()) != 0 {
 		t.Fatal(w.Code, w.Body)
 	}
+	if w := userHTTP(s, admin, "POST", channelPath, strings.Replace(createChannel, "fixture-secret", "no-models", 1)); w.Code != 400 || len(s.Store.Accounts()) != 0 {
+		t.Fatal("empty catalog", w.Code)
+	}
 	v := addChannel(t, s, admin)
+	if w := userHTTP(s, admin, "POST", "/admin/api/accounts", fmt.Sprintf(`{"action":"export","id":%q}`, v.ID)); w.Code != 400 || strings.Contains(w.Body.String(), "fixture-secret") {
+		t.Fatal("export exposed channel", w.Code)
+	}
+	if w := userHTTP(s, admin, "POST", "/admin/api/provider-import", `{"provider":"custom","credentials":{},"replace_existing":true}`); w.Code != 400 {
+		t.Fatal("generic import permitted", w.Code)
+	}
 	path := "/admin/api/accounts/models?id=" + v.ID
 	if len(s.Store.PublishedModels()) != 0 {
 		t.Fatal("published on create")
@@ -119,7 +141,8 @@ func TestChannelPrivatePreview(t *testing.T) {
 	}
 	save(admin, 200)
 	save(admin, 409)
-	if f.checks.Load() != 2 || len(s.Store.PublishedModels()) != 1 || f.chats.Load() != 0 {
+	// Rejected key, empty directory and successful check, one GET each.
+	if f.checks.Load() != 3 || len(s.Store.PublishedModels()) != 1 || f.chats.Load() != 0 {
 		t.Fatal("unexpected upstream or publication")
 	}
 	if w := userHTTP(s, admin, "GET", "/admin/api/state", ""); w.Code != 200 || strings.Contains(w.Body.String(), "fixture-secret") || !strings.Contains(w.Body.String(), "custom/"+v.ID+"/org/foo") {
@@ -148,10 +171,59 @@ func TestChannelPrivatePreview(t *testing.T) {
 		if w.Code != tc.want || strings.Contains(w.Body.String(), "new-key") {
 			t.Fatal("rotate", w.Code, w.Body)
 		}
+		if tc.want != 200 && !strings.Contains(string(s.Store.Account(v.ID).Credentials), "fixture-secret") {
+			t.Fatal("failed rotation changed the credential")
+		}
 	}
 	save(admin, 409)
 	if f.chats.Load() != 0 || !strings.Contains(string(s.Store.Account(v.ID).Credentials), "new-key") {
 		t.Fatal("unexpected chat or key")
+	}
+}
+
+func TestChannelSameNameRouting(t *testing.T) {
+	s, f := channelServer(t)
+	admin := adminTestCookie(s, "admin-fixture")
+	first := addChannel(t, s, admin)
+	var second channelResult
+	secondBody := strings.NewReplacer("example.com", "second.example.com", "fixture-secret", "second-secret").Replace(createChannel)
+	w := userHTTP(s, admin, "POST", channelPath, secondBody)
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &second) != nil || first.ID == second.ID {
+		t.Fatal("second channel", w.Code)
+	}
+	var sources []config.ModelSource
+	for _, v := range []channelResult{first, second} {
+		w = userHTTP(s, admin, "POST", "/admin/api/accounts/models?id="+v.ID+"&action=save", fmt.Sprintf(`{"preview_id":%q}`, v.Preview))
+		if w.Code != 200 {
+			t.Fatal(w.Code)
+		}
+		sources = append(sources, config.ModelSource{ID: "custom/" + v.ID + "/org/foo", Enabled: true})
+	}
+	model, err := s.UnifiedModels.Save(config.UnifiedModel{Name: "research-chat", Enabled: true, Sources: sources}, nil, 0, s.Store.UnifiedSnapshot().Revision)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Both groups have both accounts, so only the fixed source distinguishes them.
+	var keys []string
+	for i, src := range sources {
+		group, err := s.Store.SaveUnifiedGroup(storage.AccountGroup{Name: fmt.Sprintf("team-%d", i), AccountIDs: []string{first.ID, second.ID}, UnifiedModels: []access.UnifiedGrant{{ModelID: model.ID, Visible: true, Callable: true, SourceMode: "selected", SourceIDs: []string{src.ID}}}}, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		k, err := s.Store.AddKeyInGroupAndSave(group.Name, group.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		keys = append(keys, k.Key)
+	}
+	chat := func(i int) int {
+		return responseRequest(s, keys[i], "/v1/chat/completions", `{"model":"research-chat","messages":[{"role":"user","content":"hello"}]}`).Code
+	}
+	if chat(0) != 200 || f.secondary.Load() != 0 || chat(1) != 200 || f.secondary.Load() != 1 {
+		t.Fatal("wrong destination")
+	}
+	if !s.Store.SetAccountEnabled(first.ID, false) || chat(0) == 200 || f.chats.Load() != 2 || f.checks.Load() != 2 {
+		t.Fatal("disabled route leaked to another channel")
 	}
 }
 

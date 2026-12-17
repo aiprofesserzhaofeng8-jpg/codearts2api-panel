@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net/http"
@@ -80,5 +81,11 @@ func (s *Server) handleChannel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	target, old := s.Store.ModelSyncTarget(a.ID)
+	// The account is visible after commit. Another administrator can already
+	// have changed its key or catalog. Never bind old rows to a newer target.
+	if current := s.Store.Account(a.ID); current == nil || old != nil || !bytes.Equal(current.Credentials, a.Credentials) {
+		writeJSON(w, 200, map[string]any{"account_id": a.ID})
+		return
+	}
 	s.prepareAccountModels(w, r, a.ID, "preview", target, old, catalog.AccountObservation(a, rows))
 }

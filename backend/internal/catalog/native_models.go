@@ -10,6 +10,9 @@ import (
 // family-prefix guess. This shares the existing versioned catalog; no network
 // calls, permissions, account selection or runtime observations live here.
 func NativeModelContract(model provider.Model) *provider.NativeModelContract {
+	if isChannel(model) {
+		return nil
+	}
 	name := model.ID
 	if strings.Contains(name, "/") {
 		// Provider aliases require the same display-name check as default naming.
@@ -22,6 +25,12 @@ func NativeModelContract(model provider.Model) *provider.NativeModelContract {
 		}
 	}
 	return nativeModelByName(name)
+}
+
+// A compatible endpoint owns its model names, including names that
+// coincide with a built-in model. Missing sources may only have an ID.
+func isChannel(m provider.Model) bool {
+	return m.Provider == provider.Custom || strings.HasPrefix(m.ID, provider.Custom+"/")
 }
 
 func nativeModelByName(name string) *provider.NativeModelContract {
@@ -48,6 +57,9 @@ func constrainNative(model provider.Model, contract *provider.NativeModelContrac
 }
 
 func (p *ModelPlan) sourceCapabilities(model provider.Model) provider.Model {
+	if isChannel(model) {
+		return model
+	}
 	source := reviewedSourceCapabilities(model)
 	native, public := NativeModelContract(model), nativeModelByName(p.Public)
 	effective := constrainNative(constrainNative(source, native), public)
@@ -61,6 +73,11 @@ func (p *ModelPlan) sourceCapabilities(model provider.Model) provider.Model {
 // A custom public alias inherits a native specification only when every source
 // resolves to that same reviewed native ID. Mixed/unknown routes stay explicit.
 func (p *ModelPlan) nativeContract() *provider.NativeModelContract {
+	for _, id := range p.IDs {
+		if isChannel(p.Models[id]) {
+			return nil
+		}
+	}
 	if contract := nativeModelByName(p.Public); contract != nil {
 		return contract
 	}

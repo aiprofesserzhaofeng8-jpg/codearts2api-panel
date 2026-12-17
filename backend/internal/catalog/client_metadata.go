@@ -95,7 +95,7 @@ func RecommendClientPolicy(model provider.Model) (config.ModelPolicy, bool) {
 // Our platforms use a 32K/4K operating default rather than Codex's 272K default.
 // No default is a claim about the provider maximum, image or tool support.
 func recommendClientPolicy(model provider.Model) (config.ModelPolicy, bool, string, string, string) {
-	if model.Name == "" && model.Source == "" && model.UpstreamID == "" && model.Context == 0 {
+	if isChannel(model) || (model.Name == "" && model.Source == "" && model.UpstreamID == "" && model.Context == 0) {
 		return config.ModelPolicy{}, false, "unknown", "", ""
 	}
 	fallback := modelmeta.UpstreamModelMetadata{ContextWindow: 32768, MaxOutputTokens: 4096}

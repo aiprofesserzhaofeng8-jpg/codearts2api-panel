@@ -119,6 +119,29 @@ func TestCustomChannelExplicitAdmission(t *testing.T) {
 	}
 }
 
+func TestDefaultModelGrantExcludesCustomSource(t *testing.T) {
+	s := testPool(t, 0)
+	customFixture(t, s, "c_a")
+	// Existing definitions can retain a manually added channel when a preset
+	// updates the same public model. Applying that preset must not grant it.
+	model, err := catalog.NewManagement(s, registry.New(), nil).Save(config.UnifiedModel{Name: "research-chat", Enabled: true, Sources: []config.ModelSource{{ID: "custom/c_a/org/foo", Enabled: true}}}, nil, 0, s.UnifiedSnapshot().Revision)
+	if err != nil {
+		t.Fatal(err)
+	}
+	group, err := s.SaveUnifiedGroup(AccountGroup{Name: "preset", AccountIDs: []string{"c_a"}}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.ApplyDefaultModels([]config.UnifiedModel{model}, s.UnifiedSnapshot().Revision, group.ID, group.Revision, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range s.Groups() {
+		if g.ID == group.ID && len(g.UnifiedModels) > 0 {
+			t.Fatal("preset granted a channel", g.UnifiedModels)
+		}
+	}
+}
+
 func TestCustomCredentialCASAndPreview(t *testing.T) {
 	s := testPool(t, 0)
 	a := customFixture(t, s, "c_a")

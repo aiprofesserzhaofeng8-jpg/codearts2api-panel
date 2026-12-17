@@ -31,7 +31,7 @@ export interface paths {
         /** @description Read last successful account catalog; never contacts upstream. */
         get: operations["get__admin_api_accounts_models"];
         put?: never;
-        /** @description With no action sync and save immediately. preview fetches the catalog without saving and returns a session-bound preview_id for ten minutes. save commits the preview or edits the stored list without fetching. With action=remove, remove one ID locally without querying upstream. With action=restore, clear exclusions on successful sync. Both actions require the observed_at of the displayed snapshot. */
+        /** @description Custom channels accept only preview and save. Other providers also support immediate sync without an action. preview fetches the catalog without saving and returns a session-bound preview_id for ten minutes. save commits the preview or edits the stored list without fetching. With action=remove, remove one ID locally without querying upstream. With action=restore, clear exclusions on successful sync. Both actions require the observed_at of the displayed snapshot. */
         post: operations["post__admin_api_accounts_models"];
         delete?: never;
         options?: never;
@@ -2658,7 +2658,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Saved. Creation includes snapshot and preview_id. Rotation invalidates outstanding previews. */
+            /** @description Saved. Creation includes snapshot and preview_id unless the account has already changed. Rotation invalidates outstanding previews. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2747,6 +2747,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        account_id?: string;
                         preview_id?: string;
                         snapshot: components["schemas"]["AccountModelSnapshot"] | null;
                     };
