@@ -4,6 +4,7 @@ import (
 	"codearts2api/internal/accounts"
 	"codearts2api/internal/codearts"
 	"codearts2api/internal/config"
+	"codearts2api/internal/provider"
 	"fmt"
 	"slices"
 	"time"
@@ -142,6 +143,9 @@ func (s *Store) BindProxy(account, id string, rev uint64) error {
 		}
 		for _, a := range rows {
 			if a.ID == account {
+				if id != "" && a.ProviderID() == provider.Custom {
+					return config.ModelFailure(400, "direct_only", "自定义渠道仅支持直连")
+				}
 				a.ProxyFallbackOrigin = ""
 				a.ProxyID = id
 				return nil

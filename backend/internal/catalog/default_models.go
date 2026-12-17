@@ -234,7 +234,7 @@ func (m *Management) defaultModelsPlan() (DefaultModelsPreview, map[string]confi
 	}
 	messages := map[string]string{}
 	for _, raw := range rows {
-		if raw.Source == "alias" {
+		if raw.Provider == provider.Custom || raw.Source == "alias" {
 			continue
 		}
 		source := config.CanonicalSource(raw.ID)

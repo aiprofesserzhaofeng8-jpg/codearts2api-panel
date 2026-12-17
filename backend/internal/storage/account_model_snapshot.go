@@ -35,6 +35,9 @@ func (s *Store) SaveModelSnapshot(target ModelSyncTarget, v *accounts.ModelSnaps
 			s.st.accountModelSnapshots = make(map[string]*accounts.ModelSnapshot)
 		}
 		old := s.st.accountModelSnapshots[id]
+		if old != target.snapshot {
+			return accounts.ErrCredentialChanged
+		}
 		s.st.accountModelSnapshots[id] = v.Clone()
 		raw, err := json.MarshalIndent(s.st, "", "  ")
 		if err == nil {

@@ -45,6 +45,10 @@ func (s *Runtime) Refresh(ctx context.Context, ops RefreshOperations) (result er
 }
 
 func (s *Runtime) CommitProbePartition(a *accounts.Account, models []provider.Model) error {
+	// Probes check connectivity only. The administrator publishes a private preview.
+	if a.ProviderID() == provider.Custom {
+		return nil
+	}
 	s.commitMu.Lock()
 	defer s.commitMu.Unlock()
 	return s.commitPartition(a, a.Scope, models)

@@ -24,7 +24,7 @@ func (s *Store) unifiedSourcesLocked(scope access.AccessScope, public string, ca
 	authorized := 0
 	for _, src := range m.Sources {
 		raw := config.RawSource(src.ID)
-		if !grant.AllowsSource(src.ID) || !scope.AllowsModel(raw) {
+		if !scope.GrantsSource(grant, src.ID) || !scope.AllowsModel(raw) {
 			continue
 		}
 		authorized++

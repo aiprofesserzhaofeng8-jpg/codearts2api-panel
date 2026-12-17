@@ -52,7 +52,7 @@ func (d publishedDirectory) Resolve(name string, aliases map[string]string) (pro
 	}
 	var found provider.Model
 	for _, m := range d.store.PublishedModels() {
-		if m.ID != "" && m.UpstreamID == name {
+		if m.Provider != provider.Custom && m.ID != "" && m.UpstreamID == name {
 			if found.ID != "" {
 				return provider.Model{}, false
 			}

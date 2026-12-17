@@ -93,7 +93,7 @@ func (p *ProbeRun) Run(ctx context.Context, id string, models []string, ops Prob
 			// 依次尝试账号，任一账号能用即判定该模型可用。
 			for _, a := range targets {
 				upstream, scope, _ := provider.ParseModel(modelID)
-				if a.ProviderID() != upstream || (upstream != provider.CodeArts && a.Scope != scope) {
+				if upstream == provider.Custom || a.ProviderID() != upstream || (upstream != provider.CodeArts && a.Scope != scope) {
 					continue
 				}
 				if upstream != provider.CodeArts {

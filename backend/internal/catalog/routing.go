@@ -65,6 +65,10 @@ func ScopeDenied(err error) error {
 	return GroupDenied()
 }
 func ScopeAllows(scope access.AccessScope, list []*accounts.Account, model provider.Model) bool {
+	// Raw names (including aliases) cannot carry a fixed unified grant.
+	if ModelProvider(model) == provider.Custom {
+		return false
+	}
 	if !scope.Restricted && model.SyncedOwners == nil {
 		return true
 	}
@@ -334,6 +338,9 @@ func (s *Routing) Check(key, model string, search bool, plan *ModelPlan, fallbac
 	}
 	if plan != nil && plan.Selection.ID != "" && !search {
 		return s.checkUnified(scope, model, plan)
+	}
+	if strings.HasPrefix(model, provider.Custom+"/") {
+		return GroupDenied()
 	}
 	if !scope.Restricted {
 		return nil

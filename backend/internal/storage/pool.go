@@ -134,6 +134,11 @@ func (s *Store) acquireReasoningAccount(session string, models []string, exclude
 			}
 		}
 		p, scope, _ := provider.ParseModel(model)
+		// Enforce the destination boundary even if a raw/legacy route or a stale
+		// plan reaches admission. Custom channels have no built-in catalog.
+		if p == provider.Custom && (len(selections) == 0 || !access.Restricted || !access.AccountIDs[scope] || !s.published[model].SyncedOwners[scope]) {
+			continue
+		}
 		targets = append(targets, target{model, p, scope})
 	}
 	if len(targets) == 0 {

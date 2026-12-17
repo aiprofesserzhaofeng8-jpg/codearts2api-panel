@@ -23,7 +23,7 @@ func (s *Runtime) refreshPartitions(ctx context.Context, ops RefreshOperations) 
 	groups := map[string][]*accounts.Account{}
 	var order []string
 	for _, a := range s.store.Accounts() {
-		if !a.Enabled || a.ProviderID() == provider.CodeArts {
+		if !a.Enabled || a.ProviderID() == provider.CodeArts || a.ProviderID() == provider.Custom {
 			continue
 		}
 		key := a.ProviderID() + "/" + a.Scope

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 type UnifiedGrant struct {
@@ -34,7 +35,8 @@ func (s AccessScope) UnifiedGrant(id string) (UnifiedGrant, bool) {
 }
 func (g UnifiedGrant) AllowsSource(id string) bool {
 	if g.SourceMode == "all" {
-		return true
+		// Adding a destination must never forward existing users' input to it.
+		return !strings.HasPrefix(id, "custom/")
 	}
 	if g.SourceMode != "selected" {
 		return false
@@ -45,6 +47,19 @@ func (g UnifiedGrant) AllowsSource(id string) bool {
 		}
 	}
 	return false
+}
+
+// A custom channel's scope is the immutable account ID. Its source grant
+// and account membership must both be explicit, including for model lists.
+func (s AccessScope) GrantsSource(g UnifiedGrant, id string) bool {
+	if !g.AllowsSource(id) {
+		return false
+	}
+	if scope, custom := strings.CutPrefix(id, "custom/"); custom {
+		account, _, ok := strings.Cut(scope, "/")
+		return ok && s.Restricted && s.AccountIDs[account]
+	}
+	return true
 }
 
 func (g *UnifiedGrant) UnmarshalJSON(raw []byte) error {

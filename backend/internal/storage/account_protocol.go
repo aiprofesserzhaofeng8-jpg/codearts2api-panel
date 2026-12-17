@@ -13,21 +13,23 @@ func (s *Store) CommitAccountConfiguration(id string, expected, updated json.Raw
 	defer s.saveMu.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, a := range s.st.Accounts {
+	for i, a := range s.st.Accounts {
 		if a.ID != id {
 			continue
 		}
 		if !bytes.Equal(a.Credentials, expected) {
 			return accounts.ErrCredentialChanged
 		}
-		before := a.Credentials
-		a.Credentials = append(json.RawMessage(nil), updated...)
+		// Replace the pointer to invalidate previews for the previous credentials.
+		next := *a
+		next.Credentials = append(json.RawMessage(nil), updated...)
+		s.st.Accounts[i] = &next
 		raw, err := json.MarshalIndent(s.st, "", "  ")
 		if err == nil {
 			err = s.writeState(raw)
 		}
 		if err != nil {
-			a.Credentials = before
+			s.st.Accounts[i] = a
 		}
 		return err
 	}

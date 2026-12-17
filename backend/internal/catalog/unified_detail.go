@@ -85,7 +85,7 @@ func (m *Management) Detail(id string) (UnifiedDetail, error) {
 			status, count := "missing", 0
 			image, tools := "", ""
 			rawModel := provider.Model{ID: config.RawSource(src.ID)}
-			if raw, ok := m.directory.ResolveRaw(src.ID); ok {
+			if raw, ok := m.resolveSource(src.ID); ok {
 				rawModel = raw
 				status = "present"
 				plan := ModelPlan{Public: model.Name}

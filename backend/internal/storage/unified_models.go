@@ -275,11 +275,7 @@ func (s *Store) projectGroupLocked(g AccountGroup) AccountGroup {
 			if !m.Enabled || !src.Enabled {
 				continue
 			}
-			allowed := a.SourceMode == "all"
-			for _, id := range a.SourceIDs {
-				allowed = allowed || id == src.ID
-			}
-			if allowed {
+			if a.AllowsSource(src.ID) {
 				ids = append(ids, config.RawSource(src.ID))
 			}
 		}
@@ -352,12 +348,7 @@ func validateUnifiedGroup(g AccountGroup, models []config.UnifiedModel) error {
 					if !scope.AllowsModel(config.RawSource(src.ID)) {
 						continue
 					}
-					if a.SourceMode == "all" {
-						ok = true
-					}
-					for _, id := range a.SourceIDs {
-						ok = ok || id == src.ID
-					}
+					ok = ok || a.AllowsSource(src.ID)
 				}
 			}
 			if !ok {

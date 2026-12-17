@@ -2,6 +2,8 @@ package catalog
 
 import (
 	"codearts2api/internal/config"
+	"codearts2api/internal/provider"
+	"strings"
 )
 
 type UnifiedModelStore interface {
@@ -19,6 +21,20 @@ type Management struct {
 func NewManagement(st UnifiedModelStore, dir RoutingDirectory, p *config.ModelPolicies) *Management {
 	return &Management{st, dir, p}
 }
+
+// Explicit selection may use a saved channel snapshot. Automatic defaults
+// continue to enumerate only the built-in directory.
+func (m *Management) resolveSource(id string) (provider.Model, bool) {
+	if strings.HasPrefix(id, provider.Custom+"/") {
+		if st, ok := m.store.(publishedStore); ok {
+			model := st.PublishedModels()[id]
+			return model, model.ID != "" && model.Provider == provider.Custom
+		}
+		return provider.Model{}, false
+	}
+	return m.directory.ResolveRaw(id)
+}
+
 func (m *Management) Snapshot() config.UnifiedSnapshot { return m.store.UnifiedSnapshot() }
 func (m *Management) Delete(id string, revision, routing uint64) error {
 	return m.store.DeleteUnifiedModel(id, revision, routing)
@@ -36,7 +52,7 @@ func (m *Management) Save(model config.UnifiedModel, p *config.ModelPolicy, revi
 	model = config.CloneUnifiedModel(model)
 	policies := map[string]config.ModelPolicy{}
 	for i, src := range model.Sources {
-		raw, ok := m.directory.ResolveRaw(src.ID)
+		raw, ok := m.resolveSource(src.ID)
 		if !ok {
 			if old[src.ID] {
 				continue

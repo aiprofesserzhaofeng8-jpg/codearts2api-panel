@@ -19,9 +19,11 @@ func (s *Routing) unifiedModelsForScope(snapshot config.UnifiedSnapshot, scope a
 		if !m.Enabled || !ok || !grant.Visible {
 			continue
 		}
+		hasCustom := false
 		plan := &ModelPlan{policies: snapshot.Policies, Public: m.Name, Selection: access.UnifiedSelection{ID: m.ID}, Models: map[string]provider.Model{}}
 		for _, src := range m.Sources {
-			if !grant.AllowsSource(src.ID) {
+			hasCustom = hasCustom || strings.HasPrefix(src.ID, "custom/")
+			if !scope.GrantsSource(grant, src.ID) {
 				continue
 			}
 			covered[config.RawSource(src.ID)] = true
@@ -34,12 +36,15 @@ func (s *Routing) unifiedModelsForScope(snapshot config.UnifiedSnapshot, scope a
 				plan.Models[raw.ID] = raw
 			}
 		}
+		if hasCustom && len(plan.IDs) == 0 {
+			continue
+		}
 		hideCompatibility := false
 		if target, exists := compatibility[m.ID]; exists {
 			if targetGrant, visible := scope.UnifiedGrant(target.ID); visible && targetGrant.Visible && (!grant.Callable || targetGrant.Callable) {
 				hideCompatibility = true
 				for _, source := range m.Sources {
-					if grant.AllowsSource(source.ID) && !targetGrant.AllowsSource(source.ID) {
+					if scope.GrantsSource(grant, source.ID) && !scope.GrantsSource(targetGrant, source.ID) {
 						hideCompatibility = false
 						break
 					}
@@ -110,7 +115,7 @@ func (s *Routing) policyForUnified(snapshot config.UnifiedSnapshot, scope access
 		return p, ok
 	}
 	for _, src := range m.Sources {
-		if src.Enabled && grant.AllowsSource(src.ID) && scope.AllowsModel(config.RawSource(src.ID)) {
+		if src.Enabled && scope.GrantsSource(grant, src.ID) && scope.AllowsModel(config.RawSource(src.ID)) {
 			ids = append(ids, src.ID)
 		}
 	}
@@ -183,7 +188,7 @@ func (s *Routing) ClientModels(key string, policies *config.ModelPolicies) ([]Cl
 			sources = nil
 			grant, _ := scope.UnifiedGrant(m.ID)
 			for _, src := range m.Sources {
-				if !src.Enabled || !grant.AllowsSource(src.ID) || !scope.AllowsModel(config.RawSource(src.ID)) {
+				if !src.Enabled || !scope.GrantsSource(grant, src.ID) || !scope.AllowsModel(config.RawSource(src.ID)) {
 					continue
 				}
 				raw, found := s.directory.ResolveRaw(src.ID)

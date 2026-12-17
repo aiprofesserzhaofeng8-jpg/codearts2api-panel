@@ -152,7 +152,7 @@ func (s *Routing) buildUnifiedPlan(snapshot config.UnifiedSnapshot, scope access
 	authorized := 0
 	identityChanged := false
 	for _, src := range m.Sources {
-		if !grant.AllowsSource(src.ID) || !scope.AllowsModel(config.RawSource(src.ID)) {
+		if !scope.GrantsSource(grant, src.ID) || !scope.AllowsModel(config.RawSource(src.ID)) {
 			continue
 		}
 		authorized++
@@ -266,7 +266,7 @@ func (s *Routing) checkUnified(scope access.AccessScope, rawID string, plan *Mod
 			continue
 		}
 		grant, ok := scope.UnifiedGrant(m.ID)
-		if !ok || !grant.Callable || !grant.AllowsSource(config.CanonicalSource(rawID)) || !scope.AllowsModel(rawID) {
+		if !ok || !grant.Callable || !scope.GrantsSource(grant, config.CanonicalSource(rawID)) || !scope.AllowsModel(rawID) {
 			return unifiedDenied()
 		}
 		if snapshot.Revision != plan.Selection.RoutingRevision || m.Revision != plan.Selection.Revision {
