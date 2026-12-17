@@ -43,6 +43,8 @@
                           "paused",
                           "base_url",
                           "groups",
+                          "routing",
+                          "cooling_models",
                           "mappings"
                         ],
                         "properties": {
@@ -69,6 +71,35 @@
                             "items": {
                               "type": "string"
                             }
+                          },
+                          "routing": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "priority",
+                              "weight"
+                            ],
+                            "properties": {
+                              "priority": {
+                                "type": "integer",
+                                "minimum": -100,
+                                "maximum": 100
+                              },
+                              "weight": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 100
+                              }
+                            }
+                          },
+                          "cooling_models": {
+                            "type": "object",
+                            "description": "Active model cooldowns, by upstream model ID, in Unix seconds",
+                            "additionalProperties": { "type": "integer" }
+                          },
+                          "cooldown_until": {
+                            "type": "integer",
+                            "description": "Active account cooldown in Unix seconds"
                           },
                           "mappings": {
                             "type": "array",
@@ -352,6 +383,117 @@
                       "items": {
                         "type": "string"
                       }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/api/channels/routing": {
+      "post": {
+        "operationId": "post__admin_api_channels_routing",
+        "description": "Compare and set channel scheduling preferences. Reuses existing access checks, attempt limits and cooldowns. No provider call.",
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "expected",
+                  "routing"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "expected": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "priority",
+                      "weight"
+                    ],
+                    "properties": {
+                      "priority": {
+                        "type": "integer",
+                        "minimum": -100,
+                        "maximum": 100
+                      },
+                      "weight": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 100
+                      }
+                    }
+                  },
+                  "routing": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "priority",
+                      "weight"
+                    ],
+                    "properties": {
+                      "priority": {
+                        "type": "integer",
+                        "minimum": -100,
+                        "maximum": 100
+                      },
+                      "weight": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 100
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "priority",
+                    "weight"
+                  ],
+                  "properties": {
+                    "priority": {
+                      "type": "integer",
+                      "minimum": -100,
+                      "maximum": 100
+                    },
+                    "weight": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100
                     }
                   }
                 }

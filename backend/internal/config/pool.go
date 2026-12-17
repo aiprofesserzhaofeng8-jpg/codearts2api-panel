@@ -37,3 +37,21 @@ func (p PoolSettings) Validate() error {
 	}
 	return nil
 }
+
+// RoutePreference affects only the choice among already eligible accounts.
+// A zero value, including data from older versions, uses the regular pool.
+type RoutePreference struct {
+	Priority int `json:"priority"`
+	Weight   int `json:"weight"`
+}
+
+func (p RoutePreference) Valid() bool {
+	return p.Priority >= -100 && p.Priority <= 100 && p.Weight >= 1 && p.Weight <= 100
+}
+
+func (p RoutePreference) Effective() RoutePreference {
+	if !p.Valid() {
+		return RoutePreference{Weight: 1}
+	}
+	return p
+}

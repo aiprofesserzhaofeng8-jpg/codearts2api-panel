@@ -139,6 +139,7 @@ func (s *Store) upsertAccountLocked(a *accounts.Account) bool {
 			a.ProxyID, a.Egress = ex.ProxyID, ex.Egress
 			a.Enabled, a.Paused = ex.Enabled, ex.Paused
 			a.MaxInFlight = ex.MaxInFlight
+			a.RoutePreference = ex.RoutePreference
 			delete(s.st.creditSnapshots, ex.ID)
 			s.st.Accounts[i] = cloneAccount(a)
 			return false

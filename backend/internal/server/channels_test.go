@@ -1,12 +1,16 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"codearts2api/internal/access"
+	"codearts2api/internal/provider"
 	"codearts2api/internal/storage"
 )
 
@@ -214,5 +218,81 @@ func TestChannelBatchAdmission(t *testing.T) {
 	}
 	if f.chats.Load() != 1 {
 		t.Fatal("duplicated metered attempt")
+	}
+}
+
+type failoverChannel struct {
+	*localChannel
+	limited atomic.Int32
+}
+
+func (f *failoverChannel) Stream(ctx context.Context, raw json.RawMessage, r provider.Request, emit func([]byte) error) error {
+	if strings.Contains(string(raw), "rate-fixture") {
+		f.limited.Add(1)
+		return &provider.Error{Status: 429, RetryAt: time.Now().Add(time.Minute).Unix()}
+	}
+	return f.localChannel.Stream(ctx, raw, r, emit)
+}
+
+func TestChannelRoutingFailover(t *testing.T) {
+	s, local := channelServer(t)
+	f := &failoverChannel{localChannel: local}
+	s.Providers = provider.NewRegistry()
+	if err := s.Providers.Register(f); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Store.UpdateSettings(func(c *storage.Settings) { c.MaxRetries = 2 }); err != nil {
+		t.Fatal(err)
+	}
+	admin := adminTestCookie(s, "admin-fixture")
+	body := fmt.Sprintf(`%s,"additional_keys":["rate-fixture"],"revision":%d,"new_group":"pair","mappings":[{"model":"org/foo","public":"pair-chat"}]}`, strings.TrimSuffix(createChannel, "}"), s.Store.UnifiedSnapshot().Revision)
+	if w := userHTTP(s, admin, "POST", channelsPath, body); w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	ids := s.Store.Accounts()
+	groups := s.Store.CanonicalGroups()
+	g := groups[len(groups)-1]
+	k, err := s.Store.AddKeyInGroupAndSave("test", g.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const path = channelsPath + "/routing"
+	update := fmt.Sprintf(`{"id":%q,"expected":{"priority":0,"weight":1},"routing":{"priority":12,"weight":2}}`, ids[1].ID)
+	createTestUser(t, s, "team-member", g.ID)
+	if w := userHTTP(s, loginTestUser(t, s, "team-member"), "POST", path, update); w.Code != 403 {
+		t.Fatal(w.Code)
+	}
+	for _, tc := range []struct {
+		request string
+		status  int
+	}{
+		{strings.Replace(update, `"priority":12,`, "", 1), 400},
+		{strings.Replace(update, `"priority":12`, `"priority":101`, 1), 400},
+		{strings.Replace(update, `"weight":2`, `"weight":0`, 1), 400},
+		{update, 200}, {update, 409},
+	} {
+		if w := userHTTP(s, admin, "POST", path, tc.request); w.Code != tc.status {
+			t.Fatalf("routing: %d, want %d", w.Code, tc.status)
+		}
+	}
+	for i := 1; i <= 2; i++ {
+		w := responseRequest(s, k.Key, "/v1/chat/completions", `{"model":"pair-chat","messages":[{"role":"user","content":"hello"}]}`)
+		if w.Code != 200 || f.limited.Load() != 1 || local.chats.Load() != int32(i) {
+			t.Fatalf("request %d: status %d, limited %d, fallback %d", i, w.Code, f.limited.Load(), local.chats.Load())
+		}
+	}
+	list := userHTTP(s, admin, "GET", channelsPath, "")
+	var summary struct {
+		Channels []struct {
+			Cooling map[string]int64 `json:"cooling_models"`
+		} `json:"channels"`
+	}
+	if json.Unmarshal(list.Body.Bytes(), &summary) != nil || len(summary.Channels) != 2 || summary.Channels[1].Cooling["org/foo"] <= time.Now().Unix() || len(summary.Channels[0].Cooling) > 0 {
+		t.Fatal("wrong cooldown scope")
+	}
+	for _, state := range s.Store.PoolSnapshot() {
+		if state.InFlight != 0 {
+			t.Fatal("leaked lease")
+		}
 	}
 }

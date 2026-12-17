@@ -25,6 +25,9 @@ type Account struct {
 	ExternalID  string          `json:"external_id,omitempty"`
 	Credentials json.RawMessage `json:"provider_credentials,omitempty"`
 
+	// Optional scheduling hint, independent of credentials and access grants.
+	RoutePreference config.RoutePreference `json:"route_preference,omitzero"`
+
 	ID             string `json:"id"`
 	Name           string `json:"name"`
 	Source         string `json:"source"`    // desktop | manual

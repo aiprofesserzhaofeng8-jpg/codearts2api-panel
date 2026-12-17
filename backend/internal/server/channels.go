@@ -12,6 +12,7 @@ import (
 
 	"codearts2api/internal/accounts"
 	"codearts2api/internal/catalog"
+	"codearts2api/internal/config"
 	"codearts2api/internal/gateway"
 	"codearts2api/internal/provider"
 	"codearts2api/internal/storage"
@@ -137,6 +138,8 @@ func (s *Server) listChannels(w http.ResponseWriter, c channelConfigurator) {
 		}
 	}
 	rows := []map[string]any{}
+	health := s.Store.ModelHealthSnapshot()
+	now := time.Now().Unix()
 	for _, a := range s.Store.Accounts() {
 		if a.ProviderID() != provider.Custom {
 			continue
@@ -165,7 +168,21 @@ func (s *Server) listChannels(w http.ResponseWriter, c channelConfigurator) {
 				members = append(members, g.Name)
 			}
 		}
-		rows = append(rows, map[string]any{"id": a.ID, "name": a.Name, "enabled": a.Enabled, "paused": a.Paused, "base_url": c.ChannelBase(a.Credentials), "configured": snap != nil && snap.List.Kind == "configured", "groups": members, "mappings": mappings})
+		cooling := make(map[string]int64)
+		for _, id := range ids {
+			if until := health[a.ID][provider.ModelID(provider.Custom, a.ID, id)].CooldownUntil; until > now {
+				cooling[id] = until
+			}
+		}
+		row := map[string]any{
+			"id": a.ID, "name": a.Name, "enabled": a.Enabled, "paused": a.Paused,
+			"base_url": c.ChannelBase(a.Credentials), "configured": snap != nil && snap.List.Kind == "configured",
+			"groups": members, "mappings": mappings, "routing": a.RoutePreference.Effective(), "cooling_models": cooling,
+		}
+		if a.CooldownUntil > now {
+			row["cooldown_until"] = a.CooldownUntil
+		}
+		rows = append(rows, row)
 	}
 	writeJSON(w, 200, map[string]any{"channels": rows, "groups": options, "revision": snapshot.Revision, "names": names})
 }
@@ -265,4 +282,29 @@ func (s *Server) handleChannelTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeErr(w, 502, "对话测试失败，请检查模型权限、密钥和接口格式", "upstream_error")
+}
+
+func (s *Server) handleChannelRouting(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeErr(w, 405, "仅支持 POST", "invalid_request_error")
+		return
+	}
+	var in struct {
+		ID       string          `json:"id"`
+		Expected json.RawMessage `json:"expected"`
+		Routing  json.RawMessage `json:"routing"`
+	}
+	if !decodeUserBodyLimit(w, r, &in, 4096) {
+		return
+	}
+	var expected, next config.RoutePreference
+	if in.ID == "" || config.StrictModelJSON(in.Expected, &expected, "priority", "weight") != nil || config.StrictModelJSON(in.Routing, &next, "priority", "weight") != nil {
+		writeErr(w, 400, "请提供渠道和完整的调度设置", "invalid_request_error")
+		return
+	}
+	if err := s.Store.SetChannelRouting(in.ID, expected, next); err != nil {
+		writeModelError(w, err, 500)
+		return
+	}
+	writeJSON(w, 200, next)
 }

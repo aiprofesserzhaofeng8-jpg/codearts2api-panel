@@ -223,6 +223,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/admin/api/accounts/channel", s.withAdminAuth(s.handleChannel))
 	mux.HandleFunc("/admin/api/channels", s.withAdminAuth(s.handleChannels))
 	mux.HandleFunc("/admin/api/channels/preview", s.withAdminAuth(s.handleChannelPreview))
+	mux.HandleFunc("/admin/api/channels/routing", s.withAdminAuth(s.handleChannelRouting))
 	mux.HandleFunc("/admin/api/channels/test", s.withAdminAuth(s.handleChannelTest))
 	mux.HandleFunc("/admin/api/accounts/models", s.withAdminAuth(s.handleAccountModels))
 	mux.HandleFunc("/admin/api/claim", s.withAdminAuth(s.handleAdminClaim))

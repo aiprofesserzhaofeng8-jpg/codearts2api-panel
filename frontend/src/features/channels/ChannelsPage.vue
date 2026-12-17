@@ -6,6 +6,7 @@ import { refresh } from '../../shared/refresh';
 import { toast } from '../../shared/dom';
 import UiIcon from '../../components/UiIcon.vue';
 import CloseButton from '../../components/CloseButton.vue';
+import ChannelRouting from './ChannelRouting.vue';
 import ChannelSetup from './ChannelSetup.vue';
 
 type Directory = GetResponse<'/admin/api/channels'>;
@@ -21,6 +22,26 @@ const rows = computed(() => {
 });
 const active = (channel: Channel) => channel.enabled && !channel.paused;
 const models = (channel: Channel) => [...new Set(channel.mappings.map(m => m.model))];
+const editing = ref<Channel>();
+const now = ref(Date.now() / 1000);
+let expiry: number | undefined;
+function tickCooldown() {
+  window.clearTimeout(expiry);
+  now.value = Date.now() / 1000;
+  let next = Infinity;
+  for (const row of directory.value?.channels ?? []) {
+    for (const until of [row.cooldown_until, ...Object.values(row.cooling_models)]) {
+      if (until && until > now.value) next = Math.min(next, until);
+    }
+  }
+  if (Number.isFinite(next)) expiry = window.setTimeout(tickCooldown, Math.min(86400000, Math.ceil((next - now.value) * 1000)));
+}
+function cooldown(until?: number) {
+  if (typeof until !== 'number' || until <= now.value) return '';
+  const date = new Date(until * 1000);
+  const time = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  return tr('冷却至 {time}').replace('{time}', time);
+}
 let generation = 0;
 async function load() {
   const request = ++generation;
@@ -28,17 +49,35 @@ async function load() {
   error.value = '';
   try {
     const data = await api('/admin/api/channels');
-    if (request === generation) directory.value = data;
+    if (request === generation) {
+      directory.value = data;
+      tickCooldown();
+    }
   } catch (e) {
     if (!isAbortError(e) && request === generation) error.value = tr((e as Error).message);
   } finally { if (request === generation) loading.value = false; }
 }
 function visit(event: Event) {
   if ((event as CustomEvent).detail === 'channels') void load();
-  else { adding.value = false; dialog.value?.close(); }
+  else {
+    generation++;
+    window.clearTimeout(expiry);
+    adding.value = false;
+    editing.value = undefined;
+    dialog.value?.close();
+  }
 }
 onMounted(() => window.addEventListener('channel-route', visit));
-onUnmounted(() => window.removeEventListener('channel-route', visit));
+onUnmounted(() => {
+  generation++;
+  window.clearTimeout(expiry);
+  window.removeEventListener('channel-route', visit);
+});
+function routeUpdated(saved: boolean) {
+  editing.value = undefined;
+  if (saved) toast(tr('渠道调度已保存'), 'ok');
+  void load();
+}
 function updated() {
   void refresh({ skipCredits: true });
   if (location.hash === '#channels') void load();
@@ -108,25 +147,32 @@ async function probe() {
       <article v-for="c in rows" :key="c.id" class="channel-row">
         <div>
           <div class="identity"><strong>{{c.name}}</strong><span class="state" :class="{active:active(c)}">{{tr(!c.enabled ? '已停用' : c.paused ? '已暂停' : '已启用')}}</span></div>
+          <div v-if="active(c) && cooldown(c.cooldown_until)" class="cooling">{{cooldown(c.cooldown_until)}}</div>
           <div class="address">{{c.base_url}}</div>
           <small>{{tr('所属分组')}} · {{c.groups.join('、') || tr('未分组')}}</small>
         </div>
         <div class="mapped">
           <details v-if="c.mappings.length">
-            <summary>{{models(c).length}} {{tr('个模型')}}</summary>
+            <summary>{{models(c).length}} {{tr('个模型')}}
+              <small v-if="Object.values(c.cooling_models).some(until => until > now)" class="cooling"> · {{tr('有模型冷却中')}}</small>
+            </summary>
             <div v-for="m in c.mappings" :key="JSON.stringify(m)" class="pair">
               <span>{{m.model}}</span><UiIcon name="arrow-right"/><strong>{{m.public || tr('未映射')}}</strong>
+              <small v-if="cooldown(c.cooling_models[m.model])" class="cooling">{{cooldown(c.cooling_models[m.model])}}</small>
             </div>
           </details>
           <span v-else>{{tr('未保存模型')}}</span>
+          <div class="preference">{{tr('优先级')}} {{c.routing.priority}} · {{tr('权重')}} {{c.routing.weight}}</div>
         </div>
         <div class="actions">
           <button type="button" class="btn sm" :disabled="busy || loading || !active(c) || !c.mappings.length" @click="test(c)">{{tr('测试对话')}}</button>
+          <button type="button" class="btn sm" :disabled="busy || loading" @click="editing = c">{{tr('调度')}}</button>
           <button type="button" class="btn sm" :disabled="busy || loading" @click="rotate(c)">{{tr('更换密钥')}}</button>
           <button type="button" class="btn sm" :disabled="busy || loading" @click="toggle(c)">{{tr(active(c) ? '停用' : c.enabled ? '恢复' : '启用')}}</button>
         </div>
       </article>
     </div>
+    <ChannelRouting v-if="editing" :channel="editing" @close="editing = undefined" @saved="routeUpdated(true)" @reload="routeUpdated(false)" />
     <ChannelSetup v-if="adding && directory" :directory="directory" @close="adding = false" @saved="saved" @reload="load" />
     <dialog ref="dialog" class="modal modal-small" aria-labelledby="channelTestTitle" @cancel="busy && $event.preventDefault()">
       <form @submit.prevent="probe">
@@ -163,6 +209,8 @@ h2 small{margin-left:5px;font-variant-numeric:tabular-nums}
 .active,.success{color:var(--ok)}
 .address{margin:6px 0;overflow-wrap:anywhere}
 .mapped{padding-top:4px}
+.preference{margin-top:7px;font-variant-numeric:tabular-nums}
+.cooling{color:var(--warn, #a65c09);font-size:12px}
 summary{cursor:pointer;color:var(--text)}
 .pair{padding-top:10px}
 .pair strong{color:var(--text)}

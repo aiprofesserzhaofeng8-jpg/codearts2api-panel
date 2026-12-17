@@ -60,3 +60,50 @@ func MaxInFlight(override, fallback int) int {
 	}
 	return fallback
 }
+
+// Ranked is a projection of one eligible account. Positive weights only
+// break ties within the highest priority and, for least_inflight, lowest load.
+type Ranked struct {
+	InFlight, Priority, Weight int
+}
+
+// SelectRanked preserves rotation for equal weights. A weighted draw only
+// needs a second pass when the winning tier has unequal weights. The caller
+// supplies a stable candidate view and a draw in [0, total).
+func SelectRanked(n, cursor int, strategy string, candidate func(int) (Ranked, bool), draw func(int) int) (int, int) {
+	first, total, unequal := -1, 0, false
+	var best Ranked
+	for i := 0; i < n; i++ {
+		idx := (cursor + i) % n
+		c, ok := candidate(idx)
+		if !ok {
+			continue
+		}
+		if first < 0 || c.Priority > best.Priority || c.Priority == best.Priority && strategy == "least_inflight" && c.InFlight < best.InFlight {
+			first, best, total, unequal = idx, c, c.Weight, false
+		} else if c.Priority == best.Priority && (strategy != "least_inflight" || c.InFlight == best.InFlight) {
+			total += c.Weight
+			unequal = unequal || c.Weight != best.Weight
+		}
+	}
+	if first < 0 {
+		return -1, cursor
+	}
+	if strategy == "sequential_exhaust" {
+		return first, first
+	}
+	if unequal {
+		roll := draw(total)
+		for idx := 0; idx < n; idx++ {
+			c, ok := candidate(idx)
+			if !ok || c.Priority != best.Priority || strategy == "least_inflight" && c.InFlight != best.InFlight {
+				continue
+			}
+			roll -= c.Weight
+			if roll < 0 {
+				return idx, (idx + 1) % n
+			}
+		}
+	}
+	return first, (first + 1) % n
+}

@@ -222,9 +222,9 @@ async function save() {
 .channel-setup{width:min(720px,calc(100vw - 28px))}
 form{display:flex;flex-direction:column;max-height:min(90dvh,880px)}
 .modal-head,.modal-actions{align-items:center;gap:10px}
-.modal-body{overflow:auto}
-fieldset{min-width:0;padding:0;border:none;display:grid;gap:12px;margin:0}
-fieldset+fieldset{margin-top:19px;padding-top:19px;border-top:1px solid var(--line)}
+.modal-body{overflow:auto;padding-block:16px}
+fieldset{min-width:0;padding:0;border:none;display:grid;gap:9px;margin:0}
+fieldset+fieldset{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
 legend{float:left;padding:0;font-weight:650;font-size:14px}
 small,.labels{font-size:12px;font-weight:450;color:var(--text-2)}
 small{padding-left:6px}

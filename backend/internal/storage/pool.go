@@ -3,6 +3,7 @@ package storage
 import (
 	"codearts2api/internal/access"
 	"fmt"
+	"math/rand/v2"
 	"sync"
 	"time"
 
@@ -229,10 +230,36 @@ func (s *Store) acquireReasoningAccount(session string, models []string, exclude
 		}
 	}
 	if selected == nil {
-		chosen, cursor := scheduler.Select(len(s.st.Accounts), s.pool.cursor, cfg.Strategy, func(idx int) (bool, int) {
-			a := s.st.Accounts[idx]
-			return eligible(a), s.pool.inFlight[a.ID]
-		})
+		// Custom sources require explicit unified grants. Ranking happens
+		// after sticky reuse and applies only to a multi-source selection.
+		rank := false
+		if len(targets) > 1 {
+			for _, t := range targets {
+				if t.platform == provider.Custom {
+					rank = true
+					break
+				}
+			}
+		}
+		var chosen, cursor int
+		if rank {
+			chosen, cursor = scheduler.SelectRanked(len(s.st.Accounts), s.pool.cursor, cfg.Strategy, func(idx int) (scheduler.Ranked, bool) {
+				a := s.st.Accounts[idx]
+				if !eligible(a) {
+					return scheduler.Ranked{}, false
+				}
+				p := config.RoutePreference{Weight: 1}
+				if a.ProviderID() == provider.Custom {
+					p = a.RoutePreference.Effective()
+				}
+				return scheduler.Ranked{InFlight: s.pool.inFlight[a.ID], Priority: p.Priority, Weight: p.Weight}, true
+			}, rand.IntN)
+		} else {
+			chosen, cursor = scheduler.Select(len(s.st.Accounts), s.pool.cursor, cfg.Strategy, func(idx int) (bool, int) {
+				a := s.st.Accounts[idx]
+				return eligible(a), s.pool.inFlight[a.ID]
+			})
+		}
 		if chosen < 0 {
 			if len(selections) > 0 && len(exclude) == 0 && !otherBlock && firstRetry > 0 {
 				if nonRateCooldown {

@@ -39,6 +39,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/api/channels/routing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Compare and set channel scheduling preferences. Reuses existing access checks, attempt limits and cooldowns. No provider call. */
+        post: operations["post__admin_api_channels_routing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/api/channels/test": {
         parameters: {
             query?: never;
@@ -2709,6 +2726,16 @@ export interface operations {
                             paused: boolean;
                             base_url: string;
                             groups: string[];
+                            routing: {
+                                priority: number;
+                                weight: number;
+                            };
+                            /** @description Active model cooldowns, by upstream model ID, in Unix seconds */
+                            cooling_models: {
+                                [key: string]: number;
+                            };
+                            /** @description Active account cooldown in Unix seconds */
+                            cooldown_until?: number;
                             mappings: {
                                 model: string;
                                 public: string;
@@ -2819,6 +2846,52 @@ export interface operations {
                 content: {
                     "application/json": {
                         models: string[];
+                    };
+                };
+            };
+            /** @description Rejected */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post__admin_api_channels_routing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                    expected: {
+                        priority: number;
+                        weight: number;
+                    };
+                    routing: {
+                        priority: number;
+                        weight: number;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        priority: number;
+                        weight: number;
                     };
                 };
             };

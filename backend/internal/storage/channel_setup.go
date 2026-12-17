@@ -148,3 +148,37 @@ func (s *Store) ConfigureChannel(members []ChannelMember, public []string, expec
 	s.rebuildPublishedLocked()
 	return nil
 }
+
+// SetChannelRouting updates only the preference seen by the editor. Neither
+// credential rotation nor an unrelated group edit can be overwritten.
+func (s *Store) SetChannelRouting(id string, expected, next config.RoutePreference) error {
+	if !expected.Valid() || !next.Valid() {
+		return config.ModelFailure(400, "invalid_routing", "优先级范围为 -100 到 100，权重范围为 1 到 100")
+	}
+	s.saveMu.Lock()
+	defer s.saveMu.Unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, a := range s.st.Accounts {
+		if a.ID != id || a.ProviderID() != provider.Custom {
+			continue
+		}
+		before := a.RoutePreference
+		if before.Effective() != expected {
+			return config.ModelFailure(409, "routing_changed", "渠道调度已变化，请刷新后重试")
+		}
+		if next == expected {
+			return nil
+		}
+		if next == (config.RoutePreference{Weight: 1}) {
+			next = config.RoutePreference{}
+		}
+		a.RoutePreference = next
+		if err := s.saveGroupStateLocked(); err != nil {
+			a.RoutePreference = before
+			return config.ModelFailure(500, "channel_save_failed", "保存渠道失败，未应用任何修改")
+		}
+		return nil
+	}
+	return config.ModelFailure(404, "channel_missing", "渠道不存在")
+}
