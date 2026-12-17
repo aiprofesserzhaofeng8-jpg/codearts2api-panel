@@ -13,6 +13,7 @@ import (
 )
 
 const CodeArts = "codearts"
+const Custom = "custom"
 const WorkBuddy = "workbuddy"
 const Trae = "trae"
 const Qoder = "qoder"

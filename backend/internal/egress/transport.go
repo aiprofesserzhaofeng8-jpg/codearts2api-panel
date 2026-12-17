@@ -179,3 +179,10 @@ func Failure(err error) *Error {
 	}
 	return nil
 }
+
+// ProxyBound lets direct-only transports reject a bound proxy before sending
+// credentials. An explicit direct fallback has no proxy ID.
+func ProxyBound(ctx context.Context) bool {
+	b, ok := ctx.Value(key{}).(binding)
+	return ok && (b.id != "" || b.proxy != nil)
+}
