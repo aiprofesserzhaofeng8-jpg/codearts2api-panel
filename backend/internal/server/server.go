@@ -220,6 +220,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/admin/api/credits", s.withAdminAuth(s.handleAdminCredits))
 	mux.HandleFunc("/admin/api/models/probe", s.withAdminAuth(s.handleAdminModelProbe))
 	mux.HandleFunc("/admin/api/models/refresh", s.withAdminAuth(s.handleAdminRefreshModels))
+	mux.HandleFunc("/admin/api/accounts/channel", s.withAdminAuth(s.handleChannel))
 	mux.HandleFunc("/admin/api/accounts/models", s.withAdminAuth(s.handleAccountModels))
 	mux.HandleFunc("/admin/api/claim", s.withAdminAuth(s.handleAdminClaim))
 	mux.HandleFunc("/admin/api/claim/job", s.withAdminAuth(s.handleAdminClaimJob))

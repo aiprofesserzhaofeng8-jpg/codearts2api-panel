@@ -9,6 +9,7 @@ import (
 	"codearts2api/internal/claude"
 	"codearts2api/internal/cline"
 	"codearts2api/internal/commandcode"
+	"codearts2api/internal/custom"
 	"codearts2api/internal/deepseek"
 	"codearts2api/internal/gemini"
 	"codearts2api/internal/grok"
@@ -31,6 +32,7 @@ import (
 
 func New() []provider.Adapter {
 	return []provider.Adapter{
+		custom.New(),
 		workbuddy.New(),
 		trae.New(),
 		qoder.New(),

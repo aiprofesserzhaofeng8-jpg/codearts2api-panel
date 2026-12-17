@@ -77,6 +77,10 @@ func (s *Server) handleAccountModels(w http.ResponseWriter, r *http.Request) {
 	defer release()
 	target, old := s.Store.ModelSyncTarget(id)
 	action := r.URL.Query().Get("action")
+	if a.ProviderID() == provider.Custom && action != "preview" && action != "save" {
+		writeErr(w, 400, "自定义渠道请先预览再保存", "invalid_request_error")
+		return
+	}
 	if action == "save" {
 		s.saveModelDraft(w, r, id, target, old)
 		return
@@ -126,6 +130,10 @@ func (s *Server) handleAccountModels(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 502, msg, "upstream_error")
 		return
 	}
+	s.prepareAccountModels(w, r, id, action, target, old, got)
+}
+
+func (s *Server) prepareAccountModels(w http.ResponseWriter, r *http.Request, id, action string, target storage.ModelSyncTarget, old *accounts.ModelSnapshot, got *catalog.AccountModelList) {
 	var prev *catalog.AccountModelList
 	if old != nil {
 		prev = (*catalog.AccountModelList)(&old.List)
@@ -171,7 +179,7 @@ func (s *Server) handleAccountModels(w http.ResponseWriter, r *http.Request) {
 				s.modelPreviews.CompareAndDelete(id, value)
 			}
 		})
-		writeJSON(w, 200, map[string]any{"snapshot": snapshot, "preview_id": draft.id})
+		writeJSON(w, 200, map[string]any{"account_id": id, "snapshot": snapshot, "preview_id": draft.id})
 		return
 	}
 	writeModelSnapshot(w, snapshot, s.Store.SaveModelSnapshot(target, snapshot))

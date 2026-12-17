@@ -26,6 +26,11 @@ func (r *Runtime) DiscoverAccountModels(ctx context.Context, id string, fetch fu
 	if err != nil {
 		return nil, err
 	}
+	return AccountObservation(a, rows), nil
+}
+
+// AccountObservation projects an already-read catalog without contacting the provider again.
+func AccountObservation(a *accounts.Account, rows []provider.Model) *AccountModelList {
 	result := &AccountModelList{AccountID: a.ID, Provider: a.ProviderID(), Scope: a.Scope, ObservedAt: time.Now().UTC(), Models: make([]ObservedModel, 0, len(rows))}
 	result.Kind = "live"
 	switch {
@@ -46,7 +51,7 @@ func (r *Runtime) DiscoverAccountModels(ctx context.Context, id string, fetch fu
 		}
 		result.Models = append(result.Models, ObservedModel{ID: id, Name: m.Name, Context: m.Context, MaxOutput: m.MaxOutput, Credit: m.Credit, ImageInput: m.ImageInput, ToolCalling: m.ToolCalling, Protocols: m.SupportedProtocols, NonStreaming: !m.StreamOnly})
 	}
-	return result, nil
+	return result
 }
 
 type AccountModelDiff = accounts.ModelDelta

@@ -56,6 +56,9 @@ func (s *Server) handleAdminState(w http.ResponseWriter, r *http.Request) {
 		if a.ProviderID() != provider.CodeArts && s.Providers != nil {
 			if adapter, ok := s.Providers.Get(a.ProviderID()); ok {
 				if raw, identity, err := adapter.Normalize(a.Credentials); err == nil {
+					if channel, ok := adapter.(accounts.ChannelAdapter); ok {
+						row["channel_base_url"] = channel.ChannelBase(raw)
+					}
 					if configurable, ok := adapter.(provider.ProtocolSettings); ok {
 						value, options := configurable.ProtocolOptions(raw)
 						if len(options) > 0 {
@@ -101,7 +104,7 @@ func (s *Server) handleAdminState(w http.ResponseWriter, r *http.Request) {
 		"provider_errors": s.providerModelErrors(),
 		"catalog_refresh": s.Catalog.RefreshReport(),
 		"keys":            safeKeys,
-		"models":          s.Reg.List(s.Store.Settings().ModelAliases),
+		"models":          s.adminModels(),
 		"settings":        settings,
 		"stats":           s.Store.Stats(),
 		"upstream_error":  cacheErr,

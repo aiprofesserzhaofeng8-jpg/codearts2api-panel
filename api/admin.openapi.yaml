@@ -6,6 +6,124 @@
     "description": "Same-origin management contract; inference bodies are not filtered by this schema. Variant operations are intentionally extensible. Query parameters and opaque provider payloads retain their existing handler validation."
   },
   "paths": {
+    "/admin/api/accounts/channel": {
+      "post": {
+        "operationId": "post__admin_api_accounts_channel",
+        "description": "Create an admin-managed public HTTPS Chat Completions channel or rotate its key at the stored address. Checks /models only. Creation returns a private ten-minute preview. Save the selected models explicitly.",
+        "security": [
+          {
+            "adminCookie": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "name",
+                      "base_url",
+                      "api_key",
+                      "direct"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "maxLength": 80,
+                        "minLength": 1
+                      },
+                      "base_url": {
+                        "type": "string",
+                        "format": "uri",
+                        "maxLength": 1024
+                      },
+                      "api_key": {
+                        "type": "string",
+                        "writeOnly": true,
+                        "minLength": 1,
+                        "maxLength": 4096
+                      },
+                      "direct": {
+                        "type": "boolean",
+                        "const": true
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "api_key",
+                      "direct"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "api_key": {
+                        "type": "string",
+                        "writeOnly": true,
+                        "minLength": 1,
+                        "maxLength": 4096
+                      },
+                      "direct": {
+                        "type": "boolean",
+                        "const": true
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved. Creation includes snapshot and preview_id. Rotation invalidates outstanding previews.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "account_id"
+                  ],
+                  "properties": {
+                    "account_id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "preview_id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "snapshot": {
+                      "$ref": "#/components/schemas/AccountModelSnapshot"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Channel unchanged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/api/accounts/models": {
       "get": {
         "operationId": "get__admin_api_accounts_models",
@@ -6915,6 +7033,12 @@
       "Account": {
         "type": "object",
         "properties": {
+          "channel_base_url": {
+            "type": "string",
+            "format": "uri",
+            "readOnly": true,
+            "description": "Custom channel API prefix, shown to administrators when confirming a key change."
+          },
           "id": {
             "type": "string"
           },

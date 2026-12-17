@@ -7,6 +7,7 @@ import (
 
 	"codearts2api/internal/accounts"
 	"codearts2api/internal/codearts"
+	"codearts2api/internal/provider"
 )
 
 // Domain errors retain the existing admin API status and error envelope.
@@ -111,6 +112,10 @@ func (s *Server) handleProviderImport(w http.ResponseWriter, r *http.Request) {
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&body) != nil {
 		writeErr(w, 400, "导入格式无效", "invalid_request_error")
+		return
+	}
+	if body.Provider == provider.Custom {
+		writeErr(w, 400, "请从自定义渠道入口添加", "invalid_request_error")
 		return
 	}
 	id, err := s.ProviderLogins.Import(r.Context(), accounts.ProviderImportRequest{

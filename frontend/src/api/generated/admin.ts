@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/admin/api/accounts/channel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Create an admin-managed public HTTPS Chat Completions channel or rotate its key at the stored address. Checks /models only. Creation returns a private ten-minute preview. Save the selected models explicitly. */
+        post: operations["post__admin_api_accounts_channel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/api/accounts/models": {
         parameters: {
             query?: never;
@@ -1655,6 +1672,11 @@ export interface components {
         };
         /** @description Public masked account DTO. Optional provider fields are not inferred when absent. Times are Unix seconds; expires_in is seconds. */
         Account: {
+            /**
+             * Format: uri
+             * @description Custom channel API prefix, shown to administrators when confirming a key change.
+             */
+            readonly channel_base_url?: string;
             id: string;
             name: string;
             provider: string;
@@ -2611,6 +2633,55 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    post__admin_api_accounts_channel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** Format: uri */
+                    base_url: string;
+                    api_key: string;
+                    /** @constant */
+                    direct: true;
+                } | {
+                    id: string;
+                    api_key: string;
+                    /** @constant */
+                    direct: true;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved. Creation includes snapshot and preview_id. Rotation invalidates outstanding previews. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        account_id: string;
+                        preview_id?: string;
+                        snapshot?: components["schemas"]["AccountModelSnapshot"];
+                    };
+                };
+            };
+            /** @description Channel unchanged */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get__admin_api_accounts_models: {
         parameters: {
             query: {
