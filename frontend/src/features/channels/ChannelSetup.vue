@@ -11,6 +11,7 @@ const props = defineProps<{ directory: Directory }>();
 const emit = defineEmits<{ close: []; saved: [id: string]; reload: [] }>();
 const dialog = ref<HTMLDialogElement>();
 const name = ref(''), base = ref(''), key = ref(''), confirmed = ref(false);
+const additional = ref<string[]>([]);
 const prefix = computed(() => channelPrefix(base.value));
 const catalog = ref<string[]>([]), manual = ref(''), mappings = ref<Mapping[]>([]);
 const selected = ref<string[]>([]), newGroup = ref(''), creating = ref(!props.directory.groups.length);
@@ -20,6 +21,11 @@ const ready = computed(() => !!(name.value.trim() && prefix.value && confirmed.v
 const targetGroups = computed(() => props.directory.groups.filter(g => selected.value.includes(g.id)));
 const existing = computed(() => new Set(props.directory.names.map(n => n.toLowerCase())));
 const validation = computed(() => {
+  if (additional.value.length) {
+    const keys = [key.value, ...additional.value];
+    if (keys.some(k => !k.trim()) || new Set(keys).size !== keys.length) return tr('密钥为空或重复，请检查后重试');
+    if ([...name.value.trim()].length > 75) return tr('批量添加时渠道名称最多 75 个字符');
+  }
   const names = new Set<string>();
   for (const item of mappings.value) {
     if (!item.public || /[\s/]/.test(item.public)) return tr('请填写不含空格和斜线的公开名');
@@ -39,15 +45,22 @@ function clearModels() {
   mappings.value = [];
   manual.value = directoryStatus.value = error.value = '';
 }
-watch(base, () => { confirmed.value = false; clearModels(); });
-watch(key, clearModels);
+// In manual mode the administrator may fill in the models before the connection.
+watch(base, () => {
+  if (confirmed.value || catalog.value.length) clearModels();
+  confirmed.value = false;
+});
+watch(key, () => {
+  if (catalog.value.length) clearModels();
+  directoryStatus.value = '';
+});
 watch(() => props.directory, () => {
   selected.value = [];
   conflict.value = false;
   error.value = tr('配置已更新，请重新确认分组');
 });
 onMounted(() => dialog.value?.showModal());
-onUnmounted(() => { read?.abort(); key.value = ''; });
+onUnmounted(() => { read?.abort(); key.value = ''; additional.value = []; });
 
 function add(id: string) {
   if (!id || mappings.value.some(row => row.model === id)) return;
@@ -65,6 +78,23 @@ function addManual() {
   }
   error.value = manual.value = '';
   ids.forEach(add);
+}
+function pasteKeys(event: ClipboardEvent, index: number) {
+  const text = event.clipboardData?.getData('text/plain');
+  if (!text || !/[\r\n]/.test(text)) return;
+  event.preventDefault();
+  const keys = text.split(/[\r\n]+/).map(k => k.trim()).filter(Boolean);
+  if (!keys.length) return;
+  if (keys.length + additional.value.length > 16 || keys.some(k => k.length > 4096)) {
+    error.value = tr('一次最多 16 把密钥，每把不超过 4096 个字符'); return;
+  }
+  if (index === 0) {
+    key.value = keys[0]!;
+    additional.value.unshift(...keys.slice(1));
+  } else {
+    additional.value.splice(index - 1, 1, ...keys);
+  }
+  error.value = '';
 }
 function connection() {
   return { name: name.value.trim(), base_url: prefix.value, api_key: key.value, direct: true };
@@ -92,10 +122,12 @@ async function save() {
   try {
     const { account_id } = await api('/admin/api/channels', { method: 'POST', body: {
       ...connection(), mappings: mappings.value, revision: props.directory.revision,
+      ...(additional.value.length ? { additional_keys: additional.value } : {}),
       ...(creating.value ? { new_group: newGroup.value.trim() } :
         { groups: targetGroups.value.map(({id, revision}) => ({id, revision})) }),
     } });
     key.value = '';
+    additional.value = [];
     emit('saved', account_id);
   } catch (e) {
     if (!isAbortError(e)) {
@@ -120,12 +152,22 @@ async function save() {
           <legend>{{tr('连接信息')}}</legend>
           <div class="credentials">
             <label>{{tr('渠道名称')}}<input v-model="name" maxlength="80" required :placeholder="tr('例如：研发推理服务')"></label>
-            <label>{{tr('API 密钥')}}<input v-model="key" required type="password" maxlength="4096" autocomplete="new-password" placeholder="Bearer API Key"></label>
+            <label>{{tr('API 密钥')}}<input v-model="key" required type="password" maxlength="4096" autocomplete="new-password" @paste="pasteKeys($event, 0)" :placeholder="tr('可粘贴多行，每行一把密钥')"></label>
+          </div>
+          <div v-for="(_,i) in additional" :key="i" class="extra">
+            <label>{{tr('API 密钥')}} {{i+2}}
+              <input v-model="additional[i]" required type="password" autocomplete="new-password" maxlength="4096" @paste="pasteKeys($event,i+1)">
+            </label>
+            <button type="button" class="btn xs" :aria-label="tr('移除密钥')+' '+(i+2)" @click="additional.splice(i,1)">{{tr('移除')}}</button>
+          </div>
+          <div class="batch">
+            <button type="button" class="btn xs" :disabled="additional.length >= 15" @click="additional.push('')">＋ {{tr('添加密钥')}}</button>
+            <span v-if="additional.length" class="hint">{{tr('每把密钥生成一条独立渠道，共享所选型号与授权。仅用第一把获取目录。')}}</span>
           </div>
           <label>{{tr('API 地址')}}<input v-model="base" type="url" required maxlength="1024" autocomplete="off" spellcheck="false" placeholder="https://api.example.com/v1"></label>
           <div v-if="base && !prefix" class="err-text">{{tr('请填写公网 HTTPS 前缀，去掉查询参数和具体接口路径。')}}</div>
           <label class="choice"><input v-model="confirmed" type="checkbox" :disabled="!prefix">
-            <span>{{tr('我已核对地址，同意直连该主机并发送此密钥。')}} <b>{{prefix}}</b></span>
+            <span>{{tr('我已核对地址，同意将所填密钥直连发送至该主机。')}} <b>{{prefix}}</b></span>
           </label>
         </fieldset>
         <fieldset :disabled="saving">
@@ -162,7 +204,7 @@ async function save() {
               <input v-model="selected" type="checkbox" :value="g.id">{{g.name}}
             </label>
           </div>
-          <span class="hint">{{tr('所选分组将能看见并调用以上公开名，来源固定为此渠道。')}}</span>
+          <span class="hint">{{tr('所选分组可查看并调用以上公开名，来源限定为本次添加的渠道。')}}</span>
           <span v-if="!creating && targetGroups.some(g => g.allowlist_enabled)" class="hint">{{tr('同时将所选型号加入分组白名单。')}}</span>
         </fieldset>
       </div>
@@ -189,7 +231,9 @@ small{padding-left:6px}
 label{display:grid;gap:6px;min-width:0;font-size:13px;overflow-wrap:anywhere}
 input:not([type=checkbox],[type=radio]){min-width:0;width:100%}
 .credentials{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.choice,.mode,.choices,.model-tools{display:flex;gap:8px;align-items:center}
+.extra{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}
+.batch .btn{flex:none}
+.batch,.choice,.mode,.choices,.model-tools{display:flex;gap:8px;align-items:center}
 .choice{cursor:pointer}
 .choice input{flex:none}
 .choices,.mode{flex-wrap:wrap;max-height:128px;overflow:auto}

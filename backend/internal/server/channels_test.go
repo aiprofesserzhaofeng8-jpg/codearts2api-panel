@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"codearts2api/internal/access"
 	"codearts2api/internal/storage"
 )
 
@@ -123,5 +124,95 @@ func TestChannelRejectOfflineRotationBeforeSetup(t *testing.T) {
 	change := fmt.Sprintf(`{"id":%q,"direct":true,"skip_discovery":true,"api_key":"another-key"}`, a.ID)
 	if w := userHTTP(s, admin, "POST", channelPath, change); w.Code != 409 || f.checks.Load() != 1 || strings.Contains(string(s.Store.Account(a.ID).Credentials), "another-key") {
 		t.Fatal("unconfigured channel accepted a key without discovery")
+	}
+}
+
+func TestChannelBatchAdmission(t *testing.T) {
+	s, f := channelServer(t)
+	admin := adminTestCookie(s, "admin-fixture")
+	g, err := s.Store.SaveUnifiedGroup(storage.AccountGroup{Name: "keys", AllowlistEnabled: true}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	save := func(keys []string, want int) []string {
+		t.Helper()
+		extra, _ := json.Marshal(keys)
+		body := fmt.Sprintf(`%s,"additional_keys":%s,"revision":%d,"groups":[{"id":%q,"revision":%d}],"mappings":[{"model":"org/foo","public":"batch-chat"}]}`, strings.TrimSuffix(createChannel, "}"), extra, s.Store.UnifiedSnapshot().Revision, g.ID, g.Revision)
+		w := userHTTP(s, admin, "POST", channelsPath, body)
+		if w.Code != want || strings.Contains(w.Body.String(), "secret") {
+			t.Fatal("batch", w.Code)
+		}
+		if want != 200 {
+			return nil
+		}
+		var result struct {
+			IDs []string `json:"account_ids"`
+		}
+		if json.Unmarshal(w.Body.Bytes(), &result) != nil || len(result.IDs) != len(keys)+1 {
+			t.Fatal("missing batch IDs")
+		}
+		return result.IDs
+	}
+	save([]string{"fixture-secret"}, 400)
+	save([]string{"second-secret", "has space"}, 400)
+	save(make([]string, 16), 400)
+	if len(s.Store.Accounts()) != 0 || len(s.Store.PublishedModels()) != 0 {
+		t.Fatal("partial save")
+	}
+	ids := save([]string{"second-secret"}, 200)
+	if f.checks.Load() != 0 || f.chats.Load() != 0 {
+		t.Fatal("unexpected calls")
+	}
+	if w := userHTTP(s, admin, "GET", channelsPath, ""); strings.Contains(w.Body.String(), "secret") {
+		t.Fatal("disclosed key")
+	}
+	k, err := s.Store.AddKeyInGroupAndSave("fixture", g.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap := s.Store.UnifiedSnapshot()
+	model := snap.Models[len(snap.Models)-1]
+	sel := access.UnifiedSelection{ID: model.ID, Revision: model.Revision, RoutingRevision: snap.Revision}
+	sources := []string{model.Sources[0].ID, model.Sources[1].ID}
+	acquire := func(session string, blocked map[string]bool) string {
+		t.Helper()
+		a, m, release, e := s.Store.AcquireUnifiedAccount(session, model.Name, sources, blocked, k.Key, sel)
+		if e != nil || a == nil || m != "custom/"+a.ID+"/org/foo" {
+			t.Fatal("incorrect selection", e)
+		}
+		release()
+		release()
+		return a.ID
+	}
+	if err = s.Store.UpdateSettings(func(c *storage.Settings) { c.Pool.Strategy = "round_robin" }); err != nil {
+		t.Fatal(err)
+	}
+	first := acquire("", nil)
+	second := acquire("", nil)
+	if first == second || acquire("", nil) != first || acquire("", map[string]bool{first: true}) != second {
+		t.Fatal("round robin / exclusion")
+	}
+	sticky := acquire("same-session", nil)
+	if acquire("same-session", nil) != sticky {
+		t.Fatal("lost sticky lease")
+	}
+	if !s.Store.SetAccountEnabled(sticky, false) || acquire("same-session", nil) == sticky {
+		t.Fatal("disabled member used")
+	}
+	change := fmt.Sprintf(`{"id":%q,"direct":true,"skip_discovery":true,"api_key":"new-secret"}`, ids[0])
+	if userHTTP(s, admin, "POST", channelPath, change).Code != 200 || !strings.Contains(string(s.Store.Account(ids[1]).Credentials), "second-secret") {
+		t.Fatal("rotation damaged sibling")
+	}
+	if err = s.Store.SetKeyBudgetAndSave(k.Key, storage.KeyBudget{MaxRequests: 1}, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, status := range []int{200, 402} {
+		w := responseRequest(s, k.Key, "/v1/chat/completions", `{"model":"batch-chat","messages":[{"role":"user","content":"hello"}]}`)
+		if w.Code != status {
+			t.Fatal("shared budget", w.Code)
+		}
+	}
+	if f.chats.Load() != 1 {
+		t.Fatal("duplicated metered attempt")
 	}
 }

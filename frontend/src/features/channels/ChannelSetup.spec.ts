@@ -85,3 +85,39 @@ it('keeps the draft after a stale group and requires a new selection', async () 
   expect(form.get('button[type=submit]').attributes('disabled')).toBeDefined();
   form.unmount();
 });
+it('masks pasted keys, previews only the first and rejects duplicate batch members', async () => {
+  const form = await open();
+  const paste = new Event('paste', { cancelable: true });
+  Object.defineProperty(paste, 'clipboardData', { value: { getData: () => 'key-one\nkey-two\nkey-two\n' } });
+  form.get('input[type=password]').element.dispatchEvent(paste);
+  await flushPromises();
+  expect(paste.defaultPrevented).toBe(true);
+  expect(form.findAll('input[type=password]')).toHaveLength(3);
+  expect(form.text()).not.toContain('key-two');
+  request.mockResolvedValueOnce(Response.json({models:['alpha']}));
+  await form.get('.model-tools button').trigger('click');
+  await flushPromises();
+  expect(request.mock.calls[0]![1].body).not.toContain('key-two');
+  await form.get('.group input').setValue(true);
+  expect(form.get('button[type=submit]').attributes('disabled')).toBeDefined();
+  await form.get('.extra button').trigger('click');
+  request.mockResolvedValueOnce(Response.json({account_id:'a',account_ids:['a','b']}));
+  await form.get('form').trigger('submit');
+  await flushPromises();
+  expect(JSON.parse(request.mock.calls[1]![1].body)).toMatchObject({api_key:'key-one',additional_keys:['key-two']});
+  form.unmount();
+});
+
+it('keeps manually entered mappings while filling in the connection and clears them on host change after confirmation', async () => {
+  const form = mount(ChannelSetup, { props: { directory: info } });
+  await form.get('.model-tools input').setValue('org/alpha');
+  await form.get('.model-tools input').trigger('keydown.enter');
+  await form.get('input[type=password]').setValue('fixture');
+  await form.get('input[type=url]').setValue('https://example.invalid/v1');
+  await form.get('.choice input[type=checkbox]').setValue(true);
+  expect(form.get('.mapping input').element).toHaveProperty('value', 'org-alpha');
+  await form.get('input[type=url]').setValue('https://second.invalid/v1');
+  expect(form.find('.mapping').exists()).toBe(false);
+  expect(form.get('.choice input[type=checkbox]').element).toHaveProperty('checked', false);
+  form.unmount();
+});

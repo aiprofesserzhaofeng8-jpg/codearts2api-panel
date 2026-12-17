@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -40,10 +41,11 @@ type channelMapping struct {
 
 type channelCreate struct {
 	accounts.ChannelInput
-	Mappings []channelMapping       `json:"mappings"`
-	Groups   []storage.ChannelGroup `json:"groups"`
-	NewGroup string                 `json:"new_group"`
-	Revision uint64                 `json:"revision"`
+	AdditionalKeys []string               `json:"additional_keys"`
+	Mappings       []channelMapping       `json:"mappings"`
+	Groups         []storage.ChannelGroup `json:"groups"`
+	NewGroup       string                 `json:"new_group"`
+	Revision       uint64                 `json:"revision"`
 }
 
 func (s *Server) handleChannels(w http.ResponseWriter, r *http.Request) {
@@ -60,38 +62,61 @@ func (s *Server) handleChannels(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in channelCreate
-	if !decodeUserBodyLimit(w, r, &in, 96<<10) {
+	if !decodeUserBodyLimit(w, r, &in, 160<<10) {
 		return
 	}
-	a, err := accounts.NewChannelDraft(c, in.ChannelInput)
-	if err != nil || len(in.Mappings) < 1 || len(in.Mappings) > 64 {
-		writeErr(w, 400, "请核对渠道地址、密钥、名称并选择 1–64 个模型", "invalid_request_error")
+	if len(in.AdditionalKeys) > 15 || len(in.Mappings) < 1 || len(in.Mappings) > 64 {
+		writeErr(w, 400, "请选择 1–64 个模型，并提供 1–16 把密钥", "invalid_request_error")
 		return
 	}
 	raw, public := make([]string, len(in.Mappings)), make([]string, len(in.Mappings))
 	for i, m := range in.Mappings {
 		raw[i], public[i] = m.Model, m.Public
-		if strings.Contains(m.Public, in.Key) || strings.Contains(in.NewGroup, in.Key) || strings.Contains(a.Name, in.Key) {
-			writeErr(w, 400, "名称不能包含渠道密钥", "invalid_request_error")
+	}
+	keys := append([]string{in.Key}, in.AdditionalKeys...)
+	members := make([]storage.ChannelMember, 0, len(keys))
+	ids := make([]string, 0, len(keys))
+	seen := map[string]bool{}
+	for i, key := range keys {
+		if key == "" || seen[key] {
+			writeErr(w, 400, "密钥为空或重复，请检查后重试", "invalid_request_error")
 			return
 		}
+		seen[key] = true
+		draft := in.ChannelInput
+		draft.Key = key
+		if len(keys) > 1 {
+			draft.Name = fmt.Sprintf("%s · %02d", strings.TrimSpace(draft.Name), i+1)
+		}
+		a, err := accounts.NewChannelDraft(c, draft)
+		if strings.TrimSpace(in.Name) == "" || err != nil {
+			writeErr(w, 400, "请核对渠道名称、地址和密钥", "invalid_request_error")
+			return
+		}
+		if strings.Contains(in.NewGroup, key) || strings.Contains(a.Name, key) || strings.Contains(in.Base, key) ||
+			slices.ContainsFunc(public, func(name string) bool { return strings.Contains(name, key) }) {
+			writeErr(w, 400, "名称和地址不能包含渠道密钥", "invalid_request_error")
+			return
+		}
+		models, err := c.ConfiguredModels(a.Credentials, raw)
+		if err != nil {
+			writeErr(w, 400, "上游型号无效或重复", "invalid_request_error")
+			return
+		}
+		list := catalog.AccountObservation(a, models)
+		delta, _ := list.Diff(nil)
+		snap := &accounts.ModelSnapshot{List: accounts.ModelList(*list), Delta: delta, First: true, Published: map[string]accounts.ModelObservation{}}
+		for _, m := range list.Models {
+			snap.Published[m.ID] = m
+		}
+		members = append(members, storage.ChannelMember{Account: a, Snapshot: snap})
+		ids = append(ids, a.ID)
 	}
-	models, err := c.ConfiguredModels(a.Credentials, raw)
-	if err != nil {
-		writeErr(w, 400, "上游型号无效或重复", "invalid_request_error")
-		return
-	}
-	list := catalog.AccountObservation(a, models)
-	delta, _ := list.Diff(nil)
-	snap := &accounts.ModelSnapshot{List: accounts.ModelList(*list), Delta: delta, First: true, Published: map[string]accounts.ModelObservation{}}
-	for _, m := range list.Models {
-		snap.Published[m.ID] = m
-	}
-	if err = s.Store.ConfigureChannel(a, snap, public, in.Revision, in.Groups, in.NewGroup); err != nil {
+	if err := s.Store.ConfigureChannel(members, public, in.Revision, in.Groups, in.NewGroup); err != nil {
 		writeModelError(w, err, 500)
 		return
 	}
-	writeJSON(w, 200, map[string]string{"account_id": a.ID})
+	writeJSON(w, 200, map[string]any{"account_id": ids[0], "account_ids": ids})
 }
 
 func (s *Server) listChannels(w http.ResponseWriter, c channelConfigurator) {

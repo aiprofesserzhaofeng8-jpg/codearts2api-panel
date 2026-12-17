@@ -18,12 +18,29 @@ type ChannelGroup struct {
 	Revision uint64 `json:"revision"`
 }
 
-// ConfigureChannel commits an entirely new channel. No network or draft
+// ChannelMember keeps one credential generation per account. All members of
+// a batch share the chosen model names but have different source identities.
+type ChannelMember struct {
+	Account  *accounts.Account
+	Snapshot *accounts.ModelSnapshot
+}
+
+// ConfigureChannel commits an entire batch. No network or draft
 // credentials live in storage before the administrator commits the mappings.
-func (s *Store) ConfigureChannel(a *accounts.Account, snapshot *accounts.ModelSnapshot, public []string, expected uint64, targets []ChannelGroup, newGroup string) (err error) {
-	if a == nil || a.ProviderID() != provider.Custom || a.ID == "" || a.ID != a.Scope || a.ID != a.ExternalID || snapshot == nil || snapshot.List.AccountID != a.ID || snapshot.List.Provider != provider.Custom || snapshot.List.Scope != a.ID ||
-		len(public) == 0 || len(public) > 64 || len(public) != len(snapshot.List.Models) || len(public) != len(snapshot.Published) {
+func (s *Store) ConfigureChannel(members []ChannelMember, public []string, expected uint64, targets []ChannelGroup, newGroup string) (err error) {
+	if len(members) == 0 || len(members) > 16 || len(public) == 0 || len(public) > 64 {
 		return config.ModelFailure(400, "invalid_channel", "渠道或模型清单无效")
+	}
+	ids := make([]string, len(members))
+	seenIDs := map[string]bool{}
+	for i, member := range members {
+		a, snapshot := member.Account, member.Snapshot
+		if a == nil || a.ProviderID() != provider.Custom || a.ID == "" || a.ID != a.Scope || a.ID != a.ExternalID || seenIDs[a.ID] ||
+			snapshot == nil || snapshot.List.AccountID != a.ID || snapshot.List.Provider != provider.Custom || snapshot.List.Scope != a.ID ||
+			len(public) != len(snapshot.List.Models) || len(public) != len(snapshot.Published) {
+			return config.ModelFailure(400, "invalid_channel", "渠道或模型清单无效")
+		}
+		ids[i], seenIDs[a.ID] = a.ID, true
 	}
 	newGroup = strings.TrimSpace(newGroup)
 	if (len(targets) == 0) == (newGroup == "") || len(targets) > 128 || utf8.RuneCountInString(newGroup) > 80 || strings.IndexFunc(newGroup, unicode.IsControl) >= 0 {
@@ -38,7 +55,7 @@ func (s *Store) ConfigureChannel(a *accounts.Account, snapshot *accounts.ModelSn
 		return err
 	}
 	for _, old := range st.Accounts {
-		if old.ID == a.ID || old.ProviderID() == provider.Custom && old.Scope == a.Scope {
+		if seenIDs[old.ID] || old.ProviderID() == provider.Custom && seenIDs[old.Scope] {
 			return config.ModelFailure(409, "channel_conflict", "渠道标识冲突，请重试")
 		}
 	}
@@ -54,16 +71,21 @@ func (s *Store) ConfigureChannel(a *accounts.Account, snapshot *accounts.ModelSn
 	}()
 	grants := make([]access.UnifiedGrant, 0, len(public))
 	for i, name := range public {
-		raw := snapshot.List.Models[i].ID
-		if m, ok := snapshot.Published[raw]; !ok || m.ID != raw {
-			return config.ModelFailure(400, "invalid_channel", "模型清单不匹配")
+		raw := members[0].Snapshot.List.Models[i].ID
+		sources := make([]config.ModelSource, len(members))
+		fixed := make([]string, len(members))
+		for k, member := range members {
+			if m, ok := member.Snapshot.Published[raw]; !ok || m.ID != raw || member.Snapshot.List.Models[i].ID != raw {
+				return config.ModelFailure(400, "invalid_channel", "模型清单不匹配")
+			}
+			fixed[k] = provider.ModelID(provider.Custom, ids[k], raw)
+			sources[k] = config.ModelSource{ID: fixed[k], Enabled: true}
 		}
-		source := provider.ModelID(provider.Custom, a.ID, raw)
-		m, e := s.saveUnifiedModelLocked(config.UnifiedModel{Name: name, Enabled: true, Sources: []config.ModelSource{{ID: source, Enabled: true}}}, nil, 0, st.ModelRoutingRevision, nil, false)
+		m, e := s.saveUnifiedModelLocked(config.UnifiedModel{Name: name, Enabled: true, Sources: sources}, nil, 0, st.ModelRoutingRevision, nil, false)
 		if e != nil {
 			return e
 		}
-		grants = append(grants, access.UnifiedGrant{ModelID: m.ID, Visible: true, Callable: true, SourceMode: "selected", SourceIDs: []string{source}})
+		grants = append(grants, access.UnifiedGrant{ModelID: m.ID, Visible: true, Callable: true, SourceMode: "selected", SourceIDs: fixed})
 	}
 	st.Groups = slices.Clone(groups)
 	if newGroup != "" {
@@ -75,7 +97,7 @@ func (s *Store) ConfigureChannel(a *accounts.Account, snapshot *accounts.ModelSn
 				return config.ModelFailure(409, "group_conflict", "分组名称已存在")
 			}
 		}
-		group := AccountGroup{ID: newGroupID(), Revision: 1, Name: newGroup, RawModelMode: "qualified_only", AccountIDs: []string{a.ID}, ModelIDs: []string{}, UnifiedModels: grants}
+		group := AccountGroup{ID: newGroupID(), Revision: 1, Name: newGroup, RawModelMode: "qualified_only", AccountIDs: ids, ModelIDs: []string{}, UnifiedModels: grants}
 		if err = validateUnifiedGroup(group, st.UnifiedModels); err != nil {
 			return err
 		}
@@ -96,10 +118,10 @@ func (s *Store) ConfigureChannel(a *accounts.Account, snapshot *accounts.ModelSn
 		if err != nil {
 			return err
 		}
-		g.AccountIDs = append(g.AccountIDs, a.ID)
+		g.AccountIDs = append(g.AccountIDs, ids...)
 		for _, grant := range grants {
 			if g.AllowlistEnabled {
-				g.ModelIDs = append(g.ModelIDs, grant.SourceIDs[0])
+				g.ModelIDs = append(g.ModelIDs, grant.SourceIDs...)
 			}
 		}
 		if len(g.AccountIDs) > 2048 || len(g.ModelIDs) > 2048 {
@@ -112,12 +134,14 @@ func (s *Store) ConfigureChannel(a *accounts.Account, snapshot *accounts.ModelSn
 		st.Groups[i] = g
 	}
 	st.Accounts = slices.Clone(accountsBefore)
-	s.upsertAccountLocked(a)
 	st.accountModelSnapshots = maps.Clone(snapshots)
 	if st.accountModelSnapshots == nil {
 		st.accountModelSnapshots = make(map[string]*accounts.ModelSnapshot)
 	}
-	st.accountModelSnapshots[a.ID] = snapshot.Clone()
+	for _, member := range members {
+		s.upsertAccountLocked(member.Account)
+		st.accountModelSnapshots[member.Account.ID] = member.Snapshot.Clone()
+	}
 	if err = s.saveGroupStateLocked(); err != nil {
 		return config.ModelFailure(500, "channel_save_failed", "保存渠道失败，未应用任何修改")
 	}

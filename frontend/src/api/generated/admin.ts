@@ -2752,6 +2752,8 @@ export interface operations {
                     api_key: string;
                     /** @constant */
                     direct: true;
+                    /** @description Optional additional keys at the same endpoint. One channel per key. All share the selected public mappings and groups. */
+                    additional_keys?: string[];
                     mappings: {
                         model: string;
                         public: string;
@@ -2773,6 +2775,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        account_ids: string[];
                         account_id: string;
                     };
                 };

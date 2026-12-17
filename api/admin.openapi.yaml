@@ -189,6 +189,13 @@
                     "type": "boolean",
                     "const": true
                   },
+                  "additional_keys": {
+                    "type": "array",
+                    "maxItems": 15,
+                    "uniqueItems": true,
+                    "description": "Optional additional keys at the same endpoint. One channel per key. All share the selected public mappings and groups.",
+                    "items": { "type": "string", "minLength": 1, "maxLength": 4096, "writeOnly": true }
+                  },
                   "mappings": {
                     "type": "array",
                     "items": {
@@ -251,9 +258,14 @@
                   "type": "object",
                   "additionalProperties": false,
                   "required": [
-                    "account_id"
+                    "account_id",
+                    "account_ids"
                   ],
                   "properties": {
+                    "account_ids": {
+                      "type": "array",
+                      "items": { "type": "string" }
+                    },
                     "account_id": {
                       "type": "string"
                     }
