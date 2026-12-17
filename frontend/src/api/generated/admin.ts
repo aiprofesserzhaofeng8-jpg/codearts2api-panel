@@ -65,7 +65,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Create an admin-managed public HTTPS Chat Completions channel or rotate its key at the stored address. Checks /models only. Creation returns a private ten-minute preview. Save the selected models explicitly. */
+        /** @description Create an admin-managed public HTTPS Chat Completions channel or rotate its key at the stored address. Checks /models unless the administrator explicitly skips discovery on a configured channel. Creation returns a private ten-minute preview. Save the selected models explicitly. */
         post: operations["post__admin_api_accounts_channel"];
         delete?: never;
         options?: never;
@@ -2705,6 +2705,7 @@ export interface operations {
                             id: string;
                             name: string;
                             enabled: boolean;
+                            configured: boolean;
                             paused: boolean;
                             base_url: string;
                             groups: string[];
@@ -2886,6 +2887,8 @@ export interface operations {
                     /** @constant */
                     direct: true;
                 } | {
+                    /** @description Only on explicit rotation of a channel with a configured model list. Skip the upstream request and keep the stored destination. */
+                    skip_discovery?: boolean;
                     id: string;
                     api_key: string;
                     /** @constant */

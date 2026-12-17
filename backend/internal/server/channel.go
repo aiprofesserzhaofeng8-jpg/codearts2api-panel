@@ -33,7 +33,10 @@ func (s *Server) handleChannel(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 405, "仅支持 POST", "invalid_request_error")
 		return
 	}
-	var input accounts.ChannelInput
+	var input struct {
+		accounts.ChannelInput
+		SkipDiscovery bool `json:"skip_discovery"`
+	}
 	if !decodeUserBodyLimit(w, r, &input, 12<<10) {
 		return
 	}
@@ -56,23 +59,23 @@ func (s *Server) handleChannel(w http.ResponseWriter, r *http.Request) {
 		}
 		defer release()
 	}
-	a, rows, err := accounts.SaveChannel(ctx, s.Store, channel, input)
-	if err != nil {
-		var p *provider.Error
-		switch {
-		case errors.As(err, &p) && p.Status == 400:
-			writeErr(w, 400, p.Message, "invalid_request_error")
-		case errors.As(err, &p) && p.Status == 409:
-			writeErr(w, 409, p.Message, "conflict")
-		case errors.Is(err, accounts.ErrChannelSave):
-			writeErr(w, 500, accounts.ErrChannelSave.Error(), "server_error")
-		case errors.As(err, &p) && (p.Status == 401 || p.Status == 403):
-			writeErr(w, 502, "上游拒绝目录访问，请核对密钥和权限", "upstream_error")
-		case errors.Is(err, context.DeadlineExceeded):
-			writeErr(w, 504, "检查渠道超时", "timeout")
-		default:
-			writeErr(w, 502, "无法读取模型目录，请检查公网地址、证书及接口格式", "upstream_error")
+	if input.SkipDiscovery {
+		_, saved := s.Store.ModelSyncTarget(input.ID)
+		if saved == nil || saved.List.Kind != "configured" || saved.List.Provider != provider.Custom {
+			writeErr(w, 409, "仅已配置型号的渠道可以跳过目录检查", "conflict")
+			return
 		}
+		if err := accounts.RotateConfiguredKey(s.Store, channel, input.ChannelInput); err != nil {
+			writeChannelError(w, err)
+			return
+		}
+		s.modelPreviews.Delete(input.ID)
+		writeJSON(w, 200, map[string]any{"account_id": input.ID})
+		return
+	}
+	a, rows, err := accounts.SaveChannel(ctx, s.Store, channel, input.ChannelInput)
+	if err != nil {
+		writeChannelError(w, err)
 		return
 	}
 	if input.ID != "" {
@@ -88,4 +91,22 @@ func (s *Server) handleChannel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.prepareAccountModels(w, r, a.ID, "preview", target, old, catalog.AccountObservation(a, rows))
+}
+
+func writeChannelError(w http.ResponseWriter, err error) {
+	var p *provider.Error
+	switch {
+	case errors.As(err, &p) && p.Status == 400:
+		writeErr(w, 400, p.Message, "invalid_request_error")
+	case errors.As(err, &p) && p.Status == 409:
+		writeErr(w, 409, p.Message, "conflict")
+	case errors.Is(err, accounts.ErrChannelSave):
+		writeErr(w, 500, accounts.ErrChannelSave.Error(), "server_error")
+	case errors.As(err, &p) && (p.Status == 401 || p.Status == 403):
+		writeErr(w, 502, "上游拒绝目录访问，请核对密钥和权限", "upstream_error")
+	case errors.Is(err, context.DeadlineExceeded):
+		writeErr(w, 504, "检查渠道超时", "timeout")
+	default:
+		writeErr(w, 502, "无法读取模型目录，请检查公网地址、证书及接口格式", "upstream_error")
+	}
 }

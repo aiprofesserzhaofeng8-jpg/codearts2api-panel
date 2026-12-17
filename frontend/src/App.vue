@@ -4,6 +4,7 @@ import { t as tr } from './i18n';
 import { onMounted, onUnmounted } from "vue";
 import { startConsole } from "./app/bootstrap";
 import AccountsPage from './features/accounts/AccountsPage.vue';
+import ChannelsPage from './features/channels/ChannelsPage.vue';
 import GroupsPage from './features/groups/GroupsPage.vue';
 import KeysPage from './features/keys/KeysPage.vue';
 import UsagePage from './features/usage/UsagePage.vue';
@@ -26,6 +27,7 @@ onUnmounted(() => dispose?.());
     <UsagePage />
     <ModelsPage />
     <AccountsPage />
+    <ChannelsPage />
     <ProxiesPage />
     <GroupsPage />
     <UsersPage />

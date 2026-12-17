@@ -92,18 +92,37 @@ func SaveChannel(ctx context.Context, store ChannelStore, adapter ChannelAdapter
 	if len(rows) == 0 {
 		return nil, nil, &provider.Error{Status: 400, Message: "上游目录为空，请检查地址及密钥的模型权限"}
 	}
-	if in.ID == "" {
-		a.Credentials = raw
-		_, err = store.UpsertAccountAndSave(a, false)
-	} else {
-		err = store.CommitAccountConfiguration(a.ID, a.Credentials, raw)
-		a.Credentials = raw
+	if in.ID != "" {
+		return a, rows, commitChannelKey(store, a, raw)
 	}
+	a.Credentials = raw
+	_, err = store.UpsertAccountAndSave(a, false)
 	if err != nil {
-		if errors.Is(err, ErrCredentialChanged) {
-			return nil, nil, &provider.Error{Status: 409, Message: "渠道已变化，请重新打开"}
-		}
 		return nil, nil, ErrChannelSave
 	}
 	return a, rows, nil
+}
+
+// RotateConfiguredKey keeps the existing destination and CAS even for a
+// manually configured channel that offers no model discovery endpoint.
+func RotateConfiguredKey(store ChannelStore, adapter ChannelAdapter, in ChannelInput) error {
+	if in.ID == "" {
+		return &provider.Error{Status: 400, Message: "请选择已保存的渠道"}
+	}
+	a, raw, err := prepareChannel(store, adapter, in)
+	if err != nil {
+		return err
+	}
+	return commitChannelKey(store, a, raw)
+}
+
+func commitChannelKey(store ChannelStore, a *Account, raw json.RawMessage) error {
+	if err := store.CommitAccountConfiguration(a.ID, a.Credentials, raw); err != nil {
+		if errors.Is(err, ErrCredentialChanged) {
+			return &provider.Error{Status: 409, Message: "渠道已变化，请重新打开"}
+		}
+		return ErrChannelSave
+	}
+	a.Credentials = raw
+	return nil
 }

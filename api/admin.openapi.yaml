@@ -39,6 +39,7 @@
                           "id",
                           "name",
                           "enabled",
+                          "configured",
                           "paused",
                           "base_url",
                           "groups",
@@ -52,6 +53,9 @@
                             "type": "string"
                           },
                           "enabled": {
+                            "type": "boolean"
+                          },
+                          "configured": {
                             "type": "boolean"
                           },
                           "paused": {
@@ -430,7 +434,7 @@
     "/admin/api/accounts/channel": {
       "post": {
         "operationId": "post__admin_api_accounts_channel",
-        "description": "Create an admin-managed public HTTPS Chat Completions channel or rotate its key at the stored address. Checks /models only. Creation returns a private ten-minute preview. Save the selected models explicitly.",
+        "description": "Create an admin-managed public HTTPS Chat Completions channel or rotate its key at the stored address. Checks /models unless the administrator explicitly skips discovery on a configured channel. Creation returns a private ten-minute preview. Save the selected models explicitly.",
         "security": [
           {
             "adminCookie": []
@@ -483,6 +487,10 @@
                       "direct"
                     ],
                     "properties": {
+                      "skip_discovery": {
+                        "type": "boolean",
+                        "description": "Only on explicit rotation of a channel with a configured model list. Skip the upstream request and keep the stored destination."
+                      },
                       "id": {
                         "type": "string",
                         "minLength": 1

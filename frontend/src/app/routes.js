@@ -21,12 +21,13 @@ import { api } from '../api/client';
 import { resumeLogin } from '../features/accounts/providers/codearts';
 import { refresh } from '../shared/refresh';
 export const routesState = {};
-routesState.TAB_IDS = { accounts: 1, proxies: 1, groups: 1, users: 1, overview: 1, models: 1, keys: 1, logs: 1, audit: 1, prompts: 1, settings: 1 };
+routesState.TAB_IDS = { accounts: 1, channels: 1, proxies: 1, groups: 1, users: 1, overview: 1, models: 1, keys: 1, logs: 1, audit: 1, prompts: 1, settings: 1 };
 
 routesState.TAB_META = {
     overview: { title: tr("用量"), hint: tr("请求、Token 与耗时统计"), doc: tr("用量") },
     models: { title: tr("模型"), hint: tr("模型目录、积分倍率与可用性"), doc: tr("模型") },
     accounts: { title: tr("账号池"), hint: tr("账号状态、额度与调度"), doc: tr("账号池") },
+    channels: { title: tr("渠道管理"), hint: tr("上游接口、模型映射与分组授权"), doc: tr("渠道管理") },
     proxies: { title: tr("代理管理"), hint: tr("管理代理服务器及账号出口"), doc: tr("代理管理") },
     groups: { title: tr("账号分组"), hint: tr("账号与模型访问范围"), doc: tr("账号分组") },
     users: { title: tr("用户管理"), hint: tr("用户、分组权限与共享预算"), doc: tr("用户管理") },
@@ -75,6 +76,7 @@ export function activateTab(name, updateHash, warm) {
     }
     if (warm === false || (!sessionState.adminAuthenticated))
         return;
+    window.dispatchEvent(new CustomEvent("channel-route",{detail:name}));
     window.dispatchEvent(new CustomEvent("proxy-route",{detail:name}));
     if (name === "audit")
         loadAudit();
@@ -106,7 +108,7 @@ document.querySelectorAll('#adminNavigation button[data-tab]').forEach(function 
     listen(b, "click", function () { activateTab(b.dataset.tab, true); });
     // WAI-ARIA tabs：左右方向键切换
     listen(b, "keydown", function (e) {
-        var keys = Object.keys(routesState.TAB_IDS);
+        var keys = Array.from(document.querySelectorAll('#adminNavigation button[data-tab]'), tab => tab.dataset.tab);
         var i = keys.indexOf(b.dataset.tab);
         if (e.key === "ArrowRight") {
             i = (i + 1) % keys.length;

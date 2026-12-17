@@ -140,7 +140,7 @@ func (s *Server) listChannels(w http.ResponseWriter, c channelConfigurator) {
 				members = append(members, g.Name)
 			}
 		}
-		rows = append(rows, map[string]any{"id": a.ID, "name": a.Name, "enabled": a.Enabled, "paused": a.Paused, "base_url": c.ChannelBase(a.Credentials), "groups": members, "mappings": mappings})
+		rows = append(rows, map[string]any{"id": a.ID, "name": a.Name, "enabled": a.Enabled, "paused": a.Paused, "base_url": c.ChannelBase(a.Credentials), "configured": snap != nil && snap.List.Kind == "configured", "groups": members, "mappings": mappings})
 	}
 	writeJSON(w, 200, map[string]any{"channels": rows, "groups": options, "revision": snapshot.Revision, "names": names})
 }

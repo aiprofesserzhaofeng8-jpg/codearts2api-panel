@@ -98,6 +98,14 @@ func TestChannelWithoutDirectory(t *testing.T) {
 	if w := userHTTP(s, admin, "POST", channelsPath, body); w.Code != 200 {
 		t.Fatal(w.Code)
 	}
+	a := s.Store.Accounts()[0]
+	change := fmt.Sprintf(`{"id":%q,"direct":true,"skip_discovery":true,"api_key":"replacement-key"}`, a.ID)
+	if userHTTP(s, admin, "POST", channelPath, strings.Replace(change, `"direct":true`, `"direct":true,"base_url":"https://second.example.com/v1"`, 1)).Code != 400 {
+		t.Fatal("rotated to another host")
+	}
+	if w := userHTTP(s, admin, "POST", channelPath, change); w.Code != 200 || strings.Contains(w.Body.String(), "replacement-key") || !strings.Contains(string(s.Store.Account(a.ID).Credentials), "replacement-key") {
+		t.Fatal("explicit rotation without discovery failed")
+	}
 	k, err := s.Store.AddKeyInGroupAndSave("test", g.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -105,5 +113,15 @@ func TestChannelWithoutDirectory(t *testing.T) {
 	w := responseRequest(s, k.Key, "/v1/chat/completions", `{"model":"manual-chat","messages":[{"role":"user","content":"hello"}]}`)
 	if w.Code != 200 || f.checks.Load() != 0 || f.chats.Load() != 1 {
 		t.Fatal(w.Code, "unexpected discovery or call count")
+	}
+}
+
+func TestChannelRejectOfflineRotationBeforeSetup(t *testing.T) {
+	s, f := channelServer(t)
+	admin := adminTestCookie(s, "admin-fixture")
+	a := addChannel(t, s, admin)
+	change := fmt.Sprintf(`{"id":%q,"direct":true,"skip_discovery":true,"api_key":"another-key"}`, a.ID)
+	if w := userHTTP(s, admin, "POST", channelPath, change); w.Code != 409 || f.checks.Load() != 1 || strings.Contains(string(s.Store.Account(a.ID).Credentials), "another-key") {
+		t.Fatal("unconfigured channel accepted a key without discovery")
 	}
 }

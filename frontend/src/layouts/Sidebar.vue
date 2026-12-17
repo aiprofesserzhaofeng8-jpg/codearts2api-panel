@@ -7,6 +7,10 @@ import { t as tr } from '../i18n';
         <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 20c0-3.2 2.5-5.6 5.5-5.6s5.5 2.4 5.5 5.6"/><path d="M16 5.4a3.2 3.2 0 0 1 0 6.2"/><path d="M17.5 14.6c2 .6 3.5 2.5 3.5 4.9"/></svg>
         <span>{{tr('账号池')}}</span><span class="nav-count" id="navAccountCount">0</span>
       </button>
+      <button role="tab" id="nav-channels" data-tab="channels" aria-selected="false" aria-controls="tab-channels">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v5m10-5v5M4 8h16v2a8 8 0 0 1-16 0zM12 18v3"/></svg>
+        <span>{{tr('渠道管理')}}</span>
+      </button>
       <button role="tab" id="nav-models" data-tab="models" aria-selected="false" aria-controls="tab-models">
         <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 8 9 5 9-5M3 8v9l9 5 9-5V8M12 13v9"/></svg>
         <span>{{tr('模型')}}</span>

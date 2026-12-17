@@ -1,26 +1,18 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { channelPrefix } from '../channels/prefix';
 import CloseButton from '../../components/CloseButton.vue';
 import { api, isAbortError } from '../../api/client';
 import { t as tr } from '../../i18n';
 import { refresh } from '../../shared/refresh';
 import { toast } from '../../shared/dom';
 
-type Channel = { id: string; name: string; base: string };
+type Channel = { id: string; name: string; base: string; configured?: boolean };
 const dialog = ref<HTMLDialogElement>();
 const editing = ref<Channel>();
 const name = ref(''), base = ref(''), key = ref(''), error = ref('');
-const confirmed = ref(false), busy = ref(false);
-const prefix = computed(() => {
-  const input = base.value.trim();
-  if (!/^https:\/\/[^/?#]+(?:\/[a-zA-Z0-9._~-]+)*\/?$/i.test(input) ||
-      /\/(?:models|chat\/completions)\/?$/i.test(input) || /\/\.{1,2}(?:\/|$)/.test(input)) return '';
-  try {
-    const url = new URL(input);
-    if (url.port || url.username || url.password || /[@%\\\s]/.test(input)) return '';
-    return url.href.replace(/\/$/, '');
-  } catch { return ''; }
-});
+const confirmed = ref(false), busy = ref(false), offline = ref(false);
+const prefix = computed(() => channelPrefix(base.value));
 watch(base, () => { confirmed.value = false; });
 function open(event: Event) {
   if (busy.value || dialog.value?.open) return;
@@ -28,7 +20,7 @@ function open(event: Event) {
   name.value = editing.value?.name ?? '';
   base.value = editing.value?.base ?? '';
   key.value = error.value = '';
-  confirmed.value = false;
+  confirmed.value = offline.value = false;
   dialog.value?.showModal();
 }
 async function save() {
@@ -36,7 +28,7 @@ async function save() {
   busy.value = true;
   error.value = '';
   try {
-    const destination = editing.value ? { id: editing.value.id } : { name: name.value.trim(), base_url: prefix.value };
+    const destination = editing.value ? { id: editing.value.id, ...(offline.value ? { skip_discovery: true } : {}) } : { name: name.value.trim(), base_url: prefix.value };
     const result = await api('/admin/api/accounts/channel', {
       method: 'POST', body: { ...destination, direct: true, api_key: key.value },
     });
@@ -88,13 +80,17 @@ onUnmounted(() => window.removeEventListener('account-channel', open));
           <input v-model="confirmed" type="checkbox" :disabled="!prefix || busy">
           {{ tr('我已核对地址，同意直连该主机并发送此密钥。') }}
         </label>
-        <p class="hint">{{ tr('本次只检查模型目录，不发起对话。') }}</p>
+        <label v-if="editing?.configured" class="channel-confirm">
+          <input v-model="offline" type="checkbox" :disabled="busy">
+          {{ tr('跳过目录检查，直接保存新密钥。请在保存后测试对话。') }}
+        </label>
+        <p v-if="!offline" class="hint">{{ tr('本次只检查模型目录，不发起对话。') }}</p>
         <p v-if="error" role="alert" class="err-text">{{ error }}</p>
       </div>
       <div class="modal-actions">
         <button class="btn" type="button" :disabled="busy" @click="dialog?.close()">{{ tr('取消') }}</button>
         <button class="btn primary" type="submit" :disabled="busy || !prefix || !key || !name.trim() || !confirmed">
-          {{ busy ? tr('检查目录中…') : editing ? tr('检查并更换') : tr('检查并添加') }}
+          {{ busy ? tr(offline ? '保存中…' : '检查目录中…') : offline ? tr('直接更换密钥') : editing ? tr('检查并更换') : tr('检查并添加') }}
         </button>
       </div>
     </form>

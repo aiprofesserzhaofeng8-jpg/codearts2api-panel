@@ -18,7 +18,7 @@ afterEach(()=>{vi.unstubAllGlobals();vi.useRealTimers();document.body.textConten
 it('mounts the independent admin pages, preserves unsaved settings on refresh, and disposes polling',async()=>{
  const wrapper=mount(App,{attachTo:document.body});await flushPromises();
  const panels = [...document.querySelectorAll('section[role="tabpanel"]')].map(p => p.id).sort();
- expect(panels).toEqual(['accounts','audit','groups','keys','logs','models','overview','prompts','proxies','settings','users'].map(id => 'tab-'+id));
+ expect(panels).toEqual(['accounts','audit','channels','groups','keys','logs','models','overview','prompts','proxies','settings','users'].map(id => 'tab-'+id));
  expect(wrapper.get('#nav-proxies').attributes('aria-controls')).toBe('tab-proxies');
  const input=document.querySelector<HTMLInputElement>('#sForceModel')!;expect(input).toBeTruthy();
  input.value='draft-do-not-overwrite';input.dispatchEvent(new Event('input',{bubbles:true}));
