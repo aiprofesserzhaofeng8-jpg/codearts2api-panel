@@ -1,0 +1,126 @@
+package storage
+
+import (
+	"maps"
+	"slices"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"codearts2api/internal/access"
+	"codearts2api/internal/accounts"
+	"codearts2api/internal/config"
+	"codearts2api/internal/provider"
+)
+
+type ChannelGroup struct {
+	ID       string `json:"id"`
+	Revision uint64 `json:"revision"`
+}
+
+// ConfigureChannel commits an entirely new channel. No network or draft
+// credentials live in storage before the administrator commits the mappings.
+func (s *Store) ConfigureChannel(a *accounts.Account, snapshot *accounts.ModelSnapshot, public []string, expected uint64, targets []ChannelGroup, newGroup string) (err error) {
+	if a == nil || a.ProviderID() != provider.Custom || a.ID == "" || a.ID != a.Scope || a.ID != a.ExternalID || snapshot == nil || snapshot.List.AccountID != a.ID || snapshot.List.Provider != provider.Custom || snapshot.List.Scope != a.ID ||
+		len(public) == 0 || len(public) > 64 || len(public) != len(snapshot.List.Models) || len(public) != len(snapshot.Published) {
+		return config.ModelFailure(400, "invalid_channel", "渠道或模型清单无效")
+	}
+	newGroup = strings.TrimSpace(newGroup)
+	if (len(targets) == 0) == (newGroup == "") || len(targets) > 128 || utf8.RuneCountInString(newGroup) > 80 || strings.IndexFunc(newGroup, unicode.IsControl) >= 0 {
+		return config.ModelFailure(400, "invalid_group", "请选择已有分组或填写新分组名称")
+	}
+	s.saveMu.Lock()
+	defer s.saveMu.Unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st := s.st
+	if err = checkRevision(expected, st.ModelRoutingRevision); err != nil {
+		return err
+	}
+	for _, old := range st.Accounts {
+		if old.ID == a.ID || old.ProviderID() == provider.Custom && old.Scope == a.Scope {
+			return config.ModelFailure(409, "channel_conflict", "渠道标识冲突，请重试")
+		}
+	}
+	// saveUnifiedModelLocked replaces both collections on mutation. Stage
+	// everything else on private copies and publish the index after one write.
+	models, policies, revision := st.UnifiedModels, st.ModelPolicies, st.ModelRoutingRevision
+	groups, accountsBefore, snapshots := st.Groups, st.Accounts, st.accountModelSnapshots
+	defer func() {
+		if err != nil {
+			st.UnifiedModels, st.ModelPolicies, st.ModelRoutingRevision = models, policies, revision
+			st.Groups, st.Accounts, st.accountModelSnapshots = groups, accountsBefore, snapshots
+		}
+	}()
+	grants := make([]access.UnifiedGrant, 0, len(public))
+	for i, name := range public {
+		raw := snapshot.List.Models[i].ID
+		if m, ok := snapshot.Published[raw]; !ok || m.ID != raw {
+			return config.ModelFailure(400, "invalid_channel", "模型清单不匹配")
+		}
+		source := provider.ModelID(provider.Custom, a.ID, raw)
+		m, e := s.saveUnifiedModelLocked(config.UnifiedModel{Name: name, Enabled: true, Sources: []config.ModelSource{{ID: source, Enabled: true}}}, nil, 0, st.ModelRoutingRevision, nil, false)
+		if e != nil {
+			return e
+		}
+		grants = append(grants, access.UnifiedGrant{ModelID: m.ID, Visible: true, Callable: true, SourceMode: "selected", SourceIDs: []string{source}})
+	}
+	st.Groups = slices.Clone(groups)
+	if newGroup != "" {
+		if len(groups) >= 128 {
+			return config.ModelFailure(400, "invalid_group", "分组数量已达上限")
+		}
+		for _, g := range groups {
+			if g.Name == newGroup {
+				return config.ModelFailure(409, "group_conflict", "分组名称已存在")
+			}
+		}
+		group := AccountGroup{ID: newGroupID(), Revision: 1, Name: newGroup, RawModelMode: "qualified_only", AccountIDs: []string{a.ID}, ModelIDs: []string{}, UnifiedModels: grants}
+		if err = validateUnifiedGroup(group, st.UnifiedModels); err != nil {
+			return err
+		}
+		st.Groups = append(st.Groups, group)
+	}
+	seen := map[string]bool{}
+	for _, target := range targets {
+		i := slices.IndexFunc(groups, func(g AccountGroup) bool { return g.ID == target.ID })
+		if i < 0 || seen[target.ID] {
+			return config.ModelFailure(409, "group_conflict", "所选分组已删除或重复")
+		}
+		seen[target.ID] = true
+		g := cloneGroup(groups[i])
+		if err = checkRevision(target.Revision, g.Revision); err != nil {
+			return err
+		}
+		g.Revision, err = bumpRevision(g.Revision)
+		if err != nil {
+			return err
+		}
+		g.AccountIDs = append(g.AccountIDs, a.ID)
+		for _, grant := range grants {
+			if g.AllowlistEnabled {
+				g.ModelIDs = append(g.ModelIDs, grant.SourceIDs[0])
+			}
+		}
+		if len(g.AccountIDs) > 2048 || len(g.ModelIDs) > 2048 {
+			return config.ModelFailure(400, "invalid_group", "分组条目过多")
+		}
+		g.UnifiedModels = append(g.UnifiedModels, access.CloneUnifiedGrants(grants)...)
+		if err = validateUnifiedGroup(g, st.UnifiedModels); err != nil {
+			return err
+		}
+		st.Groups[i] = g
+	}
+	st.Accounts = slices.Clone(accountsBefore)
+	s.upsertAccountLocked(a)
+	st.accountModelSnapshots = maps.Clone(snapshots)
+	if st.accountModelSnapshots == nil {
+		st.accountModelSnapshots = make(map[string]*accounts.ModelSnapshot)
+	}
+	st.accountModelSnapshots[a.ID] = snapshot.Clone()
+	if err = s.saveGroupStateLocked(); err != nil {
+		return config.ModelFailure(500, "channel_save_failed", "保存渠道失败，未应用任何修改")
+	}
+	s.rebuildPublishedLocked()
+	return nil
+}

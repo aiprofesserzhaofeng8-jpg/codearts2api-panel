@@ -34,9 +34,9 @@ type ChannelInput struct {
 	Direct bool   `json:"direct"`
 }
 
-// SaveChannel checks directory access, never proof of identity or billable
-// inference. A server-issued ID remains stable across key changes.
-func SaveChannel(ctx context.Context, store ChannelStore, adapter ChannelAdapter, in ChannelInput) (*Account, []provider.Model, error) {
+// prepareChannel validates an admin-supplied destination without doing I/O.
+// An existing channel may change only its key, never the credential destination.
+func prepareChannel(store ChannelStore, adapter ChannelAdapter, in ChannelInput) (*Account, json.RawMessage, error) {
 	invalid := func(msg string) error { return &provider.Error{Status: 400, Message: msg} }
 	name := strings.TrimSpace(in.Name)
 	var a *Account
@@ -59,6 +59,29 @@ func SaveChannel(ctx context.Context, store ChannelStore, adapter ChannelAdapter
 	if err != nil {
 		return nil, nil, err
 	}
+	return a, raw, nil
+}
+
+// NewChannelDraft validates locally. A client cannot select an existing account.
+func NewChannelDraft(adapter ChannelAdapter, in ChannelInput) (*Account, error) {
+	if in.ID != "" {
+		return nil, &provider.Error{Status: 400, Message: "新渠道不能指定账号 ID"}
+	}
+	a, raw, err := prepareChannel(nil, adapter, in)
+	if err != nil {
+		return nil, err
+	}
+	a.Credentials = raw
+	return a, nil
+}
+
+// SaveChannel checks directory access, never proof of identity or billable
+// inference. A server-issued ID remains stable across key changes.
+func SaveChannel(ctx context.Context, store ChannelStore, adapter ChannelAdapter, in ChannelInput) (*Account, []provider.Model, error) {
+	a, raw, err := prepareChannel(store, adapter, in)
+	if err != nil {
+		return nil, nil, err
+	}
 	rows, err := adapter.Models(ctx, raw)
 	if err != nil {
 		return nil, nil, err
@@ -67,7 +90,7 @@ func SaveChannel(ctx context.Context, store ChannelStore, adapter ChannelAdapter
 		return nil, nil, err
 	}
 	if len(rows) == 0 {
-		return nil, nil, invalid("上游目录为空，请检查地址及密钥的模型权限")
+		return nil, nil, &provider.Error{Status: 400, Message: "上游目录为空，请检查地址及密钥的模型权限"}
 	}
 	if in.ID == "" {
 		a.Credentials = raw

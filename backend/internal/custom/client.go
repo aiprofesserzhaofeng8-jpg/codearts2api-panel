@@ -111,6 +111,33 @@ func (c *Client) request(ctx context.Context, a credential, method, endpoint str
 
 var modelID = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._:+@-]*(/[A-Za-z0-9_][A-Za-z0-9._:+@-]*)*$`)
 
+func channelModel(a credential, id string) (provider.Model, bool) {
+	if len(id) > 200 || !modelID.MatchString(id) || strings.Contains(id, a.Key) {
+		return provider.Model{}, false
+	}
+	return provider.Model{ID: provider.ModelID(provider.Custom, a.Channel, id), Name: id, UpstreamID: id, Provider: provider.Custom, Scope: a.Channel, SupportedProtocols: []provider.Protocol{provider.ChatProtocol}, StreamOnly: true}, true
+}
+
+// ConfiguredModels uses the same identifier checks as discovery, without a network request.
+func (*Client) ConfiguredModels(raw json.RawMessage, ids []string) ([]provider.Model, error) {
+	a, err := parse(raw)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]provider.Model, 0, len(ids))
+	seen := map[string]bool{}
+	for _, id := range ids {
+		m, ok := channelModel(a, id)
+		if !ok || seen[id] {
+			return nil, providerhttp.Invalid(name, "上游型号无效或重复")
+		}
+		m.CatalogKind = "configured"
+		out = append(out, m)
+		seen[id] = true
+	}
+	return out, nil
+}
+
 func (c *Client) Models(ctx context.Context, raw json.RawMessage) ([]provider.Model, error) {
 	a, err := parse(raw)
 	if err != nil {
@@ -138,14 +165,15 @@ func (c *Client) Models(ctx context.Context, raw json.RawMessage) ([]provider.Mo
 	seen := map[string]bool{}
 	models := make([]provider.Model, 0, len(catalog.Data))
 	for _, m := range catalog.Data {
-		if len(m.ID) > 200 || !modelID.MatchString(m.ID) || strings.Contains(m.ID, a.Key) {
+		model, ok := channelModel(a, m.ID)
+		if !ok {
 			return nil, providerhttp.Broken(name)
 		}
 		if seen[m.ID] {
 			continue
 		}
 		seen[m.ID] = true
-		models = append(models, provider.Model{ID: provider.ModelID(provider.Custom, a.Channel, m.ID), Name: m.ID, UpstreamID: m.ID, Provider: provider.Custom, Scope: a.Channel, SupportedProtocols: []provider.Protocol{provider.ChatProtocol}, StreamOnly: true})
+		models = append(models, model)
 	}
 	return models, nil
 }

@@ -16,6 +16,8 @@ type AccountGroup = access.AccountGroup
 
 type AccessScope = access.AccessScope
 
+func newGroupID() string { return codearts.RandomHex(8) }
+
 func cloneGroup(g AccountGroup) AccountGroup {
 	g.SearchServiceIDs = slices.Clone(g.SearchServiceIDs)
 	g.UnifiedModels = access.CloneUnifiedGrants(g.UnifiedModels)
@@ -218,7 +220,7 @@ func (s *Store) saveUnifiedGroup(g AccountGroup, strict bool) (AccountGroup, err
 		if len(s.st.Groups) >= 128 {
 			return g, fmt.Errorf("分组数量已达上限")
 		}
-		g.ID = codearts.RandomHex(8)
+		g.ID = newGroupID()
 		g.Revision = 1
 		if g.RawModelMode == "" {
 			g.RawModelMode = "qualified_only"

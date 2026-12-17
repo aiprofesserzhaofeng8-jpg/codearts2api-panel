@@ -4,6 +4,58 @@
  */
 
 export interface paths {
+    "/admin/api/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Admin channel inventory with account group membership, configured model names and revisions, never credentials. */
+        get: operations["get__admin_api_channels"];
+        put?: never;
+        /** @description Commit the new channel, configured models, unique public names and explicit source grants atomically without contacting upstream. Specify either groups with revisions or a new_group name. */
+        post: operations["post__admin_api_channels"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/api/channels/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Read the draft directory only. No inference or saved account. */
+        post: operations["post__admin_api_channels_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/api/channels/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Confirm one potentially billable short admin probe on a saved model. No user prompt, fallback, or reply text. */
+        post: operations["post__admin_api_channels_test"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/api/accounts/channel": {
         parameters: {
             query?: never;
@@ -2633,6 +2685,190 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    get__admin_api_channels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        channels: {
+                            id: string;
+                            name: string;
+                            enabled: boolean;
+                            paused: boolean;
+                            base_url: string;
+                            groups: string[];
+                            mappings: {
+                                model: string;
+                                public: string;
+                            }[];
+                        }[];
+                        groups: {
+                            id: string;
+                            name: string;
+                            revision: number;
+                            allowlist_enabled: boolean;
+                        }[];
+                        revision: number;
+                        names: string[];
+                    };
+                };
+            };
+            /** @description Rejected */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post__admin_api_channels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** Format: uri */
+                    base_url: string;
+                    api_key: string;
+                    /** @constant */
+                    direct: true;
+                    mappings: {
+                        model: string;
+                        public: string;
+                    }[];
+                    revision: number;
+                    groups?: {
+                        id: string;
+                        revision: number;
+                    }[];
+                    new_group?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        account_id: string;
+                    };
+                };
+            };
+            /** @description Rejected */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post__admin_api_channels_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** Format: uri */
+                    base_url: string;
+                    api_key: string;
+                    /** @constant */
+                    direct: true;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        models: string[];
+                    };
+                };
+            };
+            /** @description Rejected */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post__admin_api_channels_test: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    id: string;
+                    model: string;
+                    /** @enum {boolean} */
+                    confirm: true;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        duration_ms: number;
+                    };
+                };
+            };
+            /** @description Rejected */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     post__admin_api_accounts_channel: {
         parameters: {
             query?: never;
