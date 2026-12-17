@@ -38,8 +38,10 @@ function updateSelection() {
     all.disabled = bulkBusy || !visibleAccounts.length;
     const mobile = domState.$('#accountSelectAllMobile');
     mobile.checked = all.checked; mobile.indeterminate = all.indeterminate; mobile.disabled = all.disabled;
-    domState.$('#accountToolsExport').disabled = bulkBusy || selected.size !== 1;
-    domState.$('#accountToolsExport').title = selected.size === 1 ? '' : tr('请先勾选一个账号');
+    const custom = selected.size === 1 && visibleAccounts.some(a => selected.has(a.id) && a.provider === 'custom');
+    const exportButton = domState.$('#accountToolsExport');
+    exportButton.disabled = bulkBusy || selected.size !== 1 || custom;
+    exportButton.title = custom ? tr('自定义渠道的密钥不可导出') : selected.size === 1 ? '' : tr('请先勾选一个账号');
 }
 function applyColumns() {
     document.querySelectorAll('.account-table [data-column]').forEach(el => { el.hidden = preferences.hidden.includes(el.dataset.column); });
@@ -272,11 +274,15 @@ export function renderAccounts(d, {skipCredits = false} = {}) {
         if (rewardState === 'claimable' && a.daily_claim_supported !== false)
             actions.appendChild(btn(a.provider && a.provider !== "codearts" ? tr("每日签到") : tr("领福利"), "xs", async function () { rewardQueries.delete(a.id); await claim(a.id); }));
         var more = [
-            {label: tr('出站代理'), run: () => window.dispatchEvent(new CustomEvent('account-egress', {detail:a.id}))},
+            ...(a.provider === 'custom'
+              ? [{label: tr('更换渠道密钥'), run: () => window.dispatchEvent(new CustomEvent('account-channel', {detail:{id:a.id, name:a.name, base:a.channel_base_url}}))}]
+              : [{label: tr('出站代理'), run: () => window.dispatchEvent(new CustomEvent('account-egress', {detail:a.id}))}]),
             { label: tr('并发设置'), run: () => openAccountConcurrency(a) },
             { label: tr('模型健康'), run: () => openModelHealth(a) },
-            { label: tr('刷新额度'), run: () => refreshAccountCredit(a.id) },
-            { label: tr("导出"), run: function () { return exportSession(a.id); } },
+            ...(a.provider === 'custom' ? [] : [
+              { label: tr('刷新额度'), run: () => refreshAccountCredit(a.id) },
+              { label: tr("导出"), run: () => exportSession(a.id) },
+            ]),
             { label: a.enabled ? tr("停用") : tr("启用"), run: function () { return accountOp("toggle", { id: a.id }); } },
             { label: a.paused ? tr("恢复选号") : tr("暂停选号"), run: function () { return accountOp(a.paused ? "resume" : "pause", { id: a.id }); } }
         ];
@@ -307,10 +313,10 @@ export function renderAccounts(d, {skipCredits = false} = {}) {
         var info = mk("div", "account-name");
         info.appendChild(mk("strong", "account-title", a.name || tr("未命名账号")));
         const platform = cell("", "account-platform-cell");
-        platform.appendChild(pill(brandName(a.provider || 'codearts') + (a.scope ? ' · ' + (a.provider === 'opencode' ? (a.scope === 'go' ? 'Go' : 'Zen') : ['workbuddy', 'qoder', 'trae', 'teleagent', 'mobileclaw', 'officeace', 'raccoon'].includes(a.provider) ? (a.scope === 'global' ? tr('国际') : tr('国内')) : a.scope) : '')));
+        platform.appendChild(pill(brandName(a.provider || 'codearts') + (a.scope && a.provider !== 'custom' ? ' · ' + (a.provider === 'opencode' ? (a.scope === 'go' ? 'Go' : 'Zen') : ['workbuddy', 'qoder', 'trae', 'teleagent', 'mobileclaw', 'officeace', 'raccoon'].includes(a.provider) ? (a.scope === 'global' ? tr('国际') : tr('国内')) : a.scope) : '')));
         const plan = accountPlanName(a);
         if (plan) platform.appendChild(pill(plan, 'account-platform-plan'));
-        info.appendChild(mk("span", "account-caption", sourceName(a.source)));
+        info.appendChild(mk("span", "account-caption", a.channel_base_url ? new URL(a.channel_base_url).host : sourceName(a.source)));
         who.appendChild(info);
         identity.appendChild(who);
         const quota = creditCell(a);
@@ -610,6 +616,7 @@ async function executeBulk() {
         await runSelected(targets, async a => {
             // Account disappearance never becomes an unscoped all-account request.
             if (!a.id || !(serverState.data?.accounts || []).some(current => current.id === a.id)) throw new Error(tr('账号已不存在'));
+            if (a.provider === 'custom' && ['credits','rewards','claim'].includes(action)) return tr('该渠道不支持此操作');
             if (action === 'credits') { await refreshAccountCredit(a.id); return tr('额度已刷新'); }
             if (action === 'rewards' || action === 'claim') {
                 if (a.daily_claim_supported === false) return tr('已跳过：未提供签到接口');

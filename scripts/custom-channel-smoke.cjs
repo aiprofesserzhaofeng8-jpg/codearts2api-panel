@@ -1,0 +1,105 @@
+// Invoked by TestChannelConsole against its own in-memory provider.
+const assert = require('node:assert/strict');
+const {chromium} = require('playwright');
+const base = process.env.CHANNEL_TEST_BASE;
+assert.match(base, /^http:\/\/127\.0\.0\.1:\d+$/);
+
+(async () => {
+  const browser = await chromium.launch();
+  const context = await browser.newContext({locale:'zh-CN', viewport:{width:1440,height:960}});
+  const page = await context.newPage();
+  page.setDefaultTimeout(6000);
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const shot = async (name, element=page) => {
+    if (process.env.CHANNEL_SHOTS) await element.screenshot({path:process.env.CHANNEL_SHOTS+'/'+name+'.png',animations:'disabled'});
+  };
+  try {
+    const login = await context.request.post(base+'/auth/login', {data:{username:'admin',password:'admin-fixture'}});
+    assert.equal(login.status(),200);
+    await page.goto(base+'/#accounts');
+    await page.click('#addAccount');
+    await shot('choice',page.locator('#addAccountDialog'));
+    await page.click('#addCustomChannel');
+    const dialog = page.locator('dialog.channel');
+    await dialog.getByPlaceholder('例如：研发推理服务').fill('研发推理服务');
+    await dialog.locator('[type=url]').fill('https://example.com/v1/');
+    await dialog.locator('[type=password]').fill('fixture-secret');
+    await dialog.locator('[type=checkbox]').check();
+    await shot('channel',dialog);
+    await page.setViewportSize({width:390,height:844});
+    assert.ok(await dialog.evaluate(el => el.scrollWidth<=el.clientWidth));
+    await shot('mobile',dialog);
+    await page.setViewportSize({width:1440,height:960});
+    await dialog.locator('button.primary').click();
+    const models=page.locator('dialog.account-models');
+    await models.getByText('org/foo',{exact:true}).waitFor();
+    await shot('catalog',models);
+    await models.locator('button.danger').click();
+    await models.locator('button.primary').click();
+    await models.waitFor({state:'hidden'});
+    const row=page.locator('tr[data-account-id]').filter({hasText:'研发推理服务'});
+    await row.waitFor();
+    const id=await row.getAttribute('data-account-id');
+    await row.locator('input[type=checkbox]').first().check();
+    assert.ok(await page.locator('#accountToolsExport').isDisabled());
+    await row.locator('input[type=checkbox]').first().uncheck();
+    const menu=async text=>{
+      await row.getByRole('button',{name:'更多',exact:true}).click();
+      await page.locator('#accountActionMenu').getByText(text,{exact:true}).click();
+    };
+    await menu('同步上游模型');
+    await models.getByText('恢复全部').click();
+    await models.getByText('org/foo',{exact:true}).waitFor();
+    await models.locator('button.primary').click();
+    await models.waitFor({state:'hidden'});
+    await menu('更换渠道密钥');
+    assert.equal(await dialog.locator('[type=password]').inputValue(),'');
+    assert.ok(await dialog.locator('[type=url]').isDisabled());
+    await dialog.locator('[type=password]').fill('key-two');
+    await dialog.locator('[type=checkbox]').check();
+    await dialog.locator('button.primary').click();
+    await dialog.waitFor({state:'hidden'});
+    await page.click('#nav-models');
+    await page.click('#addUnifiedModel');
+    await page.fill('#unifiedModelName','research-chat');
+    const source='custom/'+id+'/org/foo';
+    await page.selectOption('#unifiedSourceSelect',source);
+    assert.equal(await page.locator('#unifiedModelDialog').getByRole('button',{name:'测活',exact:true}).count(),0);
+    await shot('source',page.locator('#unifiedModelDialog'));
+    await page.click('#unifiedModelSave');
+    await page.locator('#unifiedModelDialog').waitFor({state:'hidden'});
+    await page.click('#nav-groups');
+    await page.click('#addGroup');
+    await page.fill('#groupName','研发组');
+    await page.locator('#groupAccounts input').first().check();
+    await page.getByRole('checkbox',{name:'授权 research-chat',exact:true}).check();
+    const selected=page.locator('.source-editor input[type=checkbox]');
+    assert.equal(await selected.isChecked(),false);
+    await selected.check();
+    await page.locator('#groupDefaultModel option[value="research-chat"]').waitFor({state:'attached'});
+    assert.equal(await page.locator('#groupDefaultModel option[value^="custom/"]').count(),0);
+    await shot('group',page.locator('#groupDialog'));
+    await page.click('#groupSave');
+    await page.locator('#groupDialog').waitFor({state:'hidden'});
+    const state=await (await context.request.get(base+'/admin/api/state')).json();
+    const group=state.groups.find(g=>g.name==='研发组');
+    assert.deepEqual(group.unified_models[0].source_ids,[source]);
+    const {key}=await (await context.request.post(base+'/admin/api/keys',{data:{name:'fixture',group_id:group.id}})).json();
+    assert.ok(key);
+    const chat=()=>context.request.post(base+'/v1/chat/completions',{headers:{Authorization:'Bearer '+key},
+      data:{model:'research-chat',messages:[{role:'user',content:'test'}]}});
+    const response=await chat();
+    assert.equal(response.status(),200);
+    assert.equal((await response.json()).choices[0].message.content,'fixture-response');
+    await page.click('#nav-accounts');
+    await menu('停用');
+    await row.getByText('已停用',{exact:true}).first().waitFor();
+    assert.notEqual((await chat()).status(),200);
+    assert.deepEqual(errors,[]);
+  } catch (e) {
+    await shot('failure');
+    console.error(errors,(await page.locator('dialog[open] [role=alert]').allTextContents()));
+    throw e;
+  } finally { await browser.close(); }
+})().catch(e=>{console.error(e);process.exitCode=1;});

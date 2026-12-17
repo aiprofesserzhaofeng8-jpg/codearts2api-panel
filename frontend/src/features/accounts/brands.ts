@@ -1,3 +1,4 @@
+import { t as tr } from '../../i18n';
 // Display metadata only. Provider IDs and credential interpretation remain server-owned.
 const names: Record<string, string> = {
   chatgpt: 'OpenAI', claude: 'Claude', gemini: 'Gemini', deepseek: 'DeepSeek',
@@ -5,11 +6,11 @@ const names: Record<string, string> = {
   codearts: 'CodeArts', workbuddy: 'WorkBuddy', trae: 'Trae', antigravity: 'Antigravity',
   qoder: 'Qoder', kiro: 'Kiro', mobileclaw: 'MobileClaw', officeace: '云果办', raccoon: '商汤小浣熊', teleagent: 'TeleAgent',
   opencode: 'OpenCode', commandcode: 'Command Code', cline: 'Cline', typesafe: 'TypeSafe',
-  awsquick: 'AWS Quick', bedrock: 'AWS Bedrock', vertex: 'Vertex AI',
+  custom: tr('自定义渠道'), awsquick: 'AWS Quick', bedrock: 'AWS Bedrock', vertex: 'Vertex AI',
 };
 export const brands = Object.entries(names).map(([id, name]) => ({id, name}));
 export const commonPlatforms = brands.slice(0, 11);
-export const extraPlatforms = brands.slice(11).filter(b => b.id !== 'bedrock' && b.id !== 'vertex');
+export const extraPlatforms = brands.slice(11).filter(b => b.id !== 'custom' && b.id !== 'bedrock' && b.id !== 'vertex');
 export const brandName = (id: string) => names[id] || id;
 const icons = import.meta.glob('../../assets/providers/*.{svg,png}', {eager: true, query: '?url', import: 'default'}) as Record<string, string>;
 export function brandIcon(id: string) {

@@ -8,7 +8,7 @@ import { toast } from '../../shared/dom';
 import { refresh } from '../../shared/refresh';
 
 type Snapshot = components['schemas']['AccountModelSnapshot'];
-type Account = { id: string; name: string; enabled: boolean };
+type Account = { id: string; name: string; enabled: boolean; preview?: { snapshot: Snapshot; preview_id: string } };
 type Action = 'read' | 'sync' | 'restore' | 'save';
 const dialog = ref<HTMLDialogElement>();
 const account = ref<Account>();
@@ -68,14 +68,17 @@ function restoreAll() {
 }
 
 function open(event: Event) {
+  generation++;
+  error.value = '';
   account.value = (event as CustomEvent<Account>).detail;
-  snapshot.value = null;
-  previewId.value = '';
+  const preview = account.value.preview;
+  snapshot.value = preview?.snapshot ?? null;
+  previewId.value = preview?.preview_id ?? '';
   removed.value.clear();
   restoring = false;
   pending.value = undefined;
   dialog.value?.showModal();
-  void request('read');
+  if (!preview) void request('read');
 }
 onMounted(() => window.addEventListener('account-model-list', open));
 onUnmounted(() => {
@@ -91,6 +94,7 @@ onUnmounted(() => {
       <CloseButton @click="dialog?.close()" />
     </div>
     <div class="modal-body">
+      <p v-if="account?.preview" class="hint">{{ tr('渠道已添加，目录可读。保存模型后，请在统一模型和账号分组中授权。对话尚未验证。') }}</p>
       <p v-if="error" class="err-text" role="alert">{{ error }}</p>
       <ul v-if="models.length">
         <li v-for="m in models" :key="m.id">

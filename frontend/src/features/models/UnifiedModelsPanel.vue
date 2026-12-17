@@ -6,6 +6,7 @@ import DefaultModelsPanel from './DefaultModelsPanel.vue';
 import SourceStatusPanel from './SourceStatusPanel.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { api, isAbortError } from '../../api/client';
+import { channelLabel } from '../../shared/channel-label';
 import { serverState } from '../../shared/read-model';
 import { refresh } from '../../shared/refresh';
 import { copyText } from '../../shared/dom';
@@ -231,7 +232,7 @@ const referenceLabels={group_grant:'分组授权',group_default:'分组默认',c
               </button>
               <div :id="'source-list-'+model.id" popover="auto" class="source-list">
                 <div v-for="source in model.sources" :key="source.id" class="mono">
-                  {{source.id}} <span v-if="!source.enabled" class="badge">{{tr('停用')}}</span>
+                  {{channelLabel(source.id)}} <span v-if="!source.enabled" class="badge">{{tr('停用')}}</span>
                 </div>
               </div>
               <span v-if="model.sources.some(s=>!available.has(s.id))" class="badge warn">{{tr('目录缺失')}}</span>
@@ -320,22 +321,22 @@ const referenceLabels={group_grant:'分组授权',group_default:'分组默认',c
               <h3><label for="unifiedSourceSelect">{{tr('原始来源')}}</label><span class="model-count">{{sources.length}} / 16</span></h3>
               <select id="unifiedSourceSelect" value="" @change="addSource(($event.target as HTMLSelectElement).value);($event.target as HTMLSelectElement).value=''">
                 <option value="">{{tr('从模型目录选择来源')}}</option>
-                <option v-for="[id,m] in available" :key="id" :value="id" :disabled="sources.some(s=>s.id===id)">{{id}} · {{m.name}}</option>
+                <option v-for="[id,m] in available" :key="id" :value="id" :disabled="sources.some(s=>s.id===id)">{{id.startsWith('custom/') ? channelLabel(id) : id + ' · ' + m.name}}</option>
               </select>
             </div>
-            <p class="hint">{{tr(available.size ? '选择同一型号的来源，每个平台和地区限一个。' : '原始目录为空，请先添加账号并刷新模型清单。')}}</p>
+            <p class="hint">{{tr(available.size ? '同一平台和地区限一个来源，自定义渠道按渠道 ID 区分。' : '原始目录为空，请先添加账号并刷新模型清单。')}}</p>
             <div v-if="sources.length" id="unifiedSourceRows">
               <article v-for="(source,index) in sources" :key="source.id" class="unified-source">
                 <div class="source-head">
                   <div class="source-identity">
                     <span class="source-mark" :style="brandIconStyle(source.id.split('/')[0])"><img :src="brandIcon(source.id.split('/')[0])" alt="" width="20" height="20"></span>
-                    <strong class="mono">{{source.id}}</strong>
+                    <strong class="mono">{{channelLabel(source.id)}}</strong>
                   </div>
                   <label class="check"><input v-model="source.enabled" type="checkbox" :aria-label="source.id+' '+tr('启用来源')">{{tr('启用来源')}}</label>
                 </div>
                 <div class="source-actions">
                   <span :class="['catalog-state', available.has(source.id) ? 'present' : 'missing']">{{tr(available.has(source.id) ? '目录存在' : '目录缺失，配置保留')}}</span>
-                  <button type="button" class="btn xs" :disabled="!available.has(source.id)" @click="probe(source.id)">{{testing===source.id ? tr('测活中…') : tr('测活')}}</button>
+                  <button v-if="!source.id.startsWith('custom/')" type="button" class="btn xs" :disabled="!available.has(source.id)" @click="probe(source.id)">{{testing===source.id ? tr('测活中…') : tr('测活')}}</button>
                   <button type="button" class="btn xs ghost" @click="sources.splice(index,1)">{{tr('移除')}}</button>
                 </div>
                 <SourceStatusPanel v-for="status in detail?.source_status.filter(s=>s.id===source.id)" :key="status.id" :status="status" />

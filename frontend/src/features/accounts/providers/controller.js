@@ -583,6 +583,10 @@ on('#accountSwitchConfirm', async () => {
     finally { providersState.accountCreateBusy = false; updateAccountCreateBusy(); }
 });
 listen(domState.$('#accountCreateName'), 'input', () => { ['#providerAccountName', '#manualName', '#sessionName'].forEach(id => { domState.$(id).value = domState.$('#accountCreateName').value; }); });
+on('#addCustomChannel', async () => {
+    await leaveAccountCreate(true);
+    if (!domState.$('#addAccountDialog')?.open) window.dispatchEvent(new CustomEvent('account-channel'));
+});
 on("#accountCreateNext", beginAccountAuthorization);
 on("#accountCreateBack", function () { return leaveAccountCreate(false); });
 on("#accountCreateCancel", function () { return leaveAccountCreate(true); });

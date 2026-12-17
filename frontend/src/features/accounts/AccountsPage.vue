@@ -6,6 +6,7 @@ import { t as tr } from '../../i18n';
 import { brands, commonPlatforms, extraPlatforms, brandIcon, brandIconStyle } from './brands';
 
 import AccountProxyDialog from './AccountProxyDialog.vue';
+import ChannelDialog from './ChannelDialog.vue';
 import AccountModelDialog from './AccountModelDialog.vue';
 import ProviderAuthorization from './providers/ProviderAuthorization.vue';
 import CodeArtsAuthorization from './providers/CodeArtsAuthorization.vue';
@@ -122,6 +123,7 @@ import CredentialImport from './providers/CredentialImport.vue';
 
       </section>
 <AccountModelDialog />
+<ChannelDialog />
 <AccountProxyDialog />
 <dialog v-once id="accountBulkDialog" class="modal" aria-labelledby="accountBulkTitle">
   <div class="modal-head"><h2 id="accountBulkTitle">{{tr('批量操作')}}</h2><CloseButton id="accountBulkClose" /></div>
@@ -151,7 +153,10 @@ import CredentialImport from './providers/CredentialImport.vue';
     <div v-once class="account-create-steps" :aria-label="tr('添加账号步骤')"><span id="accountChooseStep" class="active"><b>1</b>{{tr(' 选择平台与方式')}}</span><i aria-hidden="true"></i><span id="accountAuthorizeStep"><b>2</b> <span id="accountAuthorizeLabel">{{tr('账号授权')}}</span></span></div>
     <div v-once id="accountChoose">
 
-      <p class="account-field-label" id="accountPlatformLabel">{{tr('平台')}}</p>
+      <div class="channel-entry">
+        <span class="account-field-label" id="accountPlatformLabel">{{tr('平台')}}</span>
+        <button id="addCustomChannel" class="btn xs" type="button">＋ {{tr('自定义渠道')}}</button>
+      </div>
       <div class="account-platforms" role="radiogroup" aria-labelledby="accountPlatformLabel">
       <div class="account-common-platforms">
         <button v-for="brand in commonPlatforms" :key="brand.id" :id="brand.id === 'codearts' ? 'browserLogin' : brand.id + 'Login'" class="account-platform" :data-account-platform="brand.id" role="radio" aria-checked="false"><span class="platform-icon" :style="brandIconStyle(brand.id)"><img :src="brandIcon(brand.id)" alt=""></span><span>{{brand.name}}</span><span class="platform-check" aria-hidden="true">✓</span></button>
@@ -209,3 +214,8 @@ import CredentialImport from './providers/CredentialImport.vue';
 </dialog>
 <div v-once id="accountActionMenu" class="account-action-menu" popover="auto" role="group" :aria-label="tr('账号操作')"></div>
 </template>
+
+<style scoped>
+.channel-entry {display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:10px}
+.channel-entry .account-field-label {margin:0}
+</style>

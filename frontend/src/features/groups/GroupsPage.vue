@@ -92,6 +92,7 @@ function allowedSource(id: string, g: Grant): boolean {
     const group = draft.value;
     if (!group)
         return false;
+    if (id.startsWith('custom/') && (g.source_mode !== 'selected' || !group.account_ids?.includes(id.split('/')[1]!))) return false;
     return (g.source_mode === 'all' || g.source_ids.includes(id)) && (!group.allowlist_enabled || !!group.model_ids?.includes(rawSource(id))) && group.model_rules?.find(r => r.id === rawSource(id))?.callable !== false;
 }
 function defaults(client: boolean): string[] {
@@ -100,6 +101,7 @@ function defaults(client: boolean): string[] {
         return [];
     const names = unifiedModels.value.filter(m => m.enabled && group.unified_models.some(g => g.model_id === m.id && g.callable && (!client || g.visible) && m.sources.some(s => s.enabled && allowedSource(s.id, g)))).map(m => m.name);
     for (const m of rawModels.value) {
+        if (m.provider === 'custom') continue;
         const id = group.raw_model_mode === 'qualified_only' ? canonicalSource(m.id) : m.id;
         if (group.allowlist_enabled && !group.model_ids?.includes(m.id))
             continue;
@@ -205,7 +207,7 @@ async function reread() { if (draft.value && confirm(tr('重新读取将丢弃�
           <p>{{tr('可用账号')}}</p>
           <div id="groupAccounts" class="group-account-options">
             <label v-for="account in accounts" :key="account.id" class="check">
-              <input v-model="draft.account_ids" type="checkbox" :value="account.id">{{account.name}} · {{account.provider||'codearts'}}</label>
+              <input v-model="draft.account_ids" type="checkbox" :value="account.id">{{account.name}} · {{account.provider==='custom' ? tr('自定义渠道')+' · '+account.id.slice(-6) : account.provider||'codearts'}}</label>
             <label v-for="id in missingAccounts" :key="id" class="check">
               <input v-model="draft.account_ids" type="checkbox" :value="id">{{tr('账号已删除，取消勾选以移除')}} · {{id}}</label>
               <p v-if="!accounts.length" class="hint">{{tr('请先添加账号')}}</p>

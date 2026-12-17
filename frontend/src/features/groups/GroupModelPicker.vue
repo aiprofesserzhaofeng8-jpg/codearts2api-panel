@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { t as tr } from '../../i18n';
+import { channelLabel } from '../../shared/channel-label';
 import type { Grant, UnifiedModel } from '../../shared/unified-models';
 
 const props = defineProps<{ models: UnifiedModel[] }>();
@@ -27,9 +28,12 @@ function setSelection(models: UnifiedModel[], checked: boolean) {
   if (checked) {
     const added = models.filter(model => !byModel.value.has(model.id)).map((model): Grant => ({
       model_id: model.id, visible: true, callable: true,
-      source_mode: 'selected', source_ids: model.sources.map(source => source.id),
+      source_mode: 'selected', source_ids: model.sources.map(source => source.id).filter(id => !id.startsWith('custom/')),
     }));
-    if (grants.value.length + added.length <= maxGroupModels) grants.value = [...grants.value, ...added];
+    if (grants.value.length + added.length <= maxGroupModels) {
+      grants.value = [...grants.value, ...added];
+      if (models.length === 1 && models[0]?.sources.some(s => s.id.startsWith('custom/'))) expanded.value = models[0].id;
+    }
   } else {
     const removed = new Set(models.map(model => model.id));
     grants.value = grants.value.filter(grant => !removed.has(grant.model_id));
@@ -86,11 +90,12 @@ function setSelection(models: UnifiedModel[], checked: boolean) {
                   <option value="all">{{ tr('跟随定义的全部来源（包含以后新增）') }}</option>
                 </select>
               </label>
+              <p v-if="model.sources.some(s => s.id.startsWith('custom/'))" class="hint">{{ tr('自定义渠道需要明确勾选来源和对应账号，跟随全部不会授权。') }}</p>
               <template v-if="grant.source_mode==='selected'">
                 <label v-for="source in model.sources" :key="source.id" class="grant-name">
                   <input type="checkbox" :checked="grant.source_ids?.includes(source.id)"
                     @change="grant.source_ids = ($event.target as HTMLInputElement).checked ? [...(grant.source_ids ?? []), source.id] : grant.source_ids.filter(id => id !== source.id)">
-                  <span>{{ source.id }} <small v-if="!source.enabled" class="badge warn">{{ tr('停用') }}</small></span>
+                  <span>{{ channelLabel(source.id) }} <small v-if="!source.enabled" class="badge warn">{{ tr('停用') }}</small></span>
                 </label>
                 <p v-if="!grant.source_ids?.length" class="hint">{{ tr('未选择来源：禁止调用，不代表全部来源。') }}</p>
               </template>

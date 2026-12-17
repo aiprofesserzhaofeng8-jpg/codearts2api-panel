@@ -60,7 +60,7 @@ function withSlot(signal, read) {
 
 const generation = id => generations.get(id) || 0;
 const expired = id => !balances.get(id)?.loadedAt || Date.now() - balances.get(id).loadedAt > ttl;
-const pageIDs = () => currentAccountPage().map(a => a.id);
+const pageIDs = () => currentAccountPage().filter(a => a.provider !== 'custom').map(a => a.id);
 
 export function cancelCreditReads(keep = []) {
     const visible = new Set(keep);
@@ -240,6 +240,7 @@ export function accountPlanName(account) {
 
 // creditCell 渲染一个账号的积分额度：剩余/总量 + 进度条 + 重置日期。
 export function creditCell(a) {
+    if (a.provider === 'custom') return cell(tr('不支持额度查询'), 'muted');
     const c = cell("", "cell-stack");
     appendCredit(c, a);
     const state = balances.get(a.id);
