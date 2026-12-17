@@ -296,3 +296,44 @@ func TestChannelRoutingFailover(t *testing.T) {
 		}
 	}
 }
+
+// All three client protocols should reach the same authorized Chat source.
+// This checks basic text conversion, not native Responses or Messages upstreams.
+func TestChannelClientProtocols(t *testing.T) {
+	s, f := channelServer(t)
+	admin := adminTestCookie(s, "admin-fixture")
+	body := fmt.Sprintf(`%s,"revision":%d,"new_group":"protocols","mappings":[{"model":"org/foo","public":"protocol-chat"}]}`,
+		strings.TrimSuffix(createChannel, "}"), s.Store.UnifiedSnapshot().Revision)
+	if w := userHTTP(s, admin, "POST", channelsPath, body); w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	groups := s.Store.CanonicalGroups()
+	k, err := s.Store.AddKeyInGroupAndSave("protocols", groups[len(groups)-1].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ path, input, final string }{
+		{"/v1/chat/completions", `"messages":[{"role":"user","content":"hi"}]`, "data: [DONE]"},
+		{"/v1/responses", `"input":"hi"`, "event: response.completed"},
+		{"/v1/messages", `"max_tokens":8,"messages":[{"role":"user","content":"hi"}]`, "event: message_stop"},
+	} {
+		for _, stream := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/stream=%t", tc.path, stream), func(t *testing.T) {
+				before := f.chats.Load()
+				body := fmt.Sprintf(`{"model":"protocol-chat","stream":%t,%s}`, stream, tc.input)
+				w := responseRequest(s, k.Key, tc.path, body)
+				result := w.Body.String()
+				if w.Code != 200 || f.chats.Load() != before+1 || !strings.Contains(result, "fixture-response") || strings.Contains(result, "fixture-secret") {
+					t.Fatalf("HTTP %d, calls %d", w.Code, f.chats.Load()-before)
+				}
+				if stream {
+					if !strings.HasPrefix(w.Header().Get("Content-Type"), "text/event-stream") || strings.Count(result, tc.final) != 1 {
+						t.Fatal("missing or duplicate stream terminator")
+					}
+				} else if !json.Valid(w.Body.Bytes()) || !strings.Contains(result, `"usage":`) {
+					t.Fatal("invalid aggregate or missing usage")
+				}
+			})
+		}
+	}
+}

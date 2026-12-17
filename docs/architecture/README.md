@@ -2,7 +2,7 @@
 
 [项目改进待办与分批计划](IMPROVEMENT-BACKLOG-PLAN.md)记录各项优先级、实施约束和验收进度。
 
-[P16 通用渠道管理计划](CHANNEL-MANAGEMENT-PLAN.md)从管理员一站式接入开始，分批扩展多密钥、调度和协议。
+[P16 通用渠道管理计划](CHANNEL-MANAGEMENT-PLAN.md)已在本地验证渠道接入、分组授权、多密钥调度和三个客户端入口。参见[管理员操作说明](../MANAGEMENT.md#自定义渠道)。
 
 [P15 自定义上游渠道设计](CUSTOM-CHANNELS-DESIGN.md)（A0–A4 本地验收通过，管理员可配置公网 HTTPS 的 OpenAI 兼容渠道，按分组授权固定来源）。
 

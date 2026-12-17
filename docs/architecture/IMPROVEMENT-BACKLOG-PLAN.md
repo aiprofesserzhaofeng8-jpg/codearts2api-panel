@@ -248,7 +248,7 @@ PR #25 的 Linux CI 在 Go 1.27.4 上检出 4 项可达的标准库漏洞（GO-2
 
 ## P16 通用渠道管理
 
-[分批计划和验收边界](CHANNEL-MANAGEMENT-PLAN.md)以 P15 为基线，先把渠道、模型映射和分组授权放到同一个操作流程。
+2026-12-17 完成 [A1–B2 本地验收和 C0 入口验证](CHANNEL-MANAGEMENT-PLAN.md#回退与验收记录)。管理员可以一次接入多把密钥、映射型号并授权指定分组，设置优先级和权重。schema 18 不变。自定义渠道仍使用 Chat Completions 上游。真实服务商验证、其他上游协议和插件见[分批计划](CHANNEL-MANAGEMENT-PLAN.md#分批交付)。
 
 ## 未覆盖范围
 
