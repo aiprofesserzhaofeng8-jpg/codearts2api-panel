@@ -24,7 +24,7 @@ var waitRetry = gateway.WaitRetry
 // control flow; this driver retains atomic Store admission and platform policy.
 func (s *Server) withAccountRetry(ctx context.Context, timeout time.Duration, fn func(context.Context, *accounts.Account) error) (*accounts.Account, error) {
 	plan := mappedPlan(ctx)
-	if len(s.Store.Accounts()) == 0 && (plan == nil || plan.Selection.ID == "") {
+	if (plan == nil || plan.Selection.ID == "") && !s.Store.HasAccounts() {
 		return nil, apierr.NoAccount
 	}
 	attempts := s.Store.Settings().MaxRetries

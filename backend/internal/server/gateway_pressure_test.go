@@ -83,15 +83,20 @@ func loadDurations(results []loadSample) []time.Duration {
 func reportLoad(t *testing.T, results []loadSample, elapsed time.Duration) {
 	t.Helper()
 	checkLoad(t, results, 200)
-	var first []time.Duration
+	var first, done, tail []time.Duration
 	for _, x := range results {
 		if x.first > 0 {
 			first = append(first, x.first)
+			done = append(done, x.done)
+			// streamChat flushes [DONE] before recording usage. Measure the
+			// remaining HTTP time per request, not a difference of percentiles.
+			tail = append(tail, x.elapsed-x.done)
 		}
 	}
 	times := loadDurations(results)
-	t.Logf("ok=%d rps=%.2f p50_ms=%.2f p95_ms=%.2f p99_ms=%.2f sse=%d first_p95_ms=%.2f",
-		len(times), float64(len(times))/elapsed.Seconds(), loadPercentile(times, 50), loadPercentile(times, 95), loadPercentile(times, 99), len(first), loadPercentile(first, 95))
+	t.Logf("ok=%d rps=%.2f p50_ms=%.2f p95_ms=%.2f p99_ms=%.2f sse=%d first_p95_ms=%.2f done_p95_ms=%.2f tail_p95_ms=%.2f",
+		len(times), float64(len(times))/elapsed.Seconds(), loadPercentile(times, 50), loadPercentile(times, 95), loadPercentile(times, 99),
+		len(first), loadPercentile(first, 95), loadPercentile(done, 95), loadPercentile(tail, 95))
 }
 
 func (g *loadRig) checkRoutes(t *testing.T, expected, limit int64) {

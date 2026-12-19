@@ -30,6 +30,14 @@ func cloneAccounts(in []*accounts.Account) []*accounts.Account {
 	return out
 }
 
+// HasAccounts reports presence, not eligibility. Admission still checks the
+// selected account under mu. Avoid copying credentials just to check for zero.
+func (s *Store) HasAccounts() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return len(s.st.Accounts) != 0
+}
+
 // Accounts 返回账号快照（元素是浅拷贝，可直接并发读取）。
 func (s *Store) Accounts() []*accounts.Account {
 	s.mu.RLock()

@@ -174,9 +174,9 @@ func newLoadRig(t *testing.T, sources, slots, users int, reply loadReply) *loadR
 }
 
 type loadSample struct {
-	status         int
-	first, elapsed time.Duration
-	err            error
+	status               int
+	first, done, elapsed time.Duration
+	err                  error
 }
 
 func (g *loadRig) post(ctx context.Context, key string, stream bool) (*http.Response, error) {
@@ -220,6 +220,7 @@ func (g *loadRig) request(ctx context.Context, key string, stream bool, pause ti
 			continue
 		}
 		if payload == "[DONE]" {
+			sample.done = time.Since(start)
 			done++
 			continue
 		}

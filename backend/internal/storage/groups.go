@@ -390,12 +390,18 @@ func (s *Store) AddKeyInGroupAndSave(name, group string) (*APIKey, error) {
 	return &copy, nil
 }
 
-// groupScopeLocked projects the same current group for keys and user consoles.
+// groupScopeLocked takes ownership of a detached projection from
+// projectGroupLocked. Never pass the Store's canonical slices here.
 func groupScopeLocked(g AccountGroup) AccessScope {
-	p := AccessScope{DefaultModel: g.DefaultModel, ClientDefaultModel: g.ClientDefaultModel, ModelRules: access.CloneModelRules(g.ModelRules), ModelMappings: cloneMappings(g.ModelMappings), Restricted: true, AllowlistEnabled: g.AllowlistEnabled, AccountIDs: map[string]bool{}, ModelIDs: map[string]bool{}}
-	p.UnifiedModels = access.CloneUnifiedGrants(g.UnifiedModels)
-	p.RawModelMode = g.RawModelMode
-	p.RawModelsVisibleDefault = g.RawModelsVisibleDefault
+	p := AccessScope{
+		Restricted: true, AllowlistEnabled: g.AllowlistEnabled,
+		DefaultModel: g.DefaultModel, ClientDefaultModel: g.ClientDefaultModel,
+		RawModelMode: g.RawModelMode, RawModelsVisibleDefault: g.RawModelsVisibleDefault,
+		ModelRules: g.ModelRules, UnifiedModels: g.UnifiedModels,
+		ModelMappings: cloneMappings(g.ModelMappings),
+		AccountIDs:    make(map[string]bool, len(g.AccountIDs)),
+		ModelIDs:      make(map[string]bool, len(g.ModelIDs)),
+	}
 	for _, id := range g.AccountIDs {
 		p.AccountIDs[id] = true
 	}
