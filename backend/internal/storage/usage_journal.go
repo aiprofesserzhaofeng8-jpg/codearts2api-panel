@@ -43,10 +43,52 @@ func usageKeyHash(key string) string {
 
 func (s *Store) usageJournalPath() string { return s.path + ".usage.jsonl" }
 
-// Record durably appends a small settlement before publishing its counters and
-// returning to the handler (which still owns its budget reservation). Full JSON
-// snapshots remain periodic; model generation and SSE forwarding are unchanged.
+// Limit the work under mu and the number of callers sharing a sync failure.
+// A lone caller starts immediately; there is no timer or background flusher.
+const maxUsageGroup = 64
+
+type usageSettlement struct {
+	record usageJournalRecord
+	key    string // in memory only; the journal gets its digest
+}
+
+type usageGroup struct {
+	rows []*usageSettlement
+	done chan struct{}
+	err  error // published by closing done
+}
+
+// Record waits for durable settlement while the handler still owns its budget
+// reservation. Only arrivals waiting for the journal can share a file sync.
 func (s *Store) Record(e LogEntry, outChars int, keys ...string) error {
+	row := &usageSettlement{record: usageJournalRecord{Entry: e, OutChars: outChars}}
+	if len(keys) > 0 {
+		row.key = keys[0]
+	}
+
+	s.mu.Lock()
+	prev := s.pendingUsage
+	if prev != nil && len(prev.rows) < maxUsageGroup {
+		prev.rows = append(prev.rows, row)
+		s.mu.Unlock()
+		<-prev.done
+		return prev.err
+	}
+	group := &usageGroup{rows: []*usageSettlement{row}, done: make(chan struct{})}
+	s.pendingUsage = group
+	s.mu.Unlock()
+
+	// A full predecessor may not yet have acquired journalMu. Don't race it
+	// for the next sequence range. Never wait for a peer or a lock under mu.
+	if prev != nil {
+		<-prev.done
+	}
+	group.err = s.commitUsageGroup(group)
+	close(group.done)
+	return group.err
+}
+
+func (s *Store) commitUsageGroup(group *usageGroup) error {
 	s.mu.RLock()
 	needsBase := !s.usageBaseReady
 	s.mu.RUnlock()
@@ -58,12 +100,40 @@ func (s *Store) Record(e LogEntry, outChars int, keys ...string) error {
 	s.journalMu.Lock()
 	defer s.journalMu.Unlock()
 	s.mu.Lock()
+	if s.pendingUsage == group {
+		s.pendingUsage = nil // seal; otherwise a full group was already replaced
+	}
 	if persistErr == nil {
 		persistErr = s.journalErr
 	}
-	if e.UserID == "" && len(keys) > 0 {
+	for i, row := range group.rows {
+		row.record.Sequence = s.st.UsageSequence + uint64(i) + 1
+		s.prepareUsageLocked(&row.record.Entry, row.key)
+	}
+	s.mu.Unlock()
+
+	if persistErr == nil {
+		persistErr = s.appendUsageJournal(group.rows)
+	}
+
+	s.mu.Lock()
+	// Even on failure preserve actual consumption until a successful Save.
+	// Advance after EACH entry: wallet IDs depend on the preceding sequence.
+	for _, row := range group.rows {
+		s.recordPreparedLocked(row.record.Entry, row.record.OutChars, row.key)
+		s.st.UsageSequence = row.record.Sequence
+	}
+	if persistErr != nil {
+		s.journalErr = persistErr
+	}
+	s.mu.Unlock()
+	return persistErr
+}
+
+func (s *Store) prepareUsageLocked(e *LogEntry, key string) {
+	if e.UserID == "" && key != "" {
 		for _, k := range s.st.Keys {
-			if k.Key == keys[0] {
+			if k.Key == key {
 				e.UserID = k.UserID
 				break
 			}
@@ -72,44 +142,33 @@ func (s *Store) Record(e LogEntry, outChars int, keys ...string) error {
 	if e.Usage.HasMeasurements() {
 		// Own the attempt slice before attaching historical price snapshots.
 		e.AttemptDetails = append([]RequestAttempt(nil), e.AttemptDetails...)
-		e.EstimatedCost = s.costForEntryLocked(&e)
+		e.EstimatedCost = s.costForEntryLocked(e)
 	}
-	s.prepareConsumerSettlementLocked(&e)
-	sequence := s.st.UsageSequence + 1
-	s.mu.Unlock()
-	key := ""
-	if len(keys) > 0 {
-		key = keys[0]
-	}
-	if persistErr == nil {
-		persistErr = s.appendUsageJournal(usageJournalRecord{
-			Sequence: sequence, KeyHash: usageKeyHash(key), Entry: e, OutChars: outChars,
-		})
-	}
-	s.mu.Lock()
-	// Real upstream consumption must stay visible even if storage fails. Further
-	// inference is stopped until Save has durably captured all pending counters.
-	s.recordPreparedLocked(e, outChars, key)
-	s.st.UsageSequence = sequence
-	if persistErr != nil {
-		s.journalErr = persistErr
-	}
-	s.mu.Unlock()
-	return persistErr
+	s.prepareConsumerSettlementLocked(e)
 }
 
-// Caller holds journalMu. Opening per append avoids keeping an obsolete file
-// descriptor across compaction and needs no Store.Close lifecycle or goroutine.
-func (s *Store) appendUsageJournal(record usageJournalRecord) error {
-	raw, err := json.Marshal(record)
+type usageAppendFile interface {
+	io.WriteCloser
+	Stat() (os.FileInfo, error)
+	Sync() error
+}
+
+func openUsageAppendFile(path string) (usageAppendFile, error) {
+	return os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+}
+
+// Caller holds journalMu. One handle per group, never across compaction.
+// Keep independent JSON lines so old readers can replay any complete prefix.
+func (s *Store) appendUsageJournal(rows []*usageSettlement) error {
+	open := s.usageOpen
+	if open == nil {
+		open = openUsageAppendFile
+	}
+	f, err := open(s.usageJournalPath())
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(s.usageJournalPath(), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil {
 		return err
@@ -117,18 +176,25 @@ func (s *Store) appendUsageJournal(record usageJournalRecord) error {
 	if info.Size() != s.journalSize {
 		return errors.New("用量账本长度已变化，请勿由多个进程共用状态文件")
 	}
-	n, err := f.Write(append(raw, '\n'))
-	s.journalSize += int64(n) // includes a partial write, to checkpoint it safely
-	if err != nil {
-		return err
-	}
-	if n != len(raw)+1 {
-		return io.ErrShortWrite
+	for _, row := range rows {
+		row.record.KeyHash = usageKeyHash(row.key)
+		raw, err := json.Marshal(&row.record)
+		if err != nil {
+			return err
+		}
+		n, err := f.Write(append(raw, '\n'))
+		s.journalSize += int64(n) // includes a partial write, to checkpoint it safely
+		if err != nil {
+			return err
+		}
+		if n != len(raw)+1 {
+			return io.ErrShortWrite
+		}
 	}
 	if err := f.Sync(); err != nil {
 		return err
 	}
-	if record.Sequence == 1 || info.Size() == 0 {
+	if rows[0].record.Sequence == 1 || info.Size() == 0 {
 		// Also cover the initial directory entry, not just file contents.
 		return syncUsageDirectory(filepath.Dir(s.path))
 	}

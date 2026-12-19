@@ -91,9 +91,11 @@ type Store struct {
 	// journalMu serializes settlement and compaction, without holding it during
 	// full-snapshot disk I/O. Lock order: saveMu -> journalMu -> mu.
 	journalMu        sync.Mutex
-	journalSize      int64 // protected by journalMu
-	journalErr       error // protected by mu; blocks inference until a successful save
-	usageBaseReady   bool  // protected by mu
+	pendingUsage     *usageGroup                           // joinable tail under mu; detached before I/O
+	usageOpen        func(string) (usageAppendFile, error) // test injection; nil in production
+	journalSize      int64                                 // protected by journalMu
+	journalErr       error                                 // protected by mu; blocks inference until a successful save
+	usageBaseReady   bool                                  // protected by mu
 	path             string
 	st               *State
 	rotate           int
